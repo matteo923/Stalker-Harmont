@@ -7,7 +7,8 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `CLAUDE.md` — règles du projet pour Claude Code
 - `.claude/settings.json` — permissions (lectures interdites : Library, Temp, Builds)
 - `Docs/INDEX.md` — cet index
-- `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1)
+- `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
+- `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
 
 ## Blender/

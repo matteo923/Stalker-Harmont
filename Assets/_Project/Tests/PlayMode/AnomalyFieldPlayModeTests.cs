@@ -1,0 +1,287 @@
+using System.Collections;
+using Harmont.Anomalies;
+using Harmont.Core;
+using Harmont.Items;
+using Harmont.Player;
+using Harmont.UI;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
+
+namespace Harmont.Tests
+{
+    /// <summary>
+    /// Tests PlayMode dans la vraie scène AnomalyField (générée par Build Field) : chaque type d'anomalie réagit
+    /// au boulon et au joueur ; mort dans une anomalie puis « Reprendre » au point de contrôle ; le chemin sûr
+    /// se parcourt du départ à la sortie sans dégât ni piège.
+    /// </summary>
+    public sealed class AnomalyFieldPlayModeTests
+    {
+        const string ScenePath = "Assets/_Project/Scenes/AnomalyField.unity";
+        const float WalkStep = 0.25f;
+
+        Scene _scene;
+        GameObject _player;
+        PlayerHealth _health;
+        PlayerMotor _motor;
+        CharacterController _cc;
+        BoltPool _pool;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+#if UNITY_EDITOR
+            AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Additive));
+            Assert.IsNotNull(load, $"{ScenePath} introuvable (Tools/Harmont/Build Field).");
+            while (!load.isDone) yield return null;
+            _scene = SceneManager.GetSceneByPath(ScenePath);
+            SceneManager.SetActiveScene(_scene);
+#else
+            Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
+#endif
+            _health = Object.FindAnyObjectByType<PlayerHealth>();
+            Assert.IsNotNull(_health, "Player absent d'AnomalyField.");
+            _player = _health.gameObject;
+            _motor = _player.GetComponent<PlayerMotor>();
+            _cc = _player.GetComponent<CharacterController>();
+            _pool = Object.FindAnyObjectByType<BoltPool>();
+            Assert.IsNotNull(_pool, "BoltPool absent d'AnomalyField.");
+
+            var cameraController = _player.GetComponent<PlayerCameraController>();
+            if (cameraController != null) cameraController.enabled = false;
+            yield return new WaitForSeconds(0.3f); // le joueur se pose au sol
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (_scene.IsValid() && _scene.isLoaded)
+            {
+                AsyncOperation unload = SceneManager.UnloadSceneAsync(_scene);
+                while (unload != null && !unload.isDone) yield return null;
+            }
+            Time.timeScale = 1f;
+            UnityEngine.InputSystem.InputSystem.actions.FindActionMap("UI").Disable();
+            UnityEngine.InputSystem.InputSystem.actions.FindActionMap("Player").Enable();
+            yield return null; // laisse l'Input System se stabiliser avant le test suivant
+        }
+
+        // ---------- Boulons ----------
+
+        [UnityTest]
+        public IEnumerator Gravity_CapturesBolt_AndPullsItToTheGround()
+        {
+            var anomaly = First<GravityAnomaly>();
+            BoltProjectile bolt = DropBoltInto(anomaly);
+            yield return WaitUntil(() => anomaly.IsCaptured(bolt), 1f);
+            Assert.IsTrue(anomaly.IsCaptured(bolt), "La gravité doit capturer le boulon.");
+            Assert.AreEqual(AnomalyState.Triggered, anomaly.State, "La prise du boulon déclenche l'anomalie.");
+            Assert.IsFalse(bolt.CanInteract(_player), "Un boulon capturé ne se ramasse pas.");
+
+            yield return new WaitForSeconds(1f);
+            Vector3 center = anomaly.transform.position;
+            Vector3 p = bolt.transform.position;
+            Assert.Less(new Vector2(p.x - center.x, p.z - center.z).magnitude, 0.5f, "Le boulon doit être attiré au centre.");
+            Assert.Less(p.y - center.y, 0.3f, "Le boulon doit être plaqué au sol.");
+        }
+
+        [UnityTest]
+        public IEnumerator WitchJelly_DissolvesBolt_ThenReturnsItToPool()
+        {
+            var anomaly = First<WitchJellyAnomaly>();
+            BoltProjectile bolt = DropBoltInto(anomaly);
+            yield return WaitUntil(() => anomaly.IsDissolving(bolt), 1f);
+            Assert.IsTrue(anomaly.IsDissolving(bolt), "La gelée doit engluer le boulon.");
+            Assert.AreEqual(AnomalyState.Triggered, anomaly.State);
+            Assert.IsFalse(bolt.CanInteract(_player), "Un boulon en dissolution ne se ramasse pas.");
+
+            yield return WaitUntil(() => !bolt.gameObject.activeSelf, anomaly.DissolveDuration + 1f);
+            Assert.IsFalse(bolt.gameObject.activeSelf, "Le boulon dissous retourne au pool.");
+            Assert.IsTrue(bolt.enabled, "Le composant est rétabli au retour au pool.");
+        }
+
+        [UnityTest]
+        public IEnumerator AngelHair_HoldsBolt_InTheAir()
+        {
+            var anomaly = First<AngelHairAnomaly>();
+            BoltProjectile bolt = DropBoltInto(anomaly);
+            yield return WaitUntil(() => anomaly.IsHolding(bolt), 1f);
+            Assert.IsTrue(anomaly.IsHolding(bolt), "Les cheveux d'ange doivent retenir le boulon.");
+            Assert.AreEqual(AnomalyState.Triggered, anomaly.State);
+            Assert.Greater(anomaly.RevealRemaining, 0f, "La prise fait scintiller les filaments.");
+
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(anomaly.IsHolding(bolt), "Le boulon reste tenu.");
+            Assert.Less(bolt.Body.linearVelocity.magnitude, 0.01f, "Le boulon tenu ne bouge plus.");
+            Assert.IsFalse(bolt.CanInteract(_player), "Un boulon tenu ne se ramasse pas.");
+        }
+
+        // ---------- Joueur ----------
+
+        [UnityTest]
+        public IEnumerator Gravity_SlowsThenHurtsPlayer()
+        {
+            var anomaly = First<GravityAnomaly>();
+            float walk = _motor.CurrentMaxSpeed;
+            yield return MoveTo(Center(anomaly));
+            Assert.GreaterOrEqual(anomaly.TimeInside(_health), 0f, "Le joueur doit être pris dans la gravité.");
+            Assert.Less(_motor.CurrentMaxSpeed, walk, "La gravité ralentit le joueur.");
+
+            yield return new WaitForSeconds(anomaly.GraceDuration + 0.3f);
+            Assert.Less(_health.Current, _health.Max, "Après la grâce, la gravité blesse.");
+        }
+
+        [UnityTest]
+        public IEnumerator WitchJelly_BurnsPlayer()
+        {
+            var anomaly = First<WitchJellyAnomaly>();
+            yield return MoveTo(Center(anomaly));
+            yield return new WaitForSeconds(0.3f);
+            Assert.Less(_health.Current, _health.Max, "La gelée brûle au contact.");
+
+            float before = _health.Current;
+            yield return MoveTo(Center(anomaly) + Vector3.back * 3f);
+            Assert.Greater(anomaly.BurnRemaining(_health), 0f, "La brûlure continue après la sortie.");
+            yield return new WaitForSeconds(0.3f);
+            Assert.Less(_health.Current, before, "La brûlure blesse encore hors de la gelée.");
+        }
+
+        [UnityTest]
+        public IEnumerator AngelHair_TrapsPlayer()
+        {
+            var anomaly = First<AngelHairAnomaly>();
+            yield return MoveTo(Center(anomaly));
+            Assert.AreEqual(_motor, anomaly.TrappedPlayer, "Les cheveux d'ange prennent le joueur.");
+            Assert.AreEqual(0f, _motor.CurrentMaxSpeed, 0.001f, "Le joueur pris est immobilisé.");
+            Assert.Greater(anomaly.PressesRemaining, 0);
+
+            yield return new WaitForSeconds(0.3f);
+            Assert.Less(_health.Current, _health.Max, "Les fils blessent le joueur pris.");
+        }
+
+        // ---------- Mort et reprise ----------
+
+        [UnityTest]
+        public IEnumerator DeathInAnomaly_ThenRetry_RestoresCheckpoint()
+        {
+            var system = Object.FindAnyObjectByType<CheckpointSystem>();
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            var screen = Object.FindAnyObjectByType<DeathScreen>(FindObjectsInactive.Include);
+            Assert.IsNotNull(system, "CheckpointSystem absent d'AnomalyField.");
+            Assert.IsNotNull(screen, "DeathScreen absent d'AnomalyField.");
+            Assert.IsTrue(system.HasSave, "Le départ doit être enregistré.");
+            float walk = _motor.CurrentMaxSpeed;
+
+            var anomaly = First<GravityAnomaly>();
+            yield return MoveTo(Center(anomaly));
+            float limit = anomaly.GraceDuration + _health.Max / anomaly.DamagePerSecond + 2f;
+            yield return WaitUntil(() => _health.IsDead, limit);
+            Assert.IsTrue(_health.IsDead, "Rester dans la gravité doit tuer.");
+            yield return null;
+            Assert.AreEqual(GameState.Dead, gameState.Current);
+
+            float timeout = 5f;
+            while (!screen.IsRetryAvailable && timeout > 0f)
+            {
+                timeout -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(screen.IsRetryAvailable, "Le bouton « Reprendre » doit apparaître.");
+            screen.GetComponentInChildren<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.AreEqual(GameState.Playing, gameState.Current, "Reprendre doit repasser en Playing.");
+            Assert.IsFalse(_health.IsDead);
+            Assert.AreEqual(system.SavedHealth, _health.Current, 0.001f, "Reprendre restaure les PV.");
+            Assert.Less(Vector3.Distance(system.SavedPosition, _player.transform.position), 0.1f,
+                "Reprendre ramène au point de contrôle.");
+            Assert.Less(anomaly.TimeInside(_health), 0f, "Le joueur repris n'est plus dans l'anomalie.");
+            Assert.AreEqual(walk, _motor.CurrentMaxSpeed, 0.001f, "Le ralentissement cesse à la reprise.");
+        }
+
+        // ---------- Chemin sûr ----------
+
+        [UnityTest]
+        public IEnumerator SafePath_IsVerified_AndWalkableToExit()
+        {
+            var path = Object.FindAnyObjectByType<SafePath>();
+            var exit = Object.FindAnyObjectByType<LevelExit>();
+            Assert.IsNotNull(path, "SafePath absent d'AnomalyField.");
+            Assert.IsNotNull(exit, "LevelExit absent d'AnomalyField.");
+            Assert.GreaterOrEqual(path.PointCount, 2);
+            Assert.IsNull(path.Verify(out Vector3 at), $"Une anomalie touche le chemin en {at}.");
+            Assert.IsTrue(path.IsVerified);
+
+            for (int i = 0; i + 1 < path.PointCount; i++)
+            {
+                Vector3 a = path.Point(i), b = path.Point(i + 1);
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(a, b) / WalkStep));
+                for (int s = 1; s <= steps; s++)
+                {
+                    Teleport(Vector3.Lerp(a, b, s / (float)steps));
+                    yield return new WaitForFixedUpdate();
+                    Assert.AreEqual(_health.Max, _health.Current, $"Dégâts sur le chemin sûr vers {_player.transform.position}.");
+                    foreach (var anomaly in AnomalyRegistry.All)
+                        foreach (var body in anomaly.Bodies)
+                            Assert.AreNotSame(_health, body, $"{anomaly.name} touche le chemin sûr.");
+                }
+            }
+
+            yield return new WaitForFixedUpdate();
+            Assert.IsTrue(exit.IsReached, "La fin du chemin sûr doit atteindre la sortie.");
+        }
+
+        // ---------- Aides ----------
+
+        static T First<T>() where T : AnomalyBase
+        {
+            var anomaly = Object.FindAnyObjectByType<T>();
+            Assert.IsNotNull(anomaly, $"Aucune {typeof(T).Name} dans AnomalyField.");
+            return anomaly;
+        }
+
+        static Vector3 Center(AnomalyBase anomaly)
+        {
+            Vector3 c = anomaly.GetComponent<BoxCollider>().bounds.center;
+            return new Vector3(c.x, anomaly.transform.position.y, c.z);
+        }
+
+        BoltProjectile DropBoltInto(AnomalyBase anomaly)
+        {
+            Vector3 c = anomaly.GetComponent<BoxCollider>().bounds.center;
+            BoltProjectile bolt = _pool.Launch(c, Quaternion.identity, Vector3.down * 2f);
+            Assert.IsNotNull(bolt, "Le pool doit fournir un boulon.");
+            return bolt;
+        }
+
+        IEnumerator MoveTo(Vector3 position)
+        {
+            Teleport(position);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+        }
+
+        void Teleport(Vector3 position)
+        {
+            _cc.enabled = false;
+            _player.transform.SetPositionAndRotation(position, Quaternion.identity);
+            _cc.enabled = true;
+            Physics.SyncTransforms();
+        }
+
+        static IEnumerator WaitUntil(System.Func<bool> condition, float timeout)
+        {
+            while (!condition() && timeout > 0f)
+            {
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
+        }
+    }
+}

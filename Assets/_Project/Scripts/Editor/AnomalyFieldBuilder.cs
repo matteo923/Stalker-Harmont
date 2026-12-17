@@ -33,6 +33,10 @@ namespace Harmont.Editor
         const string MaterialFolder = "Assets/_Project/Art/Materials";
         const string JellyMaterialPath = MaterialFolder + "/WitchJelly.mat";
         const string JellyShaderName = "Harmont/Anomalies/WitchJelly";
+        // Matériau asset : sans référence dans la scène, le shader de particules URP serait retiré du build.
+        const string SmokeMaterialPath = MaterialFolder + "/WitchJellySmoke.mat";
+        const string SmokeShaderName = "Universal Render Pipeline/Particles/Unlit";
+        const string SmokeTextureName = "Default-Particle.psd";
         const string ExitMaterialPath = MaterialFolder + "/Exit.mat";
         static readonly Color ExitColor = new(0.1f, 0.7f, 0.25f);
 
@@ -178,6 +182,7 @@ namespace Harmont.Editor
             AnomalyConfig jellyConfig = LoadOrCreateConfig(JellyConfigPath, JellyVolume);
             AnomalyConfig angelConfig = LoadOrCreateConfig(AngelHairConfigPath, AngelHairVolume);
             Material puddle = LoadOrCreateJellyMaterial(jellyShader);
+            Material smoke = LoadOrCreateSmokeMaterial();
 
             for (int i = 0; i < Gravities.Length; i++)
             {
@@ -189,6 +194,12 @@ namespace Harmont.Editor
             {
                 var jelly = CreateAnomaly<WitchJellyAnomaly>($"WitchJelly_{i + 1}", root.transform, Jellies[i], jellyConfig);
                 SetFloat(jelly, "diameter", JellyDiameter);
+                if (smoke != null)
+                {
+                    var jellySo = new SerializedObject(jelly);
+                    jellySo.FindProperty("smokeMaterial").objectReferenceValue = smoke;
+                    jellySo.ApplyModifiedPropertiesWithoutUndo();
+                }
 
                 var plane = GameObject.CreatePrimitive(PrimitiveType.Plane); // 10 × 10 m, UV 0..1
                 plane.name = "Puddle";
@@ -254,6 +265,33 @@ namespace Harmont.Editor
             TestRoomBuilder.EnsureFolder(MaterialFolder);
             material = new Material(shader) { name = "WitchJelly" };
             AssetDatabase.CreateAsset(material, JellyMaterialPath);
+            return material;
+        }
+
+        /// <summary>Fumée de dissolution : URP Particles/Unlit transparent (mélange alpha), disque doux intégré.</summary>
+        static Material LoadOrCreateSmokeMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(SmokeMaterialPath);
+            if (material != null) return material;
+            var shader = Shader.Find(SmokeShaderName);
+            if (shader == null)
+            {
+                Debug.LogWarning($"[Harmont] Build Field : shader {SmokeShaderName} introuvable, fumée générée au lancement.");
+                return null;
+            }
+
+            TestRoomBuilder.EnsureFolder(MaterialFolder);
+            material = new Material(shader) { name = "WitchJellySmoke" };
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            material.SetTexture("_BaseMap", AssetDatabase.GetBuiltinExtraResource<Texture2D>(SmokeTextureName));
+            material.SetColor("_BaseColor", Color.white);
+            AssetDatabase.CreateAsset(material, SmokeMaterialPath);
             return material;
         }
 

@@ -18,12 +18,13 @@ namespace Harmont.Editor
         const string MenuPath = "Tools/Harmont/Build Local";
         const string BuildsFolder = "Builds";
         const string BuildPrefix = "Harmont";
-        const string DefaultSprint = "S03";
+        const string DefaultSprint = "S04";
         const string SprintArgument = "-sprint";
 
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
         static readonly string[] Scenes =
         {
+            "Assets/_Project/Scenes/AnomalyField.unity",
             "Assets/_Project/Scenes/TestRoom.unity",
         };
 

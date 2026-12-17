@@ -29,6 +29,7 @@ namespace Harmont.Anomalies
 
         readonly Dictionary<IDamageable, int> _bodies = new();
         readonly List<IDamageable> _scratch = new();
+        readonly List<Collider> _colliders = new();
         BoxCollider _volume;
         float _stateTime;
 
@@ -96,7 +97,7 @@ namespace Harmont.Anomalies
             _scratch.AddRange(_bodies.Keys);
             foreach (var body in _scratch)
             {
-                if (body is Component c && (c == null || !c.gameObject.activeInHierarchy))
+                if (body is Component c && (c == null || !c.gameObject.activeInHierarchy || !Overlaps(c)))
                 {
                     _bodies.Remove(body);
                     OnBodyExit(body);
@@ -138,6 +139,25 @@ namespace Harmont.Anomalies
             }
             _bodies.Remove(body);
             OnBodyExit(body);
+        }
+
+        // Un corps téléporté (reprise au point de contrôle : CharacterController désactivé puis réactivé)
+        // ne reçoit pas OnTriggerExit : sorti dès qu'aucun de ses colliders ne touche plus le volume.
+        bool Overlaps(Component body)
+        {
+            body.GetComponentsInChildren(false, _colliders);
+            Bounds volume = _volume.bounds;
+            bool overlaps = false;
+            foreach (var col in _colliders)
+            {
+                if (col.enabled && volume.Intersects(col.bounds))
+                {
+                    overlaps = true;
+                    break;
+                }
+            }
+            _colliders.Clear();
+            return overlaps;
         }
 
         static BoltProjectile FindBolt(Collider other)

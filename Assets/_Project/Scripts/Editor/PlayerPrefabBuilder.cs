@@ -1,0 +1,168 @@
+using Harmont.Player;
+using Unity.Cinemachine;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEngine;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméra TPS Cinemachine)
+    /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class PlayerPrefabBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Player";
+        const string PrefabFolder = "Assets/_Project/Prefabs";
+        const string PrefabPath = PrefabFolder + "/Player.prefab";
+        const string ConfigFolder = "Assets/_Project/ScriptableObjects/Player";
+        const string MotorConfigPath = ConfigFolder + "/PlayerMotorConfig.asset";
+        const string CameraConfigPath = ConfigFolder + "/CameraConfig.asset";
+
+        const string PlayerLayer = "Player";
+        const string EnvironmentLayer = "Environment";
+        const float ShoulderHeight = 1.5f;
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int playerLayer = LayerMask.NameToLayer(PlayerLayer);
+            int environmentLayer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (playerLayer < 0 || environmentLayer < 0)
+            {
+                Debug.LogError("[Harmont] Build Player : layers manquants (Tools/Harmont/Setup Project).");
+                return;
+            }
+
+            EnsureFolder(PrefabFolder);
+            EnsureFolder(ConfigFolder);
+
+            var motorConfig = LoadOrCreate<PlayerMotorConfig>(MotorConfigPath, null);
+            var cameraConfig = LoadOrCreate<CameraConfig>(CameraConfigPath,
+                c => c.obstacleLayers = 1 << environmentLayer);
+
+            GameObject root = BuildHierarchy(playerLayer, motorConfig, cameraConfig);
+            try
+            {
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
+                if (!success)
+                {
+                    Debug.LogError($"[Harmont] Build Player : échec de l'enregistrement de {PrefabPath}.");
+                    return;
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Harmont] Build Player : {PrefabPath} généré.");
+        }
+
+        static GameObject BuildHierarchy(int playerLayer, PlayerMotorConfig motorConfig, CameraConfig cameraConfig)
+        {
+            var root = new GameObject("Player") { layer = playerLayer };
+
+            var controller = root.AddComponent<CharacterController>();
+            controller.height = motorConfig.height;
+            controller.radius = motorConfig.radius;
+            controller.center = new Vector3(0f, motorConfig.height * 0.5f, 0f);
+
+            // Visuel : capsule à la taille du CharacterController + repère avant (sans colliders).
+            float diameter = motorConfig.radius * 2f;
+            CreateVisual(PrimitiveType.Capsule, "Body", root.transform, playerLayer,
+                new Vector3(0f, motorConfig.height * 0.5f, 0f),
+                new Vector3(diameter, motorConfig.height * 0.5f, diameter));
+            CreateVisual(PrimitiveType.Cube, "ForwardMarker", root.transform, playerLayer,
+                new Vector3(0f, ShoulderHeight, motorConfig.radius),
+                new Vector3(0.15f, 0.1f, 0.2f));
+
+            var cameraTarget = new GameObject("CameraTarget").transform;
+            cameraTarget.SetParent(root.transform, false);
+            cameraTarget.localPosition = new Vector3(0f, ShoulderHeight, 0f);
+
+            // Caméra Unity pilotée par Cinemachine.
+            var cameraGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            cameraGo.transform.SetParent(root.transform, false);
+            cameraGo.transform.localPosition = new Vector3(cameraConfig.shoulderOffset.x, ShoulderHeight, -cameraConfig.distance);
+            cameraGo.AddComponent<Camera>().fieldOfView = cameraConfig.fieldOfView;
+            cameraGo.AddComponent<AudioListener>();
+            cameraGo.AddComponent<CinemachineBrain>();
+
+            var vcamGo = new GameObject("VCam_Explore");
+            vcamGo.transform.SetParent(root.transform, false);
+            vcamGo.transform.localPosition = cameraGo.transform.localPosition;
+            var vcam = vcamGo.AddComponent<CinemachineCamera>();
+            vcam.Follow = cameraTarget;
+            vcamGo.AddComponent<CinemachineThirdPersonFollow>();
+
+            var input = root.AddComponent<PlayerInputReader>();
+
+            var motor = root.AddComponent<PlayerMotor>();
+            SetReferences(motor,
+                ("input", input),
+                ("config", motorConfig),
+                ("viewReference", cameraGo.transform));
+
+            var cameraController = root.AddComponent<PlayerCameraController>();
+            SetReferences(cameraController,
+                ("input", input),
+                ("config", cameraConfig),
+                ("cameraTarget", cameraTarget),
+                ("exploreCamera", vcam));
+
+            return root;
+        }
+
+        static void CreateVisual(PrimitiveType type, string name, Transform parent, int layer,
+            Vector3 localPosition, Vector3 localScale)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.layer = layer;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+        }
+
+        static void SetReferences(Object target, params (string field, Object value)[] refs)
+        {
+            var so = new SerializedObject(target);
+            foreach ((string field, Object value) in refs)
+            {
+                SerializedProperty prop = so.FindProperty(field);
+                if (prop == null)
+                {
+                    Debug.LogError($"[Harmont] Build Player : champ « {field} » introuvable sur {target.GetType().Name}.");
+                    continue;
+                }
+                prop.objectReferenceValue = value;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static T LoadOrCreate<T>(string path, System.Action<T> initialize) where T : ScriptableObject
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null) return asset;
+
+            asset = ScriptableObject.CreateInstance<T>();
+            initialize?.Invoke(asset);
+            AssetDatabase.CreateAsset(asset, path);
+            Debug.Log($"[Harmont] Build Player : {path} créé.");
+            return asset;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            int slash = path.LastIndexOf('/');
+            string parent = path.Substring(0, slash);
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, path.Substring(slash + 1));
+        }
+    }
+}

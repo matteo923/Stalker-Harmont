@@ -8,7 +8,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie et prompt d'interaction.
+    /// jauge de batterie, prompt d'interaction et panneau de lecture de note (masqué).
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -32,6 +32,19 @@ namespace Harmont.Editor
         static readonly Vector2 BatteryMargin = new Vector2(40f, 40f);
         const float BatteryPadding = 2f;
         static readonly Color BatteryBackgroundColor = new Color(0f, 0f, 0f, 0.5f);
+
+        const string NotePanelName = "NotePanel";
+        static readonly Color NoteOverlayColor = new Color(0f, 0f, 0f, 0.75f);
+        static readonly Color NotePaperColor = new Color(0.86f, 0.82f, 0.72f, 1f);
+        static readonly Color NoteInkColor = new Color(0.12f, 0.1f, 0.08f, 1f);
+        static readonly Vector2 NotePaperSize = new Vector2(760f, 900f);
+        const float NotePadding = 50f;
+        const float NoteTitleHeight = 60f;
+        const float NoteHintHeight = 36f;
+        const int NoteTitleFontSize = 40;
+        const int NoteBodyFontSize = 28;
+        const int NoteHintFontSize = 22;
+        const string NoteHint = "E / Échap — Fermer";
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -69,8 +82,88 @@ namespace Harmont.Editor
             BuildCrosshair(root.transform);
             BuildBatteryGauge(root.transform);
             BuildInteractionPrompt(root.transform);
+            BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
             return root;
+        }
+
+        /// <summary>Panneau de lecture : voile sombre plein écran, feuille centrée (titre, texte, rappel des touches), masqué.</summary>
+        static void BuildNotePanel(Transform parent)
+        {
+            var go = new GameObject(NotePanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)content.transform);
+            var overlay = content.AddComponent<Image>();
+            overlay.color = NoteOverlayColor;
+
+            var paper = new GameObject("Paper", typeof(RectTransform));
+            paper.transform.SetParent(content.transform, false);
+            var paperRect = (RectTransform)paper.transform;
+            paperRect.anchorMin = paperRect.anchorMax = paperRect.pivot = new Vector2(0.5f, 0.5f);
+            paperRect.sizeDelta = NotePaperSize;
+            var paperImage = paper.AddComponent<Image>();
+            paperImage.color = NotePaperColor;
+            paperImage.raycastTarget = false;
+
+            Text title = CreateNoteText("Title", paper.transform, NoteTitleFontSize, FontStyle.Bold, TextAnchor.UpperCenter);
+            var titleRect = (RectTransform)title.transform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = Vector2.one;
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.offsetMin = new Vector2(NotePadding, -NotePadding - NoteTitleHeight);
+            titleRect.offsetMax = new Vector2(-NotePadding, -NotePadding);
+
+            Text body = CreateNoteText("Body", paper.transform, NoteBodyFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
+            var bodyRect = (RectTransform)body.transform;
+            bodyRect.anchorMin = Vector2.zero;
+            bodyRect.anchorMax = Vector2.one;
+            bodyRect.offsetMin = new Vector2(NotePadding, NotePadding + NoteHintHeight);
+            bodyRect.offsetMax = new Vector2(-NotePadding, -NotePadding - NoteTitleHeight);
+
+            Text hint = CreateNoteText("Hint", paper.transform, NoteHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = NoteHint;
+            var hintRect = (RectTransform)hint.transform;
+            hintRect.anchorMin = Vector2.zero;
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.offsetMin = new Vector2(NotePadding, NotePadding * 0.5f);
+            hintRect.offsetMax = new Vector2(-NotePadding, NotePadding * 0.5f + NoteHintHeight);
+
+            content.SetActive(false);
+
+            var panel = go.AddComponent<NotePanel>();
+            var so = new SerializedObject(panel);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("title").objectReferenceValue = title;
+            so.FindProperty("body").objectReferenceValue = body;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Text CreateNoteText(string name, Transform parent, int fontSize, FontStyle style, TextAnchor alignment)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = fontSize;
+            text.fontStyle = style;
+            text.alignment = alignment;
+            text.color = NoteInkColor;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
 
         static void BuildCrosshair(Transform parent)

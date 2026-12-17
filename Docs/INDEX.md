@@ -25,12 +25,12 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
 - `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor)
-- `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce)
-- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, prompt d'interaction, texte « Pause » masqué)
+- `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce, note ReadableNote sur le mur nord + NoteData Note_TestRoom créé si absent)
+- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué)
 - `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/, scènes listées dans le script (TestRoom)
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
 - `Scripts/Core/GameEvents.cs` — événements de jeu (structs) : NoiseEmitted{position,radius}, DamageTaken{amount,type}, PlayerDied ; enum DamageType
-- `Scripts/Core/GameStateController.cs` — états Playing/Paused/Inventory/Reading/Dead : timeScale, curseur, map Player/UI, texte « Pause » ; Échap bascule la pause ; publie GameStateChanged
+- `Scripts/Core/GameStateController.cs` — états Playing/Paused/Inventory/Reading/Dead : timeScale (0 en pause, lecture, mort), curseur, map Player/UI (Interact reste actif en lecture), texte « Pause » ; Échap bascule la pause ou referme ; publie GameStateChanged
 - `Scripts/Core/IInteractable.cs` — interface des objets interactifs : Prompt, CanInteract(acteur), Interact(acteur)
 - `Scripts/Core/DebugInteractable.cs` — IInteractable de test : alterne la couleur du cube et l'écrit dans la console
 - `Scripts/Player/PlayerInputReader.cs` — seul point d'accès aux entrées : Move, Look (+ IsLookFromPointer), IsRunning, IsAiming, IsThrowHeld + événements des actions ponctuelles de la map Player
@@ -43,16 +43,20 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Items/Door.cs` — porte battante IInteractable : pivot sur charnière latérale (Rigidbody cinématique), Open()/Close(), s'ouvre à l'opposé de l'interacteur, Lock()/Unlock(), prompt Ouvrir/Fermer/Verrouillée ; le battant attend au lieu d'entrer dans un CharacterController
 - `Scripts/Items/Flashlight.cs` — lampe torche : spot 18 m 55°/35°, ombres douces, cookie 256 × 256 généré, suit le point visé par la caméra (slerp 12/s), action Flashlight ; Flicker(force, durée), Illuminates(point) ; batterie (FlashlightConfig) : faiblit et scintille sous le seuil, s'éteint à zéro, Recharge(secondes)
 - `Scripts/Items/FlashlightConfig.cs` — ScriptableObject batterie de lampe : autonomie 600 s, seuil faible 15 %, intensité à vide 30 %, intervalles/force/durée du scintillement
+- `Scripts/Items/NoteData.cs` — ScriptableObject de note : titre, texte
+- `Scripts/Items/ReadableNote.cs` — note IInteractable (prompt « Lire ») : publie NoteReadRequested{note} sur l'EventBus
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
 - `Scripts/UI/FlashlightBatteryDisplay.cs` — jauge de batterie HUD : remplissage = charge, rouge sous le seuil, visible lampe allumée ou batterie faible, clignote à vide
 - `Scripts/UI/InteractionPrompt.cs` — texte HUD « E — <Prompt> » affiché tant que PlayerInteractor vise un objet utilisable
-- `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, InteractionPrompt, PauseLabel (généré par Build HUD)
+- `Scripts/UI/NotePanel.cs` — panneau de lecture : affiche la NoteData demandée et passe en état Reading (jeu figé) ; E ou Échap le ferme sans pause
+- `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, InteractionPrompt, NotePanel, PauseLabel (généré par Build HUD)
 - `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget, Flashlight, PlayerInteractor (généré par Build Player)
 - `Scenes/TestRoom.unity` — salle de test de déplacement, géométrie sur Environment (générée par Build Test Room)
 - `Scenes/TestRoom/NavMesh-TestRoom.asset` — NavMesh cuite de la salle de test (générée par Build Test Room)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)
 - `ScriptableObjects/Items/FlashlightConfig.asset` — réglages de batterie de la lampe (créé par Build Player si absent)
+- `ScriptableObjects/Items/Notes/Note_TestRoom.asset` — note de la salle de test (créée par Build Test Room si absente)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)
 - `Settings/Harmont_URP_Renderer.asset` — Universal Renderer Forward+ (généré par Setup URP)
 - `Settings/HarmontControls.inputactions` — Input Actions : maps Player (Move, Look, Run, Aim, Fire, ThrowBolt maintenu, Flashlight, ShoulderSwap, Interact, Inventory, Reload, Pause) et UI ; schémas Keyboard&Mouse et Gamepad

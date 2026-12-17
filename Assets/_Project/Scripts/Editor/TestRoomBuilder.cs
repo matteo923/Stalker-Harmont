@@ -14,7 +14,7 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
     /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
-    /// et porte battante (Door) dans l'ouverture de la pièce.
+    /// porte battante (Door) dans l'ouverture de la pièce et note lisible sur son mur nord.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -64,6 +64,14 @@ namespace Harmont.Editor
         const float DoorGap = 0.02f;
         const float DoorLeafThickness = 0.05f;
 
+        // Note lisible (format A4) sur le mur nord de la pièce, à hauteur d'yeux.
+        const string NoteFolder = "Assets/_Project/ScriptableObjects/Items/Notes";
+        const string NoteDataPath = NoteFolder + "/Note_TestRoom.asset";
+        static readonly Vector3 NoteSize = new Vector3(0.21f, 0.297f, 0.01f);
+        const float NoteHeight = 1.4f;
+        const string TestNoteTitle = "Note de test";
+        const string TestNoteText = "Si tu lis ceci, la lecture fonctionne.\n\nLe jeu est figé tant que la note est ouverte.\nE ou Échap pour la refermer.";
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -104,6 +112,7 @@ namespace Harmont.Editor
             BuildGameState(player);
             BuildTestInteractable();
             BuildDoor();
+            BuildNote();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -140,6 +149,41 @@ namespace Harmont.Editor
             var so = new SerializedObject(controller);
             so.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
             so.FindProperty("pauseLabel").objectReferenceValue = labelGo;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var notePanel = hud.GetComponentInChildren<NotePanel>(true);
+            var panelSo = new SerializedObject(notePanel);
+            panelSo.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
+            panelSo.FindProperty("gameState").objectReferenceValue = controller;
+            panelSo.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Feuille (ReadableNote) punaisée sur la face intérieure du mur nord de la pièce ; NoteData créé si absent.</summary>
+        static void BuildNote()
+        {
+            EnsureFolder(NoteFolder);
+            var data = AssetDatabase.LoadAssetAtPath<NoteData>(NoteDataPath);
+            if (data == null)
+            {
+                data = ScriptableObject.CreateInstance<NoteData>();
+                var dataSo = new SerializedObject(data);
+                dataSo.FindProperty("title").stringValue = TestNoteTitle;
+                dataSo.FindProperty("text").stringValue = TestNoteText;
+                dataSo.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.CreateAsset(data, NoteDataPath);
+            }
+
+            var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sheet.name = "Note";
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0) sheet.layer = layer;
+            float wallInnerZ = RoomCenter.z + RoomSize * 0.5f;
+            sheet.transform.position = new Vector3(RoomCenter.x, NoteHeight, wallInnerZ - NoteSize.z * 0.5f);
+            sheet.transform.localScale = NoteSize;
+
+            var note = sheet.AddComponent<ReadableNote>();
+            var so = new SerializedObject(note);
+            so.FindProperty("note").objectReferenceValue = data;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

@@ -28,20 +28,21 @@ namespace Harmont.Core
 
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
-    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture. La mort fige le jeu.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture. Pause, Lecture et mort figent le jeu.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
     {
         const string PlayerMapName = "Player";
         const string UIMapName = "UI";
         const string PauseActionName = "Pause";
+        const string InteractActionName = "Interact";
 
         [SerializeField] PlayerInputReader input;
         [Tooltip("Objet affiché uniquement en pause (texte « Pause »).")]
         [SerializeField] GameObject pauseLabel;
 
         InputActionMap _playerMap, _uiMap;
-        InputAction _pauseAction;
+        InputAction _pauseAction, _interactAction;
 
         public GameState Current { get; private set; } = GameState.Playing;
 
@@ -55,6 +56,7 @@ namespace Harmont.Core
                 _playerMap = asset.FindActionMap(PlayerMapName, true);
                 _uiMap = asset.FindActionMap(UIMapName, true);
                 _pauseAction = _playerMap.FindAction(PauseActionName, true);
+                _interactAction = _playerMap.FindAction(InteractActionName, true);
             }
             else
             {
@@ -112,7 +114,7 @@ namespace Harmont.Core
         {
             bool playing = state == GameState.Playing;
 
-            Time.timeScale = state == GameState.Paused || state == GameState.Dead ? 0f : 1f;
+            Time.timeScale = state == GameState.Paused || state == GameState.Reading || state == GameState.Dead ? 0f : 1f;
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
 
@@ -129,6 +131,8 @@ namespace Harmont.Core
                     _uiMap.Enable();
                     // Échap doit rester actif pour sortir de la pause / des menus.
                     if (state != GameState.Dead) _pauseAction.Enable();
+                    // En lecture, E (Interact) referme la note.
+                    if (state == GameState.Reading) _interactAction.Enable();
                 }
             }
 

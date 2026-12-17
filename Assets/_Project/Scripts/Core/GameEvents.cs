@@ -32,4 +32,9 @@ namespace Harmont.Core
     public readonly struct PlayerDied
     {
     }
+
+    /// <summary>Le joueur demande à reprendre après sa mort (bouton « Reprendre » de l'écran de mort).</summary>
+    public readonly struct RetryRequested
+    {
+    }
 }

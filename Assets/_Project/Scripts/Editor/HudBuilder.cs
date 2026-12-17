@@ -2,13 +2,15 @@ using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué) et overlay de debug (F1).
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1) et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -58,6 +60,13 @@ namespace Harmont.Editor
         const int NoteHintFontSize = 22;
         const string NoteHint = "E / Échap — Fermer";
 
+        const string DeathScreenName = "DeathScreen";
+        const string RetryLabel = "Reprendre";
+        static readonly Vector2 RetryButtonSize = new Vector2(320f, 70f);
+        static readonly Color RetryButtonColor = new Color(0.2f, 0.2f, 0.2f, 1f);
+        const int RetryFontSize = 32;
+        const string EventSystemName = "EventSystem";
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -97,8 +106,64 @@ namespace Harmont.Editor
             BuildInteractionPrompt(root.transform);
             BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
+            BuildDeathScreen(root.transform);
             BuildDebugOverlay(root.transform);
+            BuildEventSystem(root.transform);
             return root;
+        }
+
+        /// <summary>EventSystem du HUD : InputSystemUIInputModule (actions UI project-wide) pour les boutons.</summary>
+        static void BuildEventSystem(Transform parent)
+        {
+            var go = new GameObject(EventSystemName, typeof(EventSystem), typeof(InputSystemUIInputModule));
+            go.transform.SetParent(parent, false);
+        }
+
+        /// <summary>Écran de mort : voile noir plein écran (fondu) et bouton « Reprendre » centré, masqués.</summary>
+        static void BuildDeathScreen(Transform parent)
+        {
+            var go = new GameObject(DeathScreenName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)content.transform);
+            var overlay = content.AddComponent<Image>();
+            overlay.color = Color.black;
+            var group = content.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.interactable = group.blocksRaycasts = false;
+
+            var buttonGo = new GameObject("RetryButton", typeof(RectTransform));
+            buttonGo.transform.SetParent(content.transform, false);
+            var buttonRect = (RectTransform)buttonGo.transform;
+            buttonRect.anchorMin = buttonRect.anchorMax = buttonRect.pivot = new Vector2(0.5f, 0.5f);
+            buttonRect.sizeDelta = RetryButtonSize;
+            var buttonImage = buttonGo.AddComponent<Image>();
+            buttonImage.color = RetryButtonColor;
+            var button = buttonGo.AddComponent<Button>();
+            button.targetGraphic = buttonImage;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform));
+            labelGo.transform.SetParent(buttonGo.transform, false);
+            Stretch((RectTransform)labelGo.transform);
+            var label = labelGo.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.text = RetryLabel;
+            label.fontSize = RetryFontSize;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.raycastTarget = false;
+
+            buttonGo.SetActive(false);
+            content.SetActive(false);
+
+            var screen = go.AddComponent<DeathScreen>();
+            var so = new SerializedObject(screen);
+            so.FindProperty("group").objectReferenceValue = group;
+            so.FindProperty("retryButton").objectReferenceValue = button;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Panneau de lecture : voile sombre plein écran, feuille centrée (titre, texte, rappel des touches), masqué.</summary>

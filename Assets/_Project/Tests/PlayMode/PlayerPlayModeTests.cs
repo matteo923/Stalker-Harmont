@@ -14,7 +14,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Tests PlayMode du prefab Player : collision avec un mur, vitesses marche/course/visée (±5 %),
-    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons, ramassage. Entrées simulées par un clavier et une souris virtuels.
+    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons, ramassage, écran de mort. Entrées simulées par un clavier et une souris virtuels.
     /// </summary>
     public sealed class PlayerPlayModeTests
     {
@@ -29,6 +29,7 @@ namespace Harmont.Tests
         const string HudPrefabPath = "Assets/_Project/Prefabs/HUD.prefab";
 
         GameObject _floor, _wall, _player, _poolGo, _hud;
+        Harmont.Core.GameStateController _gameState;
         BoltConfig _boltConfig;
         Keyboard _keyboard;
         Mouse _mouse;
@@ -71,6 +72,12 @@ namespace Harmont.Tests
             if (_wall != null) Object.Destroy(_wall);
             if (_poolGo != null) Object.Destroy(_poolGo);
             if (_hud != null) Object.Destroy(_hud);
+            if (_gameState != null)
+            {
+                Object.Destroy(_gameState.gameObject); // OnDestroy remet timeScale à 1
+                InputSystem.actions.FindActionMap("UI").Disable();
+                InputSystem.actions.FindActionMap("Player").Enable();
+            }
             yield return null;
         }
 
@@ -202,6 +209,58 @@ namespace Harmont.Tests
                 Assert.AreEqual(expected, pouch.Count, "Chaque lancer doit consommer un boulon.");
                 AssertCountShown(label, expected);
                 Assert.AreEqual(0f, gauge.alpha, "La jauge de charge doit disparaître après le lancer.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Death_ShowsScreenAndBlocksControls()
+        {
+#if UNITY_EDITOR
+            var hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+#else
+            GameObject hudPrefab = null;
+#endif
+            Assert.IsNotNull(hudPrefab, $"{HudPrefabPath} introuvable (Tools/Harmont/Build HUD).");
+            _gameState = new GameObject("TestGameState").AddComponent<Harmont.Core.GameStateController>();
+            _hud = Object.Instantiate(hudPrefab);
+            yield return null;
+
+            var screen = _hud.GetComponentInChildren<Harmont.UI.DeathScreen>(true);
+            Assert.IsNotNull(screen, "DeathScreen absent du HUD.");
+            Assert.IsFalse(screen.IsShown, "L'écran de mort doit être masqué en jeu.");
+
+            bool retried = false;
+            System.Action<Harmont.Core.RetryRequested> onRetry = _ => retried = true;
+            Harmont.Core.EventBus.Subscribe(onRetry);
+            try
+            {
+                var health = _player.GetComponent<PlayerHealth>();
+                health.TakeDamage(new Harmont.Core.DamageInfo(health.Max, Harmont.Core.DamageType.Physical));
+                yield return null;
+
+                Assert.AreEqual(Harmont.Core.GameState.Dead, _gameState.Current, "Mourir doit passer en état Dead.");
+                Assert.AreEqual(0f, Time.timeScale, "Le jeu doit être figé à la mort.");
+                Assert.IsFalse(InputSystem.actions.FindActionMap("Player").enabled, "Les commandes de jeu doivent être coupées.");
+                Assert.IsTrue(screen.IsShown, "L'écran de mort doit s'afficher.");
+
+                Vector3 before = _player.transform.position;
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
+                float timeout = 5f;
+                while (!screen.IsRetryAvailable && timeout > 0f)
+                {
+                    timeout -= Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                Assert.IsTrue(screen.IsRetryAvailable, "Le bouton « Reprendre » doit apparaître après le fondu.");
+                Assert.Less(Vector3.Distance(before, _player.transform.position), 0.01f, "Le joueur ne doit plus bouger une fois mort.");
+
+                screen.GetComponentInChildren<UnityEngine.UI.Button>().onClick.Invoke();
+                Assert.IsTrue(retried, "« Reprendre » doit publier RetryRequested.");
+            }
+            finally
+            {
+                Harmont.Core.EventBus.Unsubscribe(onRetry);
             }
         }
 

@@ -35,6 +35,20 @@ namespace Harmont.UI
         [Tooltip("Hauteur (donc cadence) au seuil (x) et à 0 PV (y).")]
         public Vector2 heartbeatPitch = new Vector2(1f, 1.6f);
 
+        [Header("Secousse caméra")]
+        [Tooltip("Force de l'impulsion Cinemachine à pleine impulsion de coup.")]
+        [Min(0f)] public float shakeForce = 0.5f;
+        [Tooltip("Durée de la secousse, en secondes.")]
+        [Min(0.01f)] public float shakeDuration = 0.25f;
+
+        [Header("Vibration manette")]
+        [Tooltip("Moteur basse fréquence à pleine impulsion de coup.")]
+        [Range(0f, 1f)] public float rumbleLow = 0.6f;
+        [Tooltip("Moteur haute fréquence à pleine impulsion de coup.")]
+        [Range(0f, 1f)] public float rumbleHigh = 0.8f;
+        [Tooltip("Durée de la vibration, en secondes (temps réel).")]
+        [Min(0.01f)] public float rumbleDuration = 0.18f;
+
         [Header("Volume")]
         [Tooltip("Priorité du Volume global dédié, au-dessus des autres.")]
         public float volumePriority = 100f;

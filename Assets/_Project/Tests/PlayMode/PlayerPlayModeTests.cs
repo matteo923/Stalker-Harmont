@@ -458,6 +458,44 @@ namespace Harmont.Tests
             Assert.AreEqual(startCount - 1, pouch.Count);
         }
 
+        [UnityTest]
+        public IEnumerator BoltAutoPickup_WalkingOverRestingBoltPicksItUp()
+        {
+            var thrower = _player.GetComponent<BoltThrower>();
+            var pouch = _player.GetComponent<BoltPouch>();
+            Assert.IsNotNull(_player.GetComponent<BoltAutoPickup>(), "BoltAutoPickup absent du prefab joueur.");
+            CreateBoltPool();
+            int startCount = pouch.Count;
+
+            BoltProjectile bolt = null;
+            thrower.Thrown += (b, _) => bolt = b;
+            yield return ThrowAndMeasure(thrower, 0.05f, (_, _) => { });
+            Assert.IsNotNull(bolt);
+
+            float elapsed = 0f;
+            while (!bolt.IsAtRest && elapsed < 12f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+            Assert.IsTrue(bolt.IsAtRest, "Le boulon ne s'immobilise pas.");
+            Assert.IsTrue(bolt.gameObject.activeSelf, "Un boulon loin du joueur ne doit pas être ramassé.");
+            Assert.AreEqual(startCount - 1, pouch.Count);
+
+            // Le joueur se place sur le boulon.
+            var controller = _player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            Vector3 target = bolt.transform.position;
+            _player.transform.position = new Vector3(target.x, _player.transform.position.y, target.z);
+            controller.enabled = true;
+
+            for (int i = 0; i < 5 && bolt.gameObject.activeSelf; i++)
+                yield return new WaitForFixedUpdate();
+
+            Assert.IsFalse(bolt.gameObject.activeSelf, "Marcher sur un boulon immobile doit le ramasser.");
+            Assert.AreEqual(startCount, pouch.Count, "Le boulon ramassé revient dans la sacoche.");
+        }
+
         static void AssertCountShown(UnityEngine.UI.Text label, int count)
         {
             Assert.IsNotNull(label, "Texte du compteur absent.");

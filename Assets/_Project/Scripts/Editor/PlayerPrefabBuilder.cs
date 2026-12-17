@@ -186,6 +186,10 @@ namespace Harmont.Editor
             throwerSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);
             throwerSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // Ramassage des boulons immobiles en marchant dessus (E reste possible).
+            var autoPickup = root.AddComponent<BoltAutoPickup>();
+            SetReferences(autoPickup, ("pouch", pouch), ("thrower", thrower));
+
             // Aperçu de trajectoire pendant la charge (LineRenderer en coordonnées monde).
             var previewGo = new GameObject("TrajectoryPreview", typeof(LineRenderer));
             previewGo.transform.SetParent(root.transform, false);

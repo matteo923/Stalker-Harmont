@@ -64,6 +64,10 @@ namespace Harmont.Items
         [Tooltip("Rotation aléatoire initiale maximale d'un lancer, en rad/s.")]
         [Min(0f)] public float throwSpin = 10f;
 
+        [Header("Ramassage au contact")]
+        [Tooltip("Marge ajoutée au rayon de la capsule du joueur pour ramasser un boulon immobile en marchant dessus, en m.")]
+        [Min(0f)] public float pickupMargin = 0.25f;
+
         [Header("Aperçu de trajectoire")]
         [Tooltip("Trace la trajectoire prévue pendant la charge (anomalies ignorées).")]
         public bool showPreview = true;

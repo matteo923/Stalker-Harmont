@@ -35,6 +35,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/BuildScript.cs` — menus Tools/Harmont/Build Local et Build Local (Dev), `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx] [-development]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S04), ou en BuildOptions.Development dans Builds/Harmont_<sprint>_Dev/, scènes listées dans le script (AnomalyField au démarrage, TestRoom)
 - `Scripts/Editor/HarmontAssetPostprocessor.cs` — réglages d'import imposés : textures de Art/Textures en filtre Point, mipmaps, aniso 1, sans compression, 512 max (256 si le nom finit par _256), Repeat ; modèles de Art/Models : SM_ sans animation ni matériaux, SK_ en Humanoid, objets COL_ en MeshCollider, clips de locomotion bouclés à root motion figé
 - `Scripts/Editor/MaterialBuilder.cs` — menu Tools/Harmont/Build Materials : un matériau M_<nom> en Harmont/RetroLit (_BaseMap = T_<nom>) par texture T_ de Art/Textures, dans Art/Materials ; matériau existant mis à jour sans changer de GUID (réexécutable)
+- `Scripts/Editor/NightVolumeBuilder.cs` — menu Tools/Harmont/Build Night Volume : crée ou met à jour Settings/Volume_Harmont_Night.asset sans changer de GUID (réexécutable)
 - `Art/Materials/M_*.mat` — 8 matériaux Harmont/RetroLit des textures T_* (créés par Build Materials)
 - `Art/Textures/T_*.png` — textures de base 256 × 256 générées par Blender/Scripts/gen_textures.py
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
@@ -107,6 +108,7 @@ Tests/{EditMode,PlayMode}.
 - `ScriptableObjects/Items/Notes/Note_TestRoom.asset` — note de la salle de test (créée par Build Test Room si absente)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)
 - `Settings/Harmont_URP_Renderer.asset` — Universal Renderer Forward+, feature VolumetricFog (généré par Setup URP)
+- `Settings/Volume_Harmont_Night.asset` — profil de post-traitement de nuit : Film Grain Medium1 0,35, ACES, saturation -25, contraste +12, balance des blancs froide (-25), vignette 0,25, bloom faible (0,3, seuil 1,1), aberration chromatique 0,05 (généré par Build Night Volume)
 - `Settings/HarmontControls.inputactions` — Input Actions : maps Player (Move, Look, Run, Aim, Fire, ThrowBolt maintenu, Flashlight, ShoulderSwap, Interact, Inventory, Reload, Pause) et UI ; schémas Keyboard&Mouse et Gamepad
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type

@@ -17,6 +17,8 @@ namespace Harmont.Player
 
         public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
         public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
+        /// <summary>Vrai si Look vient d'un pointeur (delta en pixels, à ne pas multiplier par deltaTime).</summary>
+        public bool IsLookFromPointer => _look?.activeControl?.device is Pointer;
         public bool IsRunning => _run != null && _run.IsPressed();
         public bool IsAiming => _aim != null && _aim.IsPressed();
         public bool IsThrowHeld => _throwBolt != null && _throwBolt.IsPressed();

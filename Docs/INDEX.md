@@ -25,5 +25,6 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)
 - `Settings/Harmont_URP_Renderer.asset` — Universal Renderer Forward+ (généré par Setup URP)
+- `Settings/HarmontControls.inputactions` — Input Actions : maps Player (Move, Look, Run, Aim, Fire, ThrowBolt maintenu, Flashlight, ShoulderSwap, Interact, Inventory, Reload, Pause) et UI ; schémas Keyboard&Mouse et Gamepad
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (contrainte UNITY_INCLUDE_TESTS)

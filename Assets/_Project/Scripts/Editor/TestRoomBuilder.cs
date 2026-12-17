@@ -52,6 +52,12 @@ namespace Harmont.Editor
 
         static readonly Vector3 PlayerSpawn = new Vector3(0f, 0f, -10f);
 
+        // Cube interactif de test, à hauteur d'épaule devant le spawn.
+        const string InteractableLayer = "Interactable";
+        static readonly Vector3 TestCubePosition = new Vector3(0f, 1.4f, -8f);
+        const float TestCubeSize = 0.4f;
+        const string TestCubePrompt = "Tester le cube";
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -90,6 +96,7 @@ namespace Harmont.Editor
             player.transform.position = PlayerSpawn;
 
             BuildGameState(player);
+            BuildTestInteractable();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -117,10 +124,30 @@ namespace Harmont.Editor
             crosshairSo.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
             crosshairSo.ApplyModifiedPropertiesWithoutUndo();
 
+            var prompt = hud.GetComponentInChildren<InteractionPrompt>(true);
+            var promptSo = new SerializedObject(prompt);
+            promptSo.FindProperty("interactor").objectReferenceValue = player.GetComponent<PlayerInteractor>();
+            promptSo.ApplyModifiedPropertiesWithoutUndo();
+
             var controller = root.AddComponent<GameStateController>();
             var so = new SerializedObject(controller);
             so.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
             so.FindProperty("pauseLabel").objectReferenceValue = labelGo;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Cube de test (layer Interactable) qui affiche un prompt et réagit à Interact.</summary>
+        static void BuildTestInteractable()
+        {
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.name = "TestInteractable";
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0) cube.layer = layer;
+            cube.transform.position = TestCubePosition;
+            cube.transform.localScale = Vector3.one * TestCubeSize;
+            var interactable = cube.AddComponent<DebugInteractable>();
+            var so = new SerializedObject(interactable);
+            so.FindProperty("prompt").stringValue = TestCubePrompt;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

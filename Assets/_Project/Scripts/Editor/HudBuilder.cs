@@ -7,7 +7,8 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué) et réticule central.
+    /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
+    /// jauge de batterie et prompt d'interaction.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -21,6 +22,10 @@ namespace Harmont.Editor
         const string DotSprite = "UI/Skin/Knob.psd";
 
         const string BatteryName = "FlashlightBattery";
+        const string PromptName = "InteractionPrompt";
+        static readonly Vector2 PromptSize = new Vector2(600f, 40f);
+        const float PromptOffsetY = -80f;
+        const int PromptFontSize = 28;
         const float CrosshairSize = 6f;
         static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.7f);
         static readonly Vector2 BatterySize = new Vector2(120f, 12f);
@@ -63,6 +68,7 @@ namespace Harmont.Editor
 
             BuildCrosshair(root.transform);
             BuildBatteryGauge(root.transform);
+            BuildInteractionPrompt(root.transform);
             BuildPauseLabel(root.transform);
             return root;
         }
@@ -123,6 +129,27 @@ namespace Harmont.Editor
             so.FindProperty("fill").objectReferenceValue = fillRect;
             so.FindProperty("fillGraphic").objectReferenceValue = fillImage;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Texte « E — &lt;Prompt&gt; » sous le centre de l'écran, masqué hors cible.</summary>
+        static void BuildInteractionPrompt(Transform parent)
+        {
+            var go = new GameObject(PromptName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, PromptOffsetY);
+            rect.sizeDelta = PromptSize;
+
+            var text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = PromptFontSize;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.enabled = false;
+
+            go.AddComponent<InteractionPrompt>();
         }
 
         static void BuildPauseLabel(Transform parent)

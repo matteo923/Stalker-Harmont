@@ -194,6 +194,7 @@ GameObject:
   - component: {fileID: 1440501669019391581}
   - component: {fileID: 852443046094675105}
   - component: {fileID: 4770709674468340311}
+  - component: {fileID: 5960268470813209055}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -310,6 +311,26 @@ MonoBehaviour:
   exploreCamera: {fileID: 4631989832845210984}
   aimCamera: {fileID: 435161034079579626}
   brain: {fileID: 432559103649921508}
+--- !u!114 &5960268470813209055
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab95ba4bd46b6f24f8d83e1fab97475e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Player.PlayerInteractor
+  input: {fileID: 5449952055588419155}
+  origin: {fileID: 4710978802918556233}
+  viewReference: {fileID: 4506882472922230121}
+  radius: 0.2
+  range: 2
+  mask:
+    serializedVersion: 2
+    m_Bits: 4294967039
 --- !u!1 &4279278528064287665
 GameObject:
   m_ObjectHideFlags: 0

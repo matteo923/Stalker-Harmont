@@ -153,6 +153,16 @@ namespace Harmont.Editor
             flashlightSo.FindProperty("occluderMask").intValue = ~(1 << playerLayer);
             flashlightSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // Interaction : SphereCast depuis l'épaule selon le regard caméra.
+            var interactor = root.AddComponent<PlayerInteractor>();
+            SetReferences(interactor,
+                ("input", input),
+                ("origin", cameraTarget),
+                ("viewReference", cameraGo.transform));
+            var interactorSo = new SerializedObject(interactor);
+            interactorSo.FindProperty("mask").intValue = ~(1 << playerLayer);
+            interactorSo.ApplyModifiedPropertiesWithoutUndo();
+
             return root;
         }
 

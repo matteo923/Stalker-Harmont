@@ -9,6 +9,10 @@ namespace Harmont.Anomalies
     /// chargement, sans toucher à UnityEngine.Random). Invisibles par défaut : chaque point d'un filament n'apparaît que
     /// s'il est éclairé par la lampe torche (<see cref="Flashlight.Illuminates"/>), avec un fondu court, si bien que
     /// seule la portion prise dans le faisceau se révèle. Faute de mur à portée, un filament flotte vers le haut.
+    /// Un boulon qui entre est pris dans les fils : gravité coupée, vitesse annulée, glissé vers le point de filament
+    /// le plus proche puis tenu en l'air ; composant <see cref="BoltProjectile"/> désactivé, donc non ramassable.
+    /// Chaque prise fait scintiller tous les filaments pendant <see cref="revealDuration"/> s, lampe ou non.
+    /// Le boulon est rendu (gravité, composant) s'il est recyclé par le pool ou si l'anomalie se désactive.
     /// </summary>
     public sealed class AngelHairAnomaly : AnomalyBase
     {
@@ -47,6 +51,16 @@ namespace Harmont.Anomalies
         [Tooltip("Scintillement des reflets, 0 = aucun.")]
         [SerializeField, Range(0f, 1f)] float glint = 0.35f;
 
+        [Header("Boulon")]
+        [Tooltip("Durée du scintillement révélé par un boulon pris, en s.")]
+        [SerializeField, Min(0f)] float revealDuration = 1.5f;
+        [Tooltip("Vitesse du scintillement révélé (bruit par point).")]
+        [SerializeField, Min(0.1f)] float revealSparkleSpeed = 14f;
+        [Tooltip("Distance maximale à laquelle le boulon est attiré vers un filament, en m (au-delà : tenu sur place).")]
+        [SerializeField, Min(0f)] float catchRadius = 1.5f;
+        [Tooltip("Vitesse à laquelle le boulon glisse vers le filament, en m/s.")]
+        [SerializeField, Min(0.01f)] float catchSpeed = 3f;
+
         sealed class Filament
         {
             public LineRenderer Line;
@@ -56,7 +70,17 @@ namespace Harmont.Anomalies
             public float Phase;
         }
 
+        sealed class Held
+        {
+            public BoltProjectile Bolt;
+            public float LaunchTime;
+            public bool UsedGravity;
+            public Vector3 Anchor;
+        }
+
         Filament[] _filaments = System.Array.Empty<Filament>();
+        readonly System.Collections.Generic.List<Held> _held = new();
+        float _revealTime;
         GradientColorKey[] _colorKeys;
         readonly GradientAlphaKey[] _alphaKeys = new GradientAlphaKey[PointsPerFilament];
         readonly Gradient _gradient = new();
@@ -75,7 +99,23 @@ namespace Harmont.Anomalies
         /// <summary>Vrai si au moins un point du filament i est visible.</summary>
         public bool IsFilamentVisible(int i) => _filaments[i].Line.enabled;
 
+        /// <summary>Nombre de boulons tenus dans les fils.</summary>
+        public int HeldBoltCount => _held.Count;
+
+        /// <summary>Vrai si ce boulon est tenu dans les fils.</summary>
+        public bool IsHolding(BoltProjectile bolt) => IndexOf(bolt) >= 0;
+
+        /// <summary>Temps restant du scintillement révélé, en s (0 = aucun).</summary>
+        public float RevealRemaining => _revealTime;
+
         void Start() => Generate();
+
+        protected override void OnDisable()
+        {
+            for (int i = _held.Count - 1; i >= 0; i--) Free(i);
+            _revealTime = 0f;
+            base.OnDisable();
+        }
 
         void OnDestroy()
         {
@@ -198,9 +238,96 @@ namespace Harmont.Anomalies
             return _ownedMaterial;
         }
 
+        protected override void OnBoltEnter(BoltProjectile bolt)
+        {
+            // Désactivé = déjà tenu (ici ou par une autre anomalie).
+            if (bolt == null || !bolt.enabled || IndexOf(bolt) >= 0) return;
+            bolt.enabled = false; // IsAtRest faux : plus de ramassage
+            Rigidbody rb = bolt.Body;
+            _held.Add(new Held
+            {
+                Bolt = bolt,
+                LaunchTime = bolt.LaunchTime,
+                UsedGravity = rb.useGravity,
+                Anchor = ClosestFilamentPoint(rb.position),
+            });
+            rb.useGravity = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            _revealTime = revealDuration;
+            Trigger();
+        }
+
+        Vector3 ClosestFilamentPoint(Vector3 position)
+        {
+            Vector3 best = position;
+            float bestSqr = catchRadius * catchRadius;
+            foreach (var f in _filaments)
+            {
+                if (f.Bounds.SqrDistance(position) > bestSqr) continue;
+                for (int j = 1; j < PointsPerFilament; j++)
+                {
+                    Vector3 a = f.Points[j - 1], ab = f.Points[j] - a;
+                    float t = Mathf.Clamp01(Vector3.Dot(position - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+                    Vector3 p = a + ab * t;
+                    float sqr = (p - position).sqrMagnitude;
+                    if (sqr < bestSqr)
+                    {
+                        bestSqr = sqr;
+                        best = p;
+                    }
+                }
+            }
+            return best;
+        }
+
+        protected override void FixedUpdate()
+        {
+            base.FixedUpdate();
+            float step = catchSpeed * Time.fixedDeltaTime;
+            for (int i = _held.Count - 1; i >= 0; i--)
+            {
+                var h = _held[i];
+                if (!IsValid(h))
+                {
+                    Free(i);
+                    continue;
+                }
+                Rigidbody rb = h.Bolt.Body;
+                rb.linearVelocity = Vector3.zero; // tenu : ni chute ni poussée
+                rb.angularVelocity = Vector3.zero;
+                rb.position = Vector3.MoveTowards(rb.position, h.Anchor, step);
+            }
+        }
+
+        static bool IsValid(Held h) =>
+            h.Bolt != null && h.Bolt.gameObject.activeInHierarchy && h.Bolt.LaunchTime == h.LaunchTime;
+
+        /// <summary>Rend le boulon i à la physique normale (recyclé, relancé ou anomalie désactivée).</summary>
+        void Free(int index)
+        {
+            var h = _held[index];
+            _held.RemoveAt(index);
+            if (h.Bolt == null) return;
+            h.Bolt.Body.useGravity = h.UsedGravity;
+            h.Bolt.enabled = true;
+        }
+
+        int IndexOf(BoltProjectile bolt)
+        {
+            for (int i = 0; i < _held.Count; i++)
+                if (_held[i].Bolt == bolt) return i;
+            return -1;
+        }
+
         protected override void Update()
         {
             base.Update();
+            for (int i = _held.Count - 1; i >= 0; i--)
+                if (!IsValid(_held[i])) Free(i);
+
+            bool revealing = _revealTime > 0f;
+            if (revealing) _revealTime = Mathf.Max(0f, _revealTime - Time.deltaTime);
             if (_filaments.Length == 0) return;
 
             Flashlight lamp = ResolveFlashlight();
@@ -215,7 +342,7 @@ namespace Harmont.Anomalies
                 bool any = false, changed = false;
                 for (int j = 0; j < PointsPerFilament; j++)
                 {
-                    float target = candidate && lamp.Illuminates(f.Points[j]) ? 1f : 0f;
+                    float target = revealing || (candidate && lamp.Illuminates(f.Points[j])) ? 1f : 0f;
                     float rate = target > f.Alpha[j] ? fadeInRate : fadeOutRate;
                     float next = Mathf.MoveTowards(f.Alpha[j], target, rate * dt);
                     if (!Mathf.Approximately(next, f.Alpha[j])) changed = true;
@@ -224,17 +351,23 @@ namespace Harmont.Anomalies
                 }
 
                 if (f.Line.enabled != any) f.Line.enabled = any;
-                if (any && (changed || glint > 0f)) ApplyAlpha(f);
+                if (any && (changed || glint > 0f || revealing)) ApplyAlpha(f, revealing);
             }
         }
 
-        void ApplyAlpha(Filament f)
+        void ApplyAlpha(Filament f, bool revealing)
         {
             float shimmer = glint > 0f
                 ? 1f - glint + glint * Mathf.PerlinNoise(Time.time * 3f, f.Phase)
                 : 1f;
             for (int j = 0; j < PointsPerFilament; j++)
-                _alphaKeys[j] = new GradientAlphaKey(filamentColor.a * shimmer * f.Alpha[j], j / (PointsPerFilament - 1f));
+            {
+                // Révélé par un boulon : scintillement vif, propre à chaque point.
+                float s = revealing
+                    ? 0.25f + 0.75f * Mathf.PerlinNoise(Time.time * revealSparkleSpeed, f.Phase + j * 1.7f)
+                    : shimmer;
+                _alphaKeys[j] = new GradientAlphaKey(filamentColor.a * s * f.Alpha[j], j / (PointsPerFilament - 1f));
+            }
             _gradient.SetKeys(_colorKeys, _alphaKeys);
             f.Line.colorGradient = _gradient;
         }

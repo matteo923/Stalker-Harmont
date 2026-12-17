@@ -1,7 +1,10 @@
 // Shader opaque éclairé du projet : texture de base × couleur, émission, diffus de Lambert seul
 // (aucun spéculaire), ambiance par harmoniques sphériques. Lumière principale et lumières
 // additionnelles ombrées, y compris en Forward+ (boucle LIGHT_LOOP_BEGIN), cookies de lumière
-// (lampe torche) et brouillard Unity. Toutes les propriétés sont dans UnityPerMaterial,
+// (lampe torche) et brouillard Unity. Effets rétro réglables, tous neutres à 0 :
+// accrochage des sommets à une grille écran (_SnapResolution, lignes virtuelles), textures
+// affines sans correction de perspective (_AffineAmount) et couleur de sommet (_UseVertexColor).
+// L'accrochage est appliqué aussi aux passes de profondeur pour rester cohérent. Toutes les propriétés sont dans UnityPerMaterial,
 // identique dans chaque passe : compatible SRP Batcher.
 Shader "Harmont/RetroLit"
 {
@@ -11,6 +14,9 @@ Shader "Harmont/RetroLit"
         [MainColor] _BaseColor ("Couleur", Color) = (1, 1, 1, 1)
         _EmissionMap ("Texture d'émission", 2D) = "white" {}
         [HDR] _EmissionColor ("Émission", Color) = (0, 0, 0, 1)
+        _SnapResolution ("Accrochage des sommets (lignes écran, 0 = désactivé)", Float) = 0
+        _AffineAmount ("Texture affine", Range(0, 1)) = 0.3
+        [ToggleUI] _UseVertexColor ("Couleur de sommet", Float) = 0
     }
 
     SubShader
@@ -31,12 +37,27 @@ Shader "Harmont/RetroLit"
             half4 _BaseColor;
             float4 _EmissionMap_ST;
             half4 _EmissionColor;
+            float _SnapResolution;
+            half _AffineAmount;
+            half _UseVertexColor;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
         TEXTURE2D(_EmissionMap);
         SAMPLER(sampler_EmissionMap);
+
+        // Accroche le sommet à une grille écran de _SnapResolution lignes (colonnes selon le
+        // rapport d'aspect). Sans effet si _SnapResolution <= 0 ou derrière la caméra.
+        float4 SnapToScreen(float4 positionCS)
+        {
+            if (_SnapResolution > 0.0 && positionCS.w > 0.0)
+            {
+                float2 grid = float2(_SnapResolution * _ScreenParams.x / _ScreenParams.y, _SnapResolution) * 0.5;
+                positionCS.xy = round(positionCS.xy / positionCS.w * grid) / grid * positionCS.w;
+            }
+            return positionCS;
+        }
         ENDHLSL
 
         Pass
@@ -70,6 +91,7 @@ Shader "Harmont/RetroLit"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -87,6 +109,9 @@ Shader "Harmont/RetroLit"
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     half3 vertexLight : TEXCOORD6;
                 #endif
+                // (uv × w, w) interpolés avec perspective : leur rapport donne l'UV affine.
+                float3 affineUV : TEXCOORD7;
+                half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -101,10 +126,13 @@ Shader "Harmont/RetroLit"
                 VertexPositionInputs pos = GetVertexPositionInputs(input.positionOS.xyz);
                 half3 normalWS = NormalizeNormalPerVertex(TransformObjectToWorldNormal(input.normalOS));
 
+                pos.positionCS = SnapToScreen(pos.positionCS);
                 output.positionCS = pos.positionCS;
                 output.positionWS = pos.positionWS;
                 output.normalWS = normalWS;
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                output.affineUV = float3(output.uv * pos.positionCS.w, pos.positionCS.w);
+                output.color = lerp(half4(1, 1, 1, 1), input.color, _UseVertexColor);
                 output.ambient = SampleSHVertex(normalWS);
                 output.fogFactor = ComputeFogFactor(pos.positionCS.z);
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
@@ -127,7 +155,8 @@ Shader "Harmont/RetroLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                float2 uv = lerp(input.uv, input.affineUV.xy / input.affineUV.z, _AffineAmount);
+                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv) * _BaseColor * input.color;
                 half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
 
                 // InputData : requis par LIGHT_LOOP_BEGIN en Forward+ (positionWS, UV écran).
@@ -180,7 +209,7 @@ Shader "Harmont/RetroLit"
                     diffuse += input.vertexLight;
                 #endif
 
-                half3 emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv * _EmissionMap_ST.xy + _EmissionMap_ST.zw).rgb
+                half3 emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, uv * _EmissionMap_ST.xy + _EmissionMap_ST.zw).rgb
                     * _EmissionColor.rgb;
 
                 half3 color = albedo.rgb * diffuse + emission;
@@ -284,7 +313,7 @@ Shader "Harmont/RetroLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.positionCS = SnapToScreen(TransformObjectToHClip(input.positionOS.xyz));
                 return output;
             }
 
@@ -335,7 +364,7 @@ Shader "Harmont/RetroLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.positionCS = SnapToScreen(TransformObjectToHClip(input.positionOS.xyz));
                 output.normalWS = NormalizeNormalPerVertex(TransformObjectToWorldNormal(input.normalOS));
                 return output;
             }

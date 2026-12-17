@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Harmont.Player
 {
@@ -19,10 +20,11 @@ namespace Harmont.Player
         [Min(0f)] public float deceleration = 12f;
 
         [Header("Course")]
-        [Tooltip("Vitesse de course en m/s, avant modificateurs (Run maintenu et avance).")]
+        [Tooltip("Vitesse de course en m/s, avant modificateurs (Run maintenu et déplacement dans n'importe quelle direction).")]
         [Min(0f)] public float runSpeed = 3.6f;
-        [Tooltip("Entrée avant minimale (axe Y de Move) pour autoriser la course.")]
-        [Range(0f, 1f)] public float runForwardThreshold = 0.1f;
+        [Tooltip("Amplitude minimale de Move, toutes directions, pour autoriser la course.")]
+        [FormerlySerializedAs("runForwardThreshold")]
+        [Range(0f, 1f)] public float runInputThreshold = 0.1f;
         [Tooltip("Rayon du bruit émis en courant, en mètres.")]
         [Min(0f)] public float runNoiseRadius = 8f;
         [Tooltip("Intervalle entre deux bruits de course, en secondes.")]

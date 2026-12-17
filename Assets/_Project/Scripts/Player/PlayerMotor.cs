@@ -6,7 +6,7 @@ namespace Harmont.Player
 {
     /// <summary>
     /// Déplacement au sol via CharacterController, relatif à la caméra (pas de saut).
-    /// Course tant que Run est maintenu, que le joueur avance et que l'endurance le permet ; publie alors NoiseEmitted à intervalle fixe.
+    /// Course tant que Run est maintenu, que le joueur se déplace (toutes directions, il pivote vers sa course) et que l'endurance le permet ; publie alors NoiseEmitted à intervalle fixe.
     /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra.
     /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
     /// </summary>
@@ -80,7 +80,8 @@ namespace Harmont.Player
             Vector2 move = input.Move;
             Vector3 wishDir = CameraRelative(move);
             IsAiming = input.IsAiming;
-            bool wantsRun = !IsAiming && input.IsRunning && move.y > config.runForwardThreshold;
+            bool wantsRun = !IsAiming && input.IsRunning
+                && move.sqrMagnitude > config.runInputThreshold * config.runInputThreshold;
             bool hasStamina = stamina != null;
             IsRunning = wantsRun && (!hasStamina || stamina.CanRun);
             if (hasStamina) stamina.Tick(IsRunning, dt);

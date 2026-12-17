@@ -1,0 +1,18 @@
+{
+    "name": "Harmont.Editor",
+    "rootNamespace": "Harmont.Editor",
+    "references": [
+        "Harmont.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

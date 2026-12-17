@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./Library/Artifacts/**)",
+      "Read(./Library/Bee/**)",
+      "Read(./Temp/**)",
+      "Read(./Builds/**)"
+    ]
+  }
+}

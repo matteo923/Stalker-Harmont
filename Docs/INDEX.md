@@ -1,0 +1,24 @@
+# Index des fichiers
+
+Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/_Project/`.
+À tenir à jour à chaque ajout, suppression ou renommage.
+
+## Racine
+- `CLAUDE.md` — règles du projet pour Claude Code
+- `.claude/settings.json` — permissions (lectures interdites : Library, Temp, Builds)
+- `Docs/INDEX.md` — cet index
+- `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1)
+- `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
+
+## Blender/
+- `Blender/Scripts/` — scripts Python Blender (vide)
+- `Blender/Source/` — fichiers .blend sources (vide)
+
+## Assets/_Project/
+Dossiers : Art/{Models,Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
+Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Editor},
+Tests/{EditMode,PlayMode}.
+- `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem), couvre Scripts/ sauf Editor
+- `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime)
+- `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
+- `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (contrainte UNITY_INCLUDE_TESTS)

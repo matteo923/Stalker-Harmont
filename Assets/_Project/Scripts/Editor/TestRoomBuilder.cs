@@ -15,7 +15,8 @@ namespace Harmont.Editor
     /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
     /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
     /// porte battante (Door) dans l'ouverture de la pièce, note lisible sur son mur nord, point de contrôle,
-    /// zone de dégâts rouge (20 PV/s) précédée de son propre point de contrôle.
+    /// zone de dégâts rouge (20 PV/s) précédée de son propre point de contrôle,
+    /// couloir de lancer de 20 m (x = 12) avec cibles à 5, 10 et 15 m.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -70,6 +71,21 @@ namespace Harmont.Editor
         const string DamageZoneMaterialPath = MaterialFolder + "/DamageZone.mat";
         static readonly Color DamageZoneColor = new Color(0.8f, 0.05f, 0.05f);
 
+        // Couloir de lancer (20 m selon +Z, ouvert au sud), cibles debout à 5, 10 et 15 m de la ligne de départ.
+        static readonly Vector3 ThrowingLaneStart = new Vector3(12f, 0f, -9f);
+        const float ThrowingLaneLength = 20f;
+        const float ThrowingLaneWidth = 3f;
+        static readonly float[] ThrowingTargetDistances = { 5f, 10f, 15f };
+        static readonly float[] ThrowingTargetOffsetsX = { -0.8f, 0f, 0.8f }; // décalées : chacune reste visible
+        static readonly Vector3 ThrowingTargetSize = new Vector3(0.8f, 0.8f, 0.1f);
+        const float ThrowingTargetHeight = 1.2f;
+        const float ThrowingTargetPostWidth = 0.08f;
+        const float ThrowingLineDepth = 0.1f;
+        const string ThrowingTargetMaterialPath = MaterialFolder + "/ThrowingTarget.mat";
+        const string ThrowingLineMaterialPath = MaterialFolder + "/ThrowingLine.mat";
+        static readonly Color ThrowingTargetColor = new Color(0.85f, 0.65f, 0.1f);
+        static readonly Color ThrowingLineColor = new Color(0.8f, 0.8f, 0.8f);
+
         // Cube interactif de test, à hauteur d'épaule devant le spawn.
         const string InteractableLayer = "Interactable";
         static readonly Vector3 TestCubePosition = new Vector3(0f, 1.4f, -8f);
@@ -123,6 +139,7 @@ namespace Harmont.Editor
             BuildRoom(environment.transform, environmentLayer);
             BuildCorridor(environment.transform, environmentLayer);
             BuildStairsAndRamp(environment.transform, environmentLayer);
+            BuildThrowingLane(environment.transform, environmentLayer);
 
             BakeNavMesh(environment, environmentLayer);
 
@@ -137,6 +154,7 @@ namespace Harmont.Editor
             BuildCheckpoint(checkpoints, "Checkpoint", CheckpointPosition);
             BuildCheckpoint(checkpoints, "Checkpoint_DamageZone", DamageCheckpointPosition);
             BuildDamageZone();
+            BuildThrowingTargets();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -215,18 +233,81 @@ namespace Harmont.Editor
         }
 
         /// <summary>Matériau URP Lit rouge légèrement émissif, créé si absent.</summary>
-        static Material LoadOrCreateDamageZoneMaterial()
+        static Material LoadOrCreateDamageZoneMaterial() =>
+            LoadOrCreateMaterial(DamageZoneMaterialPath, DamageZoneColor, emissive: true);
+
+        /// <summary>Matériau URP Lit de couleur unie (émission à 50 % si demandée), créé si absent.</summary>
+        static Material LoadOrCreateMaterial(string path, Color color, bool emissive)
         {
-            var material = AssetDatabase.LoadAssetAtPath<Material>(DamageZoneMaterialPath);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material != null) return material;
             EnsureFolder(MaterialFolder);
             material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            material.SetColor("_BaseColor", DamageZoneColor);
-            material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", DamageZoneColor * 0.5f);
-            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            AssetDatabase.CreateAsset(material, DamageZoneMaterialPath);
+            material.SetColor("_BaseColor", color);
+            if (emissive)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", color * 0.5f);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+            AssetDatabase.CreateAsset(material, path);
             return material;
+        }
+
+        /// <summary>
+        /// Ligne de départ (sans collider) et cibles sur poteau à 5, 10 et 15 m. Posées après la cuisson
+        /// (hors NavMesh), layer Default, colliders pleins pour arrêter les boulons.
+        /// </summary>
+        static void BuildThrowingTargets()
+        {
+            var root = new GameObject("ThrowingTargets");
+            Material targetMaterial = LoadOrCreateMaterial(ThrowingTargetMaterialPath, ThrowingTargetColor, emissive: true);
+
+            var line = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            line.name = "StartLine";
+            line.layer = IgnoreRaycastLayer;
+            Object.DestroyImmediate(line.GetComponent<BoxCollider>());
+            line.transform.SetParent(root.transform, false);
+            line.transform.position = ThrowingLaneStart + Vector3.up * (DamageZoneMarkHeight * 0.5f);
+            line.transform.localScale = new Vector3(ThrowingLaneWidth, DamageZoneMarkHeight, ThrowingLineDepth);
+            line.GetComponent<MeshRenderer>().sharedMaterial =
+                LoadOrCreateMaterial(ThrowingLineMaterialPath, ThrowingLineColor, emissive: false);
+
+            for (int i = 0; i < ThrowingTargetDistances.Length; i++)
+            {
+                float distance = ThrowingTargetDistances[i];
+                var target = new GameObject($"Target_{distance:0}m");
+                target.transform.SetParent(root.transform, false);
+                target.transform.position = ThrowingLaneStart + new Vector3(ThrowingTargetOffsetsX[i], 0f, distance);
+
+                float postHeight = ThrowingTargetHeight - ThrowingTargetSize.y * 0.5f;
+                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                post.name = "Post";
+                post.transform.SetParent(target.transform, false);
+                post.transform.localPosition = Vector3.up * (postHeight * 0.5f);
+                post.transform.localScale = new Vector3(ThrowingTargetPostWidth, postHeight, ThrowingTargetPostWidth);
+
+                var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                plate.name = "Plate";
+                plate.transform.SetParent(target.transform, false);
+                plate.transform.localPosition = Vector3.up * ThrowingTargetHeight;
+                plate.transform.localScale = ThrowingTargetSize;
+                plate.GetComponent<MeshRenderer>().sharedMaterial = targetMaterial;
+            }
+        }
+
+        /// <summary>Murs latéraux et mur du fond du couloir de lancer (ouvert au sud, côté ligne de départ).</summary>
+        static void BuildThrowingLane(Transform parent, int layer)
+        {
+            var lane = CreateGroup("ThrowingLane", parent, layer);
+            float offset = ThrowingLaneWidth * 0.5f + WallThickness * 0.5f;
+            Vector3 middle = ThrowingLaneStart + new Vector3(0f, WallHeight * 0.5f, ThrowingLaneLength * 0.5f);
+            var side = new Vector3(WallThickness, WallHeight, ThrowingLaneLength);
+            CreateBlock("Wall_L", lane, layer, middle + new Vector3(-offset, 0f, 0f), side);
+            CreateBlock("Wall_R", lane, layer, middle + new Vector3(offset, 0f, 0f), side);
+            CreateBlock("Wall_End", lane, layer,
+                ThrowingLaneStart + new Vector3(0f, WallHeight * 0.5f, ThrowingLaneLength + WallThickness * 0.5f),
+                new Vector3(ThrowingLaneWidth + WallThickness * 2f, WallHeight, WallThickness));
         }
 
         /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast), face au nord.</summary>

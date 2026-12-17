@@ -1,0 +1,204 @@
+using System.Collections;
+using Harmont.Core;
+using Harmont.Items;
+using Harmont.Player;
+using Harmont.UI;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
+
+namespace Harmont.Tests
+{
+    /// <summary>
+    /// Tests PlayMode dans la vraie scène TestRoom (générée par Build Test Room) : couloir de lancer
+    /// (cibles à 5, 10 et 15 m), lancer qui consomme un boulon, ramassage qui le rend,
+    /// mort puis « Reprendre » qui restaure PV et boulons du point de contrôle. Clavier et souris virtuels.
+    /// </summary>
+    public sealed class TestRoomPlayModeTests
+    {
+        const string ScenePath = "Assets/_Project/Scenes/TestRoom.unity";
+        const float LaneLength = 20f;
+        const float LaneHalfWidth = 1.5f;
+        static readonly float[] TargetDistances = { 5f, 10f, 15f };
+
+        Scene _scene;
+        Keyboard _keyboard;
+        Mouse _mouse;
+        GameObject _player;
+        PlayerHealth _health;
+        BoltPouch _pouch;
+        BoltThrower _thrower;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+#if UNITY_EDITOR
+            AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Additive));
+            Assert.IsNotNull(load, $"{ScenePath} introuvable (Tools/Harmont/Build Test Room).");
+            while (!load.isDone) yield return null;
+            _scene = SceneManager.GetSceneByPath(ScenePath);
+            SceneManager.SetActiveScene(_scene);
+#else
+            Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
+#endif
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            _mouse = InputSystem.AddDevice<Mouse>();
+
+            _health = Object.FindAnyObjectByType<PlayerHealth>();
+            Assert.IsNotNull(_health, "Player absent de TestRoom.");
+            _player = _health.gameObject;
+            _pouch = _player.GetComponentInChildren<BoltPouch>();
+            _thrower = _player.GetComponent<BoltThrower>();
+
+            // La caméra ne doit pas suivre la vraie souris : le cap reste celui du spawn (+Z).
+            var cameraController = _player.GetComponent<PlayerCameraController>();
+            if (cameraController != null) cameraController.enabled = false;
+            yield return new WaitForSeconds(0.3f); // le joueur se pose au sol
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (_keyboard != null) InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            if (_mouse != null) InputSystem.QueueStateEvent(_mouse, new MouseState());
+            yield return null;
+            if (_keyboard != null) InputSystem.RemoveDevice(_keyboard);
+            if (_mouse != null) InputSystem.RemoveDevice(_mouse);
+            if (_scene.IsValid() && _scene.isLoaded)
+            {
+                AsyncOperation unload = SceneManager.UnloadSceneAsync(_scene);
+                while (unload != null && !unload.isDone) yield return null;
+            }
+            Time.timeScale = 1f;
+            InputSystem.actions.FindActionMap("UI").Disable();
+            InputSystem.actions.FindActionMap("Player").Enable();
+        }
+
+        [UnityTest]
+        public IEnumerator ThrowingLane_TargetsAt5_10_15m()
+        {
+            Vector3 start = LaneStart();
+            for (int i = 0; i < TargetDistances.Length; i++)
+            {
+                GameObject target = GameObject.Find($"ThrowingTargets/Target_{TargetDistances[i]:0}m");
+                Assert.IsNotNull(target, $"Cible à {TargetDistances[i]} m absente.");
+                Assert.AreEqual(TargetDistances[i], target.transform.position.z - start.z, 0.01f,
+                    $"Cible {target.name} mal placée.");
+                Assert.IsNotNull(target.GetComponentInChildren<Collider>(), $"{target.name} doit arrêter les boulons.");
+            }
+
+            GameObject end = GameObject.Find("Environment/ThrowingLane/Wall_End");
+            Assert.IsNotNull(end, "Mur du fond du couloir de lancer absent.");
+            float length = end.GetComponent<Collider>().bounds.min.z - start.z;
+            Assert.AreEqual(LaneLength, length, 0.01f, "Le couloir de lancer doit mesurer 20 m.");
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Lane_ThrowConsumesBolt_PickupGivesItBack()
+        {
+            Teleport(LaneStart());
+            yield return new WaitForSeconds(0.2f);
+            int start = _pouch.Count;
+
+            BoltProjectile bolt = null;
+            yield return Throw(0.5f, b => bolt = b);
+            Assert.IsNotNull(bolt, "Relâcher ThrowBolt doit lancer un boulon.");
+            Assert.AreEqual(start - 1, _pouch.Count, "Lancer doit consommer un boulon.");
+
+            float elapsed = 0f;
+            while (!bolt.IsAtRest && elapsed < 12f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+            Assert.IsTrue(bolt.IsAtRest, "Le boulon doit s'immobiliser.");
+            Vector3 rest = bolt.transform.position, lane = LaneStart();
+            Assert.Less(Mathf.Abs(rest.x - lane.x), LaneHalfWidth, "Le boulon doit retomber dans le couloir.");
+            Assert.That(rest.z - lane.z, Is.InRange(0f, LaneLength), "Le boulon doit retomber dans le couloir.");
+
+            Assert.IsTrue(bolt.CanInteract(_player), "Un boulon immobile se ramasse.");
+            bolt.Interact(_player);
+            Assert.AreEqual(start, _pouch.Count, "Ramasser doit rendre le boulon.");
+            Assert.IsFalse(bolt.gameObject.activeSelf, "Le boulon ramassé retourne au pool.");
+        }
+
+        [UnityTest]
+        public IEnumerator DeathThenRetry_RestoresHealthAndBolts()
+        {
+            var system = Object.FindAnyObjectByType<CheckpointSystem>();
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            var screen = Object.FindAnyObjectByType<DeathScreen>(FindObjectsInactive.Include);
+            Assert.IsNotNull(system, "CheckpointSystem absent de TestRoom.");
+            Assert.IsNotNull(screen, "DeathScreen absent de TestRoom.");
+            Assert.IsTrue(system.HasSave, "Le point de départ doit être enregistré.");
+
+            Teleport(LaneStart());
+            yield return new WaitForSeconds(0.2f);
+            yield return Throw(0.05f, _ => { });
+            _pouch.TryConsume();
+            _health.TakeDamage(new DamageInfo(30f, DamageType.Physical));
+            Assert.AreNotEqual(system.SavedBolts, _pouch.Count);
+            Assert.AreNotEqual(system.SavedHealth, _health.Current);
+
+            _health.TakeDamage(new DamageInfo(_health.Max, DamageType.Physical));
+            yield return null;
+            Assert.AreEqual(GameState.Dead, gameState.Current, "Mourir doit passer en état Dead.");
+
+            float timeout = 5f;
+            while (!screen.IsRetryAvailable && timeout > 0f)
+            {
+                timeout -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(screen.IsRetryAvailable, "Le bouton « Reprendre » doit apparaître.");
+            screen.GetComponentInChildren<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual(GameState.Playing, gameState.Current, "Reprendre doit repasser en Playing.");
+            Assert.IsFalse(_health.IsDead);
+            Assert.AreEqual(system.SavedHealth, _health.Current, 0.001f, "Reprendre doit restaurer les PV.");
+            Assert.AreEqual(system.SavedBolts, _pouch.Count, "Reprendre doit restaurer les boulons.");
+            Assert.Less(Vector3.Distance(system.SavedPosition, _player.transform.position), 0.1f,
+                "Reprendre doit ramener au point de contrôle.");
+        }
+
+        static Vector3 LaneStart()
+        {
+            GameObject line = GameObject.Find("ThrowingTargets/StartLine");
+            Assert.IsNotNull(line, "Ligne de départ du couloir de lancer absente.");
+            Vector3 p = line.transform.position;
+            return new Vector3(p.x, 0f, p.z);
+        }
+
+        void Teleport(Vector3 position)
+        {
+            var controller = _player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            _player.transform.SetPositionAndRotation(position, Quaternion.identity);
+            controller.enabled = true;
+            Physics.SyncTransforms();
+        }
+
+        IEnumerator Throw(float holdSeconds, System.Action<BoltProjectile> result)
+        {
+            BoltProjectile bolt = null;
+            void OnThrown(BoltProjectile b, float _) => bolt = b;
+            _thrower.Thrown += OnThrown;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
+            yield return new WaitForSeconds(holdSeconds);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            yield return null;
+            _thrower.Thrown -= OnThrown;
+            result(bolt);
+        }
+    }
+}

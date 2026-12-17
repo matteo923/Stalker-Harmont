@@ -167,7 +167,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>GameStateController + CheckpointSystem + prefab HUD (texte « Pause » masqué hors pause, réticule relié au joueur).</summary>
-        static CheckpointSystem BuildGameState(GameObject player)
+        internal static CheckpointSystem BuildGameState(GameObject player)
         {
             var root = new GameObject("GameState");
 
@@ -237,7 +237,7 @@ namespace Harmont.Editor
             LoadOrCreateMaterial(DamageZoneMaterialPath, DamageZoneColor, emissive: true);
 
         /// <summary>Matériau URP Lit de couleur unie (émission à 50 % si demandée), créé si absent.</summary>
-        static Material LoadOrCreateMaterial(string path, Color color, bool emissive)
+        internal static Material LoadOrCreateMaterial(string path, Color color, bool emissive)
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material != null) return material;
@@ -311,7 +311,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast), face au nord.</summary>
-        static void BuildCheckpoint(CheckpointSystem system, string name, Vector3 position)
+        internal static void BuildCheckpoint(CheckpointSystem system, string name, Vector3 position)
         {
             var go = new GameObject(name) { layer = IgnoreRaycastLayer };
             go.transform.position = position;
@@ -355,7 +355,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Pool de boulons (BoltPool) relié à BoltConfig, créé si absent.</summary>
-        static void BuildBoltPool()
+        internal static void BuildBoltPool()
         {
             EnsureFolder(ItemsConfigFolder);
             var config = AssetDatabase.LoadAssetAtPath<BoltConfig>(BoltConfigPath);
@@ -417,7 +417,7 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static void SetupLighting()
+        internal static void SetupLighting()
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.08f, 0.09f, 0.1f);
@@ -526,7 +526,7 @@ namespace Harmont.Editor
             return go.transform;
         }
 
-        static GameObject CreateBlock(string name, Transform parent, int layer, Vector3 position, Vector3 size)
+        internal static GameObject CreateBlock(string name, Transform parent, int layer, Vector3 position, Vector3 size)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -538,7 +538,7 @@ namespace Harmont.Editor
             return go;
         }
 
-        static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path)) return;
             int slash = path.LastIndexOf('/');

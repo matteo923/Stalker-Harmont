@@ -1,0 +1,99 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Harmont.Player
+{
+    /// <summary>
+    /// Seul point d'accès aux entrées joueur (map Player des actions project-wide).
+    /// États continus exposés en propriétés, actions ponctuelles en événements.
+    /// </summary>
+    public sealed class PlayerInputReader : MonoBehaviour
+    {
+        const string MapName = "Player";
+
+        InputAction _move, _look, _run, _aim, _throwBolt;
+        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause;
+
+        public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
+        public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
+        public bool IsRunning => _run != null && _run.IsPressed();
+        public bool IsAiming => _aim != null && _aim.IsPressed();
+        public bool IsThrowHeld => _throwBolt != null && _throwBolt.IsPressed();
+
+        public event Action FirePressed;
+        public event Action ThrowBoltReleased;
+        public event Action FlashlightPressed;
+        public event Action ShoulderSwapPressed;
+        public event Action InteractPressed;
+        public event Action InventoryPressed;
+        public event Action ReloadPressed;
+        public event Action PausePressed;
+
+        void Awake()
+        {
+            InputActionAsset asset = InputSystem.actions;
+            if (asset == null)
+            {
+                Debug.LogError("[PlayerInputReader] Aucune action project-wide (Tools/Harmont/Setup Input).", this);
+                enabled = false;
+                return;
+            }
+
+            InputActionMap map = asset.FindActionMap(MapName, true);
+            _move = map.FindAction("Move", true);
+            _look = map.FindAction("Look", true);
+            _run = map.FindAction("Run", true);
+            _aim = map.FindAction("Aim", true);
+            _throwBolt = map.FindAction("ThrowBolt", true);
+            _fire = map.FindAction("Fire", true);
+            _flashlight = map.FindAction("Flashlight", true);
+            _shoulderSwap = map.FindAction("ShoulderSwap", true);
+            _interact = map.FindAction("Interact", true);
+            _inventory = map.FindAction("Inventory", true);
+            _reload = map.FindAction("Reload", true);
+            _pause = map.FindAction("Pause", true);
+        }
+
+        void OnEnable()
+        {
+            if (_move == null) return;
+            _fire.performed += OnFire;
+            _throwBolt.performed += OnThrowBolt;
+            _flashlight.performed += OnFlashlight;
+            _shoulderSwap.performed += OnShoulderSwap;
+            _interact.performed += OnInteract;
+            _inventory.performed += OnInventory;
+            _reload.performed += OnReload;
+            _pause.performed += OnPause;
+        }
+
+        void OnDisable()
+        {
+            if (_move == null) return;
+            _fire.performed -= OnFire;
+            _throwBolt.performed -= OnThrowBolt;
+            _flashlight.performed -= OnFlashlight;
+            _shoulderSwap.performed -= OnShoulderSwap;
+            _interact.performed -= OnInteract;
+            _inventory.performed -= OnInventory;
+            _reload.performed -= OnReload;
+            _pause.performed -= OnPause;
+        }
+
+        void OnFire(InputAction.CallbackContext _) => FirePressed?.Invoke();
+
+        // ThrowBolt est en press(behavior=2) : performed à l'appui ET au relâchement.
+        void OnThrowBolt(InputAction.CallbackContext ctx)
+        {
+            if (!ctx.ReadValueAsButton()) ThrowBoltReleased?.Invoke();
+        }
+
+        void OnFlashlight(InputAction.CallbackContext _) => FlashlightPressed?.Invoke();
+        void OnShoulderSwap(InputAction.CallbackContext _) => ShoulderSwapPressed?.Invoke();
+        void OnInteract(InputAction.CallbackContext _) => InteractPressed?.Invoke();
+        void OnInventory(InputAction.CallbackContext _) => InventoryPressed?.Invoke();
+        void OnReload(InputAction.CallbackContext _) => ReloadPressed?.Invoke();
+        void OnPause(InputAction.CallbackContext _) => PausePressed?.Invoke();
+    }
+}

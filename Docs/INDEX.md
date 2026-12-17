@@ -25,6 +25,8 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
 - `Scripts/Player/PlayerInputReader.cs` — seul point d'accès aux entrées : Move, Look (+ IsLookFromPointer), IsRunning, IsAiming, IsThrowHeld + événements des actions ponctuelles de la map Player
+- `Scripts/Player/PlayerMotorConfig.cs` — ScriptableObject déplacement : capsule 1,8 × 0,3, marche 1,6 m/s, accél. 8, décél. 12, rotation 540°/s, gravité -20, force au sol -2
+- `Scripts/Player/PlayerMotor.cs` — marche CharacterController relative à la caméra (pas de saut), modificateurs de vitesse nommés (Add/RemoveSpeedModifier)
 - `Scripts/Player/CameraConfig.cs` — ScriptableObject caméra d'exploration : sensibilités souris/stick, pitch -35/+60, distance, épaule, FOV, layers d'obstacles
 - `Scripts/Player/PlayerCameraController.cs` — caméra TPS Cinemachine 3 : yaw/pitch de la cible suivie, curseur verrouillé, applique CameraConfig à VCam_Explore (ThirdPersonFollow + évitement)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)

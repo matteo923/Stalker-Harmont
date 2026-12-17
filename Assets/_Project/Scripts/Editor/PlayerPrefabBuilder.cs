@@ -169,6 +169,9 @@ namespace Harmont.Editor
             // Sacoche de boulons (20 au départ, 30 max).
             var pouch = root.AddComponent<BoltPouch>();
 
+            // Points de vie (100, sans régénération).
+            root.AddComponent<PlayerHealth>();
+
             // Lancer chargé depuis la main droite ; le BoltPool est cherché dans la scène.
             var hand = new GameObject("ThrowHand") { layer = playerLayer }.transform;
             hand.SetParent(root.transform, false);

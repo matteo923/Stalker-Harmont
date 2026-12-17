@@ -1,0 +1,63 @@
+using System;
+using Harmont.Core;
+using UnityEngine;
+
+namespace Harmont.Player
+{
+    /// <summary>
+    /// Points de vie du joueur : départ et maximum à <see cref="Max"/>, aucune régénération.
+    /// Publie <see cref="DamageTaken"/> à chaque coup encaissé et <see cref="PlayerDied"/> une seule fois à 0 PV.
+    /// Mort : les dégâts et soins sont ignorés.
+    /// </summary>
+    public sealed class PlayerHealth : MonoBehaviour, IDamageable
+    {
+        [SerializeField, Min(1f)] float maxHealth = 100f;
+
+        float current;
+        bool initialized;
+
+        /// <summary>Nouvelle valeur de PV après un changement.</summary>
+        public event Action<float> Changed;
+
+        public float Current { get { EnsureInitialized(); return current; } }
+        public float Max => maxHealth;
+        public float Normalized => Current / maxHealth;
+        public bool IsDead => Current <= 0f;
+
+        void Awake() => EnsureInitialized();
+
+        public void TakeDamage(in DamageInfo info)
+        {
+            EnsureInitialized();
+            if (current <= 0f || info.amount <= 0f) return;
+
+            float dealt = Mathf.Min(info.amount, current);
+            SetCurrent(current - dealt);
+            EventBus.Publish(new DamageTaken(dealt, info.type));
+            if (current <= 0f) EventBus.Publish(new PlayerDied());
+        }
+
+        /// <summary>Rend jusqu'à <paramref name="amount"/> PV dans la limite de Max ; renvoie les PV réellement rendus.</summary>
+        public float Heal(float amount)
+        {
+            EnsureInitialized();
+            if (current <= 0f || amount <= 0f) return 0f;
+            float healed = Mathf.Min(amount, maxHealth - current);
+            if (healed > 0f) SetCurrent(current + healed);
+            return healed;
+        }
+
+        void EnsureInitialized()
+        {
+            if (initialized) return;
+            initialized = true;
+            current = maxHealth;
+        }
+
+        void SetCurrent(float value)
+        {
+            current = value;
+            Changed?.Invoke(current);
+        }
+    }
+}

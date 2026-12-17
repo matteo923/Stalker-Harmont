@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Harmont.UI
 {
     /// <summary>
-    /// Overlay de debug basculé par F1 : FPS, vitesse, endurance, batterie de lampe, état du jeu.
+    /// Overlay de debug basculé par F1 : FPS, PV, vitesse, endurance, batterie de lampe, état du jeu.
     /// Actif seulement dans l'Editor et les builds de développement (détruit sinon).
     /// F1 est lu directement au clavier : les maps d'entrée sont coupées en pause et en lecture.
     /// </summary>
@@ -23,6 +23,7 @@ namespace Harmont.UI
         Text _text;
         PlayerMotor _motor;
         PlayerStamina _stamina;
+        PlayerHealth _health;
         Flashlight _flashlight;
         GameStateController _gameState;
         float _refreshTimer, _fpsTime;
@@ -45,6 +46,7 @@ namespace Harmont.UI
         {
             _motor = FindAnyObjectByType<PlayerMotor>();
             _stamina = FindAnyObjectByType<PlayerStamina>();
+            _health = FindAnyObjectByType<PlayerHealth>();
             _flashlight = FindAnyObjectByType<Flashlight>();
             _gameState = FindAnyObjectByType<GameStateController>();
         }
@@ -88,9 +90,10 @@ namespace Harmont.UI
             string battery = _flashlight == null ? "—"
                 : !_flashlight.HasBattery ? $"infinie ({OnOff(_flashlight.IsOn)})"
                 : $"{_flashlight.Charge01 * 100f:0} % — {_flashlight.Charge:0} s ({OnOff(_flashlight.IsOn)})";
+            string health = _health != null ? $"{_health.Current:0} / {_health.Max:0}" : "—";
             string state = _gameState != null ? _gameState.Current.ToString() : "—";
 
-            _text.text = $"FPS {_fps:0}\nVitesse {speed}\nEndurance {stamina}\nBatterie {battery}\nÉtat {state}";
+            _text.text = $"FPS {_fps:0}\nPV {health}\nVitesse {speed}\nEndurance {stamina}\nBatterie {battery}\nÉtat {state}";
         }
 
         static string OnOff(bool on) => on ? "allumée" : "éteinte";

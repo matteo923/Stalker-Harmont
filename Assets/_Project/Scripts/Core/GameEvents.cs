@@ -2,14 +2,6 @@ using UnityEngine;
 
 namespace Harmont.Core
 {
-    public enum DamageType
-    {
-        Physical,
-        Anomaly,
-        Radiation,
-        Fall
-    }
-
     /// <summary>Bruit émis dans le monde (pas, tir, boulon...) ; audible dans le rayon donné, en mètres.</summary>
     public readonly struct NoiseEmitted
     {

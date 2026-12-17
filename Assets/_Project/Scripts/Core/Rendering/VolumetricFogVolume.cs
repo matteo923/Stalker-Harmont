@@ -7,7 +7,8 @@ namespace Harmont.Core.Rendering
 {
     /// <summary>
     /// Réglages du brouillard volumétrique (VolumetricFogFeature), mélangés par le système de Volumes.
-    /// Base : densité uniforme. Les valeurs par défaut s'appliquent même sans Volume dans la scène.
+    /// Densité décroissante avec la hauteur, bruit animé, éclairage par les lumières de la scène.
+    /// Les valeurs par défaut s'appliquent même sans Volume dans la scène.
     /// </summary>
     [Serializable]
     [VolumeComponentMenu("Harmont/Volumetric Fog")]
@@ -25,6 +26,30 @@ namespace Harmont.Core.Rendering
 
         [Tooltip("Nombre de pas de raymarching par pixel.")]
         public ClampedIntParameter steps = new ClampedIntParameter(32, 4, 128);
+
+        [Tooltip("Hauteur (m) sous laquelle la densité est pleine.")]
+        public FloatParameter baseHeight = new FloatParameter(0f);
+
+        [Tooltip("Décroissance exponentielle de la densité au-dessus de la hauteur de base (1/m, 0 = uniforme).")]
+        public MinFloatParameter heightFalloff = new MinFloatParameter(0.15f, 0f);
+
+        [Tooltip("Échelle du bruit de densité (1/m : plus grand = volutes plus petites).")]
+        public MinFloatParameter noiseScale = new MinFloatParameter(0.2f, 0f);
+
+        [Tooltip("Intensité du bruit de densité (0 = densité lisse).")]
+        public ClampedFloatParameter noiseStrength = new ClampedFloatParameter(0.6f, 0f, 1f);
+
+        [Tooltip("Vitesse de défilement du bruit (m/s).")]
+        public Vector3Parameter noiseWind = new Vector3Parameter(new Vector3(0.4f, 0.05f, 0.25f));
+
+        [Tooltip("Intensité de la lumière principale diffusée par le brouillard.")]
+        public MinFloatParameter mainLightScattering = new MinFloatParameter(1f, 0f);
+
+        [Tooltip("Intensité des lumières locales (lampadaires, lampe torche) diffusée par le brouillard.")]
+        public MinFloatParameter additionalLightsScattering = new MinFloatParameter(6f, 0f);
+
+        [Tooltip("Anisotropie de Henyey-Greenstein (0 = isotrope, > 0 = vers l'avant, halo autour des sources).")]
+        public ClampedFloatParameter anisotropy = new ClampedFloatParameter(0.3f, -0.9f, 0.9f);
 
         public bool IsActive() => active && density.value > 0f && steps.value > 0;
     }

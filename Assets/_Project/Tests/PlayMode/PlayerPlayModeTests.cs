@@ -255,7 +255,22 @@ namespace Harmont.Tests
                 Assert.IsTrue(screen.IsRetryAvailable, "Le bouton « Reprendre » doit apparaître après le fondu.");
                 Assert.Less(Vector3.Distance(before, _player.transform.position), 0.01f, "Le joueur ne doit plus bouger une fois mort.");
 
-                screen.GetComponentInChildren<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null; // le Canvas doit avoir rendu le bouton tout juste activé pour qu'il soit touchable
+                var button = screen.GetComponentInChildren<UnityEngine.UI.Button>();
+                var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+                Assert.IsNotNull(eventSystem, "EventSystem absent du HUD.");
+                var pointer = new UnityEngine.EventSystems.PointerEventData(eventSystem)
+                {
+                    position = RectTransformUtility.WorldToScreenPoint(null, button.transform.position)
+                };
+                var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                eventSystem.RaycastAll(pointer, hits);
+                Assert.IsTrue(hits.Count > 0 && hits[0].gameObject == button.gameObject,
+                    "Un clic souris sur « Reprendre » doit atteindre le bouton (GraphicRaycaster sur le Canvas). " +
+                    $"Point {pointer.position}, écran {Screen.width}x{Screen.height}, " +
+                    $"premier touché : {(hits.Count > 0 ? hits[0].gameObject.name : "aucun")} ({hits.Count}).");
+
+                button.onClick.Invoke();
                 Assert.IsTrue(retried, "« Reprendre » doit publier RetryRequested.");
             }
             finally

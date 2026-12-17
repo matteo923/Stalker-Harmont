@@ -99,6 +99,8 @@ namespace Harmont.Editor
             var scaler = root.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            // Sans GraphicRaycaster, la souris ne touche aucun bouton (« Reprendre »).
+            root.AddComponent<GraphicRaycaster>();
 
             BuildCrosshair(root.transform);
             BuildBatteryGauge(root.transform);

@@ -183,6 +183,15 @@ namespace Harmont.Editor
             throwerSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);
             throwerSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // Aperçu de trajectoire pendant la charge (LineRenderer en coordonnées monde).
+            var previewGo = new GameObject("TrajectoryPreview", typeof(LineRenderer));
+            previewGo.transform.SetParent(root.transform, false);
+            var preview = previewGo.AddComponent<TrajectoryPreview>();
+            SetReferences(preview, ("thrower", thrower));
+            var previewSo = new SerializedObject(preview);
+            previewSo.FindProperty("mask").intValue = ~(1 << playerLayer);
+            previewSo.ApplyModifiedPropertiesWithoutUndo();
+
             return root;
         }
 

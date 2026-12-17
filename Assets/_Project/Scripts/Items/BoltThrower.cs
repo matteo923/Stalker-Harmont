@@ -36,7 +36,8 @@ namespace Harmont.Items
         /// <summary>Vitesse qu'aurait un lancer maintenant, en m/s.</summary>
         public float CurrentSpeed => Config != null ? Mathf.Lerp(Config.minThrowSpeed, Config.maxThrowSpeed, Charge) : 0f;
 
-        BoltConfig Config => ResolvePool() != null ? pool.Config : null;
+        /// <summary>Réglages des boulons du pool de la scène (null sans pool).</summary>
+        public BoltConfig Config => ResolvePool() != null ? pool.Config : null;
 
         void Awake()
         {
@@ -112,12 +113,12 @@ namespace Harmont.Items
             }
             if (pouch == null || !pouch.TryConsume()) return;
 
-            Vector3 start = hand.position;
-            Vector3 direction = AimDirection(start);
+            TryGetLaunch(speed, out Vector3 start, out Vector3 velocity);
+            Vector3 direction = velocity.sqrMagnitude > 0f ? velocity.normalized : hand.forward;
             Quaternion rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(90f, 0f, 0f);
             Vector3 spin = UnityEngine.Random.insideUnitSphere * pool.Config.throwSpin;
 
-            BoltProjectile bolt = pool.Launch(start, rotation, direction * speed, spin);
+            BoltProjectile bolt = pool.Launch(start, rotation, velocity, spin);
             if (bolt == null) return;
             if (bolt.TryGetComponent(out Collider boltCollider))
             {
@@ -125,6 +126,16 @@ namespace Harmont.Items
                     if (own != null) Physics.IgnoreCollision(boltCollider, own);
             }
             Thrown?.Invoke(bolt, speed);
+        }
+
+        /// <summary>Départ et vitesse initiale d'un lancer à <paramref name="speed"/> m/s ; faux sans pool, main ou caméra.</summary>
+        public bool TryGetLaunch(float speed, out Vector3 start, out Vector3 velocity)
+        {
+            start = velocity = Vector3.zero;
+            if (Config == null || hand == null || viewCamera == null) return false;
+            start = hand.position;
+            velocity = AimDirection(start) * speed;
+            return true;
         }
 
         /// <summary>Direction main → point visé par le centre de l'écran (premier obstacle ou portée max).</summary>

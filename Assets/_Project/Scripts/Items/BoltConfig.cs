@@ -44,6 +44,16 @@ namespace Harmont.Items
         [Tooltip("Rotation aléatoire initiale maximale d'un lancer, en rad/s.")]
         [Min(0f)] public float throwSpin = 10f;
 
+        [Header("Aperçu de trajectoire")]
+        [Tooltip("Trace la trajectoire prévue pendant la charge (anomalies ignorées).")]
+        public bool showPreview = true;
+        [Tooltip("Durée simulée au maximum, en s.")]
+        [Min(0.1f)] public float previewMaxTime = 2f;
+        [Tooltip("Largeur du trait, en m.")]
+        [Min(0.001f)] public float previewWidth = 0.02f;
+        [Tooltip("Couleur du trait.")]
+        public Color previewColor = new Color(1f, 0.85f, 0.4f, 0.6f);
+
         [Header("Test")]
         [Tooltip("Vitesse de lancement du menu de test, en m/s.")]
         [Min(0f)] public float testLaunchSpeed = 8f;

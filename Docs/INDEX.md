@@ -19,7 +19,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 Dossiers : Art/{Models,Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
 Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Editor},
 Tests/{EditMode,PlayMode}.
-- `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem), couvre Scripts/ sauf Editor
+- `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime)
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (contrainte UNITY_INCLUDE_TESTS)

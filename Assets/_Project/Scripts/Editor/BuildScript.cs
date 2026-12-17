@@ -18,7 +18,7 @@ namespace Harmont.Editor
         const string MenuPath = "Tools/Harmont/Build Local";
         const string BuildsFolder = "Builds";
         const string BuildPrefix = "Harmont";
-        const string DefaultSprint = "S01";
+        const string DefaultSprint = "S02";
         const string SprintArgument = "-sprint";
 
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>

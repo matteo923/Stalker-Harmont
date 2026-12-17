@@ -27,7 +27,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor)
 - `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce, note ReadableNote sur le mur nord + NoteData Note_TestRoom créé si absent)
 - `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, overlay de debug DebugOverlay masqué)
-- `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/, scènes listées dans le script (TestRoom)
+- `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S02), scènes listées dans le script (TestRoom)
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
 - `Scripts/Core/GameEvents.cs` — événements de jeu (structs) : NoiseEmitted{position,radius}, DamageTaken{amount,type}, PlayerDied ; enum DamageType
 - `Scripts/Core/GameStateController.cs` — états Playing/Paused/Inventory/Reading/Dead : timeScale (0 en pause, lecture, mort), curseur, map Player/UI (Interact reste actif en lecture), texte « Pause » ; Échap bascule la pause ou referme ; publie GameStateChanged
@@ -63,4 +63,5 @@ Tests/{EditMode,PlayMode}.
 - `Settings/HarmontControls.inputactions` — Input Actions : maps Player (Move, Look, Run, Aim, Fire, ThrowBolt maintenu, Flashlight, ShoulderSwap, Interact, Inventory, Reload, Pause) et UI ; schémas Keyboard&Mouse et Gamepad
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type
-- `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (contrainte UNITY_INCLUDE_TESTS)
+- `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (réf. Harmont.Runtime, Unity.InputSystem ; contrainte UNITY_INCLUDE_TESTS)
+- `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée

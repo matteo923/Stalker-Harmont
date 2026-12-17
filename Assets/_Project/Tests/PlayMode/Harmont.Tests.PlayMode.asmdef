@@ -3,6 +3,7 @@
     "rootNamespace": "Harmont.Tests",
     "references": [
         "Harmont.Runtime",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -49,8 +49,11 @@ namespace Harmont.Anomalies
 
         protected virtual void Awake() => ApplyConfig();
 
+        protected virtual void OnEnable() => AnomalyRegistry.Register(this);
+
         protected virtual void OnDisable()
         {
+            AnomalyRegistry.Unregister(this);
             _scratch.Clear();
             _scratch.AddRange(_bodies.Keys);
             _bodies.Clear();
@@ -185,9 +188,12 @@ namespace Harmont.Anomalies
         protected virtual void OnDrawGizmos()
         {
             if (!TryGetComponent(out BoxCollider box)) return;
-            Gizmos.color = new Color(0.6f, 0.2f, 1f, 0.2f);
+            Color color = AnomalyRegistry.StateColor(State);
             Gizmos.matrix = transform.localToWorldMatrix;
+            Gizmos.color = new Color(color.r, color.g, color.b, 0.2f);
             Gizmos.DrawCube(box.center, box.size);
+            Gizmos.color = color;
+            Gizmos.DrawWireCube(box.center, box.size);
         }
     }
 }

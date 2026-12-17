@@ -1,3 +1,4 @@
+using Harmont.Items;
 using Harmont.Player;
 using Unity.Cinemachine;
 using Unity.Scripting.LifecycleManagement;
@@ -8,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim)
+    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -27,6 +28,9 @@ namespace Harmont.Editor
         const float StaminaBarWidth = 160f;
         const float StaminaBarHeight = 6f;
         const float StaminaBarBottomMargin = 60f;
+        const float FlashlightSide = 0.3f;
+        const float FlashlightHeight = 1.35f;
+        const float FlashlightForward = 0.35f;
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -125,6 +129,23 @@ namespace Harmont.Editor
                 ("exploreCamera", vcam),
                 ("aimCamera", aimVcam),
                 ("brain", brain));
+
+            // Lampe torche à l'épaule droite, orientée par script vers le point visé.
+            var flashlightGo = new GameObject("Flashlight") { layer = playerLayer };
+            flashlightGo.transform.SetParent(root.transform, false);
+            flashlightGo.transform.localPosition = new Vector3(FlashlightSide, FlashlightHeight, FlashlightForward);
+            var light = flashlightGo.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.shadows = LightShadows.Soft;
+            light.enabled = false; // allumée par l'action Flashlight
+            var flashlight = flashlightGo.AddComponent<Flashlight>();
+            SetReferences(flashlight,
+                ("input", input),
+                ("viewReference", cameraGo.transform));
+            var flashlightSo = new SerializedObject(flashlight);
+            flashlightSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);
+            flashlightSo.FindProperty("occluderMask").intValue = ~(1 << playerLayer);
+            flashlightSo.ApplyModifiedPropertiesWithoutUndo();
 
             return root;
         }

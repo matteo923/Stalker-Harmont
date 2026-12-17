@@ -14,7 +14,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Tests PlayMode du prefab Player : collision avec un mur, vitesses marche/course/visée (±5 %),
-    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons. Entrées simulées par un clavier et une souris virtuels.
+    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons, ramassage. Entrées simulées par un clavier et une souris virtuels.
     /// </summary>
     public sealed class PlayerPlayModeTests
     {
@@ -203,6 +203,54 @@ namespace Harmont.Tests
                 AssertCountShown(label, expected);
                 Assert.AreEqual(0f, gauge.alpha, "La jauge de charge doit disparaître après le lancer.");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator BoltPickup_ThrowPickUpThrowAgain()
+        {
+            var thrower = _player.GetComponent<BoltThrower>();
+            var pouch = _player.GetComponent<BoltPouch>();
+            var interactor = _player.GetComponent<PlayerInteractor>();
+            CreateBoltPool();
+#if UNITY_EDITOR
+            int interactorMask = new SerializedObject(interactor).FindProperty("mask").intValue;
+            Assert.AreNotEqual(0, interactorMask & (1 << LayerMask.NameToLayer(_boltConfig.layerName)),
+                "PlayerInteractor doit détecter la layer des boulons.");
+#endif
+            int startCount = pouch.Count;
+
+            BoltProjectile bolt = null;
+            thrower.Thrown += (b, _) => bolt = b;
+            yield return ThrowAndMeasure(thrower, 0.05f, (_, _) => { });
+            Assert.IsNotNull(bolt);
+            Assert.IsFalse(bolt.CanInteract(_player), "Un boulon en vol ne se ramasse pas.");
+
+            float elapsed = 0f;
+            while (!bolt.IsAtRest && elapsed < 12f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+            Assert.IsTrue(bolt.IsAtRest, $"Le boulon ne s'immobilise pas ({bolt.Body.linearVelocity.magnitude:0.00} m/s, y {bolt.transform.position.y:0.00}).");
+
+            // Sacoche pleine : refus.
+            int added = pouch.Add(pouch.Max);
+            Assert.IsFalse(bolt.CanInteract(_player), "Sacoche pleine : ramassage refusé.");
+            bolt.Interact(_player);
+            Assert.IsTrue(bolt.gameObject.activeSelf, "Sacoche pleine : le boulon reste au sol.");
+            for (int i = 0; i < added; i++) pouch.TryConsume();
+
+            Assert.AreEqual(startCount - 1, pouch.Count);
+            Assert.IsTrue(bolt.CanInteract(_player), "Boulon immobile ramassable.");
+            Assert.AreEqual("Ramasser le boulon", bolt.Prompt);
+            bolt.Interact(_player);
+            Assert.AreEqual(startCount, pouch.Count, "Ramasser ajoute un boulon.");
+            Assert.IsFalse(bolt.gameObject.activeSelf, "Le boulon ramassé retourne au pool.");
+
+            bolt = null;
+            yield return ThrowAndMeasure(thrower, 0.05f, (_, _) => { });
+            Assert.IsNotNull(bolt, "On peut relancer après ramassage.");
+            Assert.AreEqual(startCount - 1, pouch.Count);
         }
 
         static void AssertCountShown(UnityEngine.UI.Text label, int count)

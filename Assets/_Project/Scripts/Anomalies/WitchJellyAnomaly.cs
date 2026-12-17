@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Harmont.Audio;
+using Harmont.Core;
 using Harmont.Items;
 using UnityEngine;
 
@@ -10,6 +11,9 @@ namespace Harmont.Anomalies
     /// conservée) et se dissout en <see cref="dissolveDuration"/> (1 s) : il rétrécit jusqu'à disparaître dans une
     /// fumée de particules, avec un grésillement, puis retourne au pool. En dissolution il n'est plus ramassable
     /// (composant <see cref="BoltProjectile"/> désactivé). Échelle et composant sont rétablis au retour au pool.
+    /// Un corps (IDamageable) au contact subit <see cref="contactDamagePerSecond"/> (15 PV/s, Chemical) ; à sa sortie
+    /// il brûle <see cref="burnDamagePerSecond"/> (5 PV/s) pendant <see cref="burnDuration"/> (4 s). Sans cumul :
+    /// une nouvelle sortie remet la brûlure à sa durée pleine, un retour au contact la remplace.
     /// </summary>
     public sealed class WitchJellyAnomaly : AnomalyBase
     {
@@ -20,6 +24,14 @@ namespace Harmont.Anomalies
         [SerializeField, Min(0.05f)] float dissolveDuration = 1f;
         [Tooltip("Freinage de la vitesse du boulon englué, en 1/s.")]
         [SerializeField, Min(0f)] float stickyBrake = 8f;
+
+        [Header("Brûlure")]
+        [Tooltip("Dégâts au contact, en PV/s.")]
+        [SerializeField, Min(0f)] float contactDamagePerSecond = 15f;
+        [Tooltip("Dégâts de brûlure après la sortie, en PV/s.")]
+        [SerializeField, Min(0f)] float burnDamagePerSecond = 5f;
+        [Tooltip("Durée de la brûlure après la sortie, en s.")]
+        [SerializeField, Min(0f)] float burnDuration = 4f;
 
         [Header("Fumée")]
         [Tooltip("Matériau des particules ; vide = URP Particles/Unlit généré.")]
@@ -50,6 +62,8 @@ namespace Harmont.Anomalies
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
 
         readonly List<Dissolving> _dissolving = new();
+        readonly Dictionary<IDamageable, float> _burns = new(); // temps de brûlure restant, en s
+        readonly List<IDamageable> _burnScratch = new();
         ParticleSystem _smoke;
         AudioSource _sizzle;
         Material _ownedMaterial;
@@ -57,6 +71,13 @@ namespace Harmont.Anomalies
 
         public float Diameter => diameter;
         public float DissolveDuration => dissolveDuration;
+        public float ContactDamagePerSecond => contactDamagePerSecond;
+        public float BurnDamagePerSecond => burnDamagePerSecond;
+        public float BurnDuration => burnDuration;
+
+        /// <summary>Temps de brûlure restant pour ce corps, en s ; 0 s'il ne brûle pas.</summary>
+        public float BurnRemaining(IDamageable body) =>
+            body != null && _burns.TryGetValue(body, out float t) ? t : 0f;
 
         /// <summary>Nombre de boulons en cours de dissolution.</summary>
         public int DissolvingCount => _dissolving.Count;
@@ -81,6 +102,7 @@ namespace Harmont.Anomalies
         {
             for (int i = _dissolving.Count - 1; i >= 0; i--) Finish(i, release: false);
             base.OnDisable();
+            _burns.Clear(); // pas de brûlure orpheline après les sorties forcées par base.OnDisable
         }
 
         void OnDestroy()
@@ -104,9 +126,56 @@ namespace Harmont.Anomalies
             Trigger();
         }
 
+        protected override void OnBodyEnter(IDamageable body)
+        {
+            _burns.Remove(body); // le contact remplace la brûlure
+            Trigger();
+        }
+
+        protected override void OnBodyStay(IDamageable body)
+        {
+            if (contactDamagePerSecond > 0f) Hurt(body, contactDamagePerSecond * Time.fixedDeltaTime);
+        }
+
+        protected override void OnBodyExit(IDamageable body)
+        {
+            // Sans cumul : remise à la durée pleine.
+            if (body != null && burnDuration > 0f && burnDamagePerSecond > 0f) _burns[body] = burnDuration;
+        }
+
+        void TickBurns(float dt)
+        {
+            if (_burns.Count == 0) return;
+            _burnScratch.Clear();
+            _burnScratch.AddRange(_burns.Keys);
+            foreach (var body in _burnScratch)
+            {
+                if (body is Component c && (c == null || !c.gameObject.activeInHierarchy))
+                {
+                    _burns.Remove(body);
+                    continue;
+                }
+                float remaining = _burns[body];
+                float step = Mathf.Min(dt, remaining);
+                Hurt(body, burnDamagePerSecond * step);
+                remaining -= step;
+                if (remaining <= 0f) _burns.Remove(body);
+                else _burns[body] = remaining;
+            }
+            _burnScratch.Clear();
+        }
+
+        void Hurt(IDamageable body, float amount)
+        {
+            if (amount <= 0f) return;
+            Vector3 point = body is Component c ? c.transform.position : transform.position;
+            body.TakeDamage(new DamageInfo(amount, DamageType.Chemical, gameObject, point));
+        }
+
         protected override void FixedUpdate()
         {
             base.FixedUpdate();
+            TickBurns(Time.fixedDeltaTime);
             foreach (var d in _dissolving)
             {
                 if (!IsValid(d)) continue;

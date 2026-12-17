@@ -24,8 +24,11 @@ namespace Harmont.Core.Rendering
         [Tooltip("Distance maximale parcourue par les rayons, en mètres (le ciel est placé à cette distance).")]
         public MinFloatParameter maxDistance = new MinFloatParameter(60f, 1f);
 
-        [Tooltip("Nombre de pas de raymarching par pixel.")]
+        [Tooltip("Nombre de pas de raymarching par pixel (départ décalé aléatoirement).")]
         public ClampedIntParameter steps = new ClampedIntParameter(32, 4, 128);
+
+        [Tooltip("Résolution du raymarching, suréchantillonné ensuite selon la profondeur.")]
+        public FogResolutionParameter resolution = new FogResolutionParameter(FogResolution.Half);
 
         [Tooltip("Hauteur (m) sous laquelle la densité est pleine.")]
         public FloatParameter baseHeight = new FloatParameter(0f);
@@ -52,5 +55,20 @@ namespace Harmont.Core.Rendering
         public ClampedFloatParameter anisotropy = new ClampedFloatParameter(0.3f, -0.9f, 0.9f);
 
         public bool IsActive() => active && density.value > 0f && steps.value > 0;
+    }
+
+    /// <summary>Réduction de la résolution du raymarching (diviseur de la taille de l'écran).</summary>
+    public enum FogResolution
+    {
+        Full = 1,
+        Half = 2,
+        Quarter = 4,
+    }
+
+    [Serializable]
+    public sealed class FogResolutionParameter : VolumeParameter<FogResolution>
+    {
+        public FogResolutionParameter(FogResolution value, bool overrideState = false)
+            : base(value, overrideState) { }
     }
 }

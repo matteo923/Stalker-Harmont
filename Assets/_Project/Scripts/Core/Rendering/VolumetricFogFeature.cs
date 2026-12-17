@@ -1,5 +1,6 @@
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -10,7 +11,8 @@ namespace Harmont.Core.Rendering
     /// Brouillard volumétrique de base, en Render Graph uniquement : pour chaque pixel, un rayon
     /// est marché de la caméra jusqu'à la profondeur de la scène (bornée par maxDistance), à travers
     /// un milieu de densité variable (hauteur, bruit) éclairé par les lumières de la scène et leurs
-    /// ombres (textures globales d'ombres). La couleur de la caméra est remplacée par le résultat.
+    /// ombres (textures globales d'ombres). Le raymarching se fait en résolution réduite (pleine,
+    /// demie, quart), puis est suréchantillonné selon la profondeur et mélangé à la couleur caméra.
     /// Réglages dans le VolumeComponent VolumetricFogVolume.
     /// </summary>
     public sealed class VolumetricFogFeature : ScriptableRendererFeature
@@ -68,8 +70,17 @@ namespace Harmont.Core.Rendering
             static readonly int s_NoiseParamsId = Shader.PropertyToID("_NoiseParams");
             static readonly int s_NoiseWindId = Shader.PropertyToID("_NoiseWind");
             static readonly int s_LightParamsId = Shader.PropertyToID("_LightParams");
+            static readonly int s_FogTargetId = Shader.PropertyToID("_FogTarget");
+
+            const int k_RaymarchPass = 0;
+            const int k_UpsamplePass = 1;
+            const int k_JitterFrames = 64;
+
+            static readonly ProfilingSampler s_RaymarchSampler = new ProfilingSampler("Harmont Volumetric Fog Raymarch");
+            static readonly ProfilingSampler s_UpsampleSampler = new ProfilingSampler("Harmont Volumetric Fog Upsample");
 
             readonly Material m_Material;
+            int m_Downsample = 2;
 
             class PassData
             {
@@ -95,6 +106,7 @@ namespace Harmont.Core.Rendering
                 m_Material.SetVector(s_NoiseWindId, fog.noiseWind.value);
                 m_Material.SetVector(s_LightParamsId, new Vector4(
                     fog.mainLightScattering.value, fog.anisotropy.value, fog.additionalLightsScattering.value, 0f));
+                m_Downsample = Mathf.Max((int)fog.resolution.value, 1);
             }
 
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -108,28 +120,53 @@ namespace Harmont.Core.Rendering
                 if (!source.IsValid() || !depth.IsValid())
                     return;
 
-                TextureDesc desc = renderGraph.GetTextureDesc(source);
-                desc.name = "_HarmontVolumetricFog";
-                desc.clearBuffer = false;
-                TextureHandle destination = renderGraph.CreateTexture(desc);
+                // Taille pleine résolution : celle de la profondeur, relue texel par texel.
+                TextureDesc depthDesc = renderGraph.GetTextureDesc(depth);
+                int scale = m_Downsample;
+                int width = depthDesc.width;
+                int height = depthDesc.height;
+                m_Material.SetVector(s_FogTargetId, new Vector4(
+                    width, height, scale, Time.frameCount % k_JitterFrames));
 
-                using (var builder = renderGraph.AddRasterRenderPass<PassData>(
-                           passName, out PassData passData, profilingSampler))
+                var fogDesc = new TextureDesc((width + scale - 1) / scale, (height + scale - 1) / scale)
                 {
-                    passData.source = source;
+                    name = "_HarmontVolumetricFogLowRes",
+                    format = GraphicsFormat.R16G16B16A16_SFloat,
+                    filterMode = FilterMode.Point,
+                    clearBuffer = false,
+                };
+                TextureHandle fog = renderGraph.CreateTexture(fogDesc);
+
+                // 1) Raymarching en résolution réduite : diffusion (rgb) + transmittance (a).
+                using (var builder = renderGraph.AddRasterRenderPass<PassData>(
+                           "Harmont Volumetric Fog Raymarch", out PassData passData, s_RaymarchSampler))
+                {
+                    passData.source = depth;
                     passData.material = m_Material;
 
-                    builder.UseTexture(source);
                     builder.UseTexture(depth);
                     // Cartes d'ombres et cookies des lumières : textures globales du Render Graph.
                     builder.UseAllGlobalTextures(true);
-                    builder.SetRenderAttachment(destination, 0);
+                    builder.SetRenderAttachment(fog, 0);
 
                     builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
-                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), data.material, 0));
+                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), data.material, k_RaymarchPass));
                 }
 
-                resourceData.cameraColor = destination;
+                // 2) Suréchantillonnage guidé par la profondeur, mélangé à la couleur caméra.
+                using (var builder = renderGraph.AddRasterRenderPass<PassData>(
+                           "Harmont Volumetric Fog Upsample", out PassData passData, s_UpsampleSampler))
+                {
+                    passData.source = fog;
+                    passData.material = m_Material;
+
+                    builder.UseTexture(fog);
+                    builder.UseTexture(depth);
+                    builder.SetRenderAttachment(source, 0, AccessFlags.ReadWrite);
+
+                    builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
+                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), data.material, k_UpsamplePass));
+                }
             }
         }
     }

@@ -45,6 +45,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Items/FlashlightConfig.cs` — ScriptableObject batterie de lampe : autonomie 600 s, seuil faible 15 %, intensité à vide 30 %, intervalles/force/durée du scintillement
 - `Scripts/Items/NoteData.cs` — ScriptableObject de note : titre, texte
 - `Scripts/Items/ReadableNote.cs` — note IInteractable (prompt « Lire ») : publie NoteReadRequested{note} sur l'EventBus
+- `Scripts/Audio/PlaceholderAudio.cs` — sons provisoires générés par AudioClip.Create (enum PlaceholderSound : MetalImpact, Hum, Heartbeat, Static), Get/Play2D, cache vidé à l'entrée en Play ; menu Tools/Harmont/Test Audio/* (en Play seulement)
 - `Scripts/UI/DebugOverlay.cs` — overlay de debug basculé par F1 (FPS, vitesse, endurance, batterie, état du jeu) ; Editor et builds de développement seulement
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
 - `Scripts/UI/FlashlightBatteryDisplay.cs` — jauge de batterie HUD : remplissage = charge, rouge sous le seuil, visible lampe allumée ou batterie faible, clignote à vide

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 500ff2f55273ad048a7cafe3f3dec540, type: 3}
+  m_Name: BoltConfig
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.BoltConfig
+  mass: 0.05
+  linearDamping: 0.05
+  angularDamping: 0.5
+  bounciness: 0.45
+  dynamicFriction: 0.4
+  staticFriction: 0.5
+  layerName: Projectile
+  radius: 0.012
+  length: 0.05
+  maxActive: 40
+  testLaunchSpeed: 8
+  testLaunchPitch: 25
+  testSpin: 10

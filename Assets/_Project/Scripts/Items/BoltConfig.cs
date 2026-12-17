@@ -1,0 +1,43 @@
+using UnityEngine;
+
+namespace Harmont.Items
+{
+    /// <summary>Réglages des boulons lancés : physique, modèle provisoire, taille du pool.</summary>
+    [CreateAssetMenu(fileName = "BoltConfig", menuName = "Harmont/Items/Bolt Config")]
+    public sealed class BoltConfig : ScriptableObject
+    {
+        [Header("Physique")]
+        [Tooltip("Masse du boulon, en kg.")]
+        [Min(0.001f)] public float mass = 0.05f;
+        [Tooltip("Freinage linéaire de l'air.")]
+        [Min(0f)] public float linearDamping = 0.05f;
+        [Tooltip("Freinage angulaire.")]
+        [Min(0f)] public float angularDamping = 0.5f;
+        [Tooltip("Rebond (0 = mort, 1 = parfait).")]
+        [Range(0f, 1f)] public float bounciness = 0.45f;
+        [Tooltip("Frottement dynamique.")]
+        [Range(0f, 1f)] public float dynamicFriction = 0.4f;
+        [Tooltip("Frottement statique.")]
+        [Range(0f, 1f)] public float staticFriction = 0.5f;
+        [Tooltip("Layer des boulons.")]
+        public string layerName = "Projectile";
+
+        [Header("Modèle provisoire (cylindre)")]
+        [Tooltip("Rayon du cylindre, en m.")]
+        [Min(0.001f)] public float radius = 0.012f;
+        [Tooltip("Longueur du cylindre, en m.")]
+        [Min(0.002f)] public float length = 0.05f;
+
+        [Header("Pool")]
+        [Tooltip("Boulons actifs au maximum ; au-delà le plus ancien est recyclé.")]
+        [Min(1)] public int maxActive = 40;
+
+        [Header("Test")]
+        [Tooltip("Vitesse de lancement du menu de test, en m/s.")]
+        [Min(0f)] public float testLaunchSpeed = 8f;
+        [Tooltip("Angle de lancement au-dessus du regard caméra, en degrés.")]
+        [Range(0f, 80f)] public float testLaunchPitch = 25f;
+        [Tooltip("Rotation aléatoire initiale maximale, en rad/s.")]
+        [Min(0f)] public float testSpin = 10f;
+    }
+}

@@ -67,6 +67,10 @@ namespace Harmont.Editor
         // Note lisible (format A4) sur le mur nord de la pièce, à hauteur d'yeux.
         const string NoteFolder = "Assets/_Project/ScriptableObjects/Items/Notes";
         const string NoteDataPath = NoteFolder + "/Note_TestRoom.asset";
+
+        // Pool de boulons et ses réglages (créés si absents).
+        const string ItemsConfigFolder = "Assets/_Project/ScriptableObjects/Items";
+        const string BoltConfigPath = ItemsConfigFolder + "/BoltConfig.asset";
         static readonly Vector3 NoteSize = new Vector3(0.21f, 0.297f, 0.01f);
         const float NoteHeight = 1.4f;
         const string TestNoteTitle = "Note de test";
@@ -113,6 +117,7 @@ namespace Harmont.Editor
             BuildTestInteractable();
             BuildDoor();
             BuildNote();
+            BuildBoltPool();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -184,6 +189,23 @@ namespace Harmont.Editor
             var note = sheet.AddComponent<ReadableNote>();
             var so = new SerializedObject(note);
             so.FindProperty("note").objectReferenceValue = data;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Pool de boulons (BoltPool) relié à BoltConfig, créé si absent.</summary>
+        static void BuildBoltPool()
+        {
+            EnsureFolder(ItemsConfigFolder);
+            var config = AssetDatabase.LoadAssetAtPath<BoltConfig>(BoltConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<BoltConfig>();
+                AssetDatabase.CreateAsset(config, BoltConfigPath);
+            }
+
+            var pool = new GameObject("BoltPool").AddComponent<BoltPool>();
+            var so = new SerializedObject(pool);
+            so.FindProperty("config").objectReferenceValue = config;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

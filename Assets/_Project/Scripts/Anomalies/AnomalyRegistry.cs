@@ -71,10 +71,11 @@ namespace Harmont.Anomalies
 
     /// <summary>
     /// Contours des volumes d'anomalie en jeu, basculés par F2 (lu directement au clavier, comme F1).
-    /// Créé automatiquement au chargement, Editor et builds de développement seulement.
+    /// Créé automatiquement au chargement, Editor et builds de développement seulement ; un seul par session de jeu,
+    /// détruit en quittant le mode Jeu dans l'éditeur (il est DontSave : Unity ne le ferait pas).
     /// Un LineRenderer par anomalie trace les 12 arêtes du BoxCollider, coloré selon l'état.
     /// </summary>
-    [NoAutoStaticsCleanup] // tables constantes uniquement
+    [NoAutoStaticsCleanup] // s_instance réinitialisé à la main par ResetStatics, le reste est constant
     sealed class AnomalyVolumeDisplay : MonoBehaviour
     {
         const float LineWidth = 0.03f;
@@ -93,7 +94,18 @@ namespace Harmont.Anomalies
         Material _material;
         bool _visible;
 
+        static AnomalyVolumeDisplay s_instance;
+
         public bool Visible => _visible;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_instance = null;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+#endif
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Bootstrap()
@@ -102,14 +114,40 @@ namespace Harmont.Anomalies
             Create();
         }
 
-        /// <summary>Crée l'afficheur (persistant entre les scènes).</summary>
+        /// <summary>
+        /// Crée l'afficheur (persistant entre les scènes) s'il n'existe pas, après avoir détruit tout reste
+        /// d'une session précédente.
+        /// </summary>
         static void Create()
         {
+            if (s_instance != null) return;
+            DestroyAll();
             var go = new GameObject(nameof(AnomalyVolumeDisplay));
             go.hideFlags = HideFlags.DontSave;
             DontDestroyOnLoad(go);
-            go.AddComponent<AnomalyVolumeDisplay>();
+            s_instance = go.AddComponent<AnomalyVolumeDisplay>();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+#endif
         }
+
+        /// <summary>Détruit tous les afficheurs, DontSave compris (invisibles pour FindObjectsByType).</summary>
+        static void DestroyAll()
+        {
+            foreach (var display in Resources.FindObjectsOfTypeAll<AnomalyVolumeDisplay>())
+                if (display != null) DestroyImmediate(display.gameObject);
+            s_instance = null;
+        }
+
+#if UNITY_EDITOR
+        static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change)
+        {
+            if (change != UnityEditor.PlayModeStateChange.ExitingPlayMode) return;
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            DestroyAll();
+        }
+#endif
 
         void Awake()
         {
@@ -122,7 +160,8 @@ namespace Harmont.Anomalies
             foreach (var line in _outlines.Values)
                 if (line != null) Destroy(line.gameObject);
             _outlines.Clear();
-            if (_material != null) Destroy(_material);
+            if (_material != null) DestroyImmediate(_material); // DontSave : ne doit pas survivre au mode Jeu
+            if (s_instance == this) s_instance = null;
         }
 
         void Update()

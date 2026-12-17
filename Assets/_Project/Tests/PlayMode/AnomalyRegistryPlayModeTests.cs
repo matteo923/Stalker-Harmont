@@ -4,16 +4,22 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
 
 namespace Harmont.Tests
 {
     /// <summary>
     /// Test PlayMode d'AnomalyRegistry : inscription automatique, IsDangerous, et contours des volumes
-    /// affichés puis masqués par F2.
+    /// affichés puis masqués par F2 ; un seul afficheur après chargement d'une scène.
     /// </summary>
     public sealed class AnomalyRegistryPlayModeTests
     {
+        const string SceneForDisplayTest = "Assets/_Project/Scenes/TestRoom.unity";
+
         sealed class InertAnomaly : AnomalyBase { }
 
         GameObject _anomalyObject;
@@ -68,6 +74,37 @@ namespace Harmont.Tests
 
             _anomalyObject.SetActive(false);
             Assert.IsFalse(Contains(anomaly), "Désinscription à la désactivation.");
+        }
+
+        [UnityTest]
+        public IEnumerator SceneLoad_KeepsExactlyOneVolumeDisplay()
+        {
+#if UNITY_EDITOR
+            AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(SceneForDisplayTest,
+                new LoadSceneParameters(LoadSceneMode.Additive));
+            Assert.IsNotNull(load, $"{SceneForDisplayTest} introuvable (Tools/Harmont/Build Field).");
+            while (!load.isDone) yield return null;
+            yield return null;
+
+            int count = CountVolumeDisplays();
+            Debug.Log($"[Anomaly] Afficheurs après chargement de scène : {count}");
+            Assert.AreEqual(1, count, "Exactement un AnomalyVolumeDisplay par session de jeu.");
+
+            AsyncOperation unload = SceneManager.UnloadSceneAsync(SceneManager.GetSceneByPath(SceneForDisplayTest));
+            while (unload != null && !unload.isDone) yield return null;
+#else
+            Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
+            yield break;
+#endif
+        }
+
+        /// <summary>Compte les afficheurs, DontSave compris (FindObjectsByType les ignore ; type interne : par nom).</summary>
+        static int CountVolumeDisplays()
+        {
+            int count = 0;
+            foreach (var behaviour in Resources.FindObjectsOfTypeAll<MonoBehaviour>())
+                if (behaviour != null && behaviour.GetType().Name == "AnomalyVolumeDisplay") count++;
+            return count;
         }
 
         IEnumerator PressF2()

@@ -17,7 +17,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Tests PlayMode dans la vraie scène AnomalyField (générée par Build Field) : chaque type d'anomalie réagit
     /// au boulon et au joueur ; mort dans une anomalie puis « Reprendre » au point de contrôle ; le chemin sûr
-    /// se parcourt du départ à la sortie sans dégât ni piège.
+    /// se parcourt du départ à la sortie sans dégât ni piège, et aucun filament de cheveux d'ange ne le traverse.
     /// </summary>
     public sealed class AnomalyFieldPlayModeTests
     {
@@ -237,6 +237,34 @@ namespace Harmont.Tests
             Assert.IsTrue(exit.IsReached, "La fin du chemin sûr doit atteindre la sortie.");
         }
 
+        [UnityTest]
+        public IEnumerator AngelHair_FilamentsStayOutOfSafePath()
+        {
+            yield return null; // filaments générés au Start
+            var path = Object.FindAnyObjectByType<SafePath>();
+            Assert.IsNotNull(path, "SafePath absent d'AnomalyField.");
+            var anomalies = Object.FindObjectsByType<AngelHairAnomaly>();
+            Assert.IsNotEmpty(anomalies, "Aucun AngelHairAnomaly dans AnomalyField.");
+            float radius = path.Width * 0.5f;
+
+            foreach (var anomaly in anomalies)
+            {
+                Assert.Greater(anomaly.FilamentCount, 0, $"{anomaly.name} n'a pas généré de filaments.");
+                for (int i = 0; i < anomaly.FilamentCount; i++)
+                    foreach (Vector3 p in anomaly.FilamentPoints(i))
+                        for (int k = 0; k + 1 < path.PointCount; k++)
+                        {
+                            Vector3 a = path.Point(k), b = path.Point(k + 1);
+                            Vector3 c = ClosestOnSegment(a, b, p);
+                            float height = p.y - c.y;
+                            if (height < 0.05f || height > 2f) continue;
+                            float flat = new Vector2(p.x - c.x, p.z - c.z).magnitude;
+                            Assert.Greater(flat, radius,
+                                $"{anomaly.name} filament {i} en {p} dans la bande du chemin sûr (segment {k}, {flat:0.00} m).");
+                        }
+            }
+        }
+
         // ---------- Aides ----------
 
         static T First<T>() where T : AnomalyBase
@@ -250,6 +278,14 @@ namespace Harmont.Tests
         {
             Vector3 c = anomaly.GetComponent<BoxCollider>().bounds.center;
             return new Vector3(c.x, anomaly.transform.position.y, c.z);
+        }
+
+        /// <summary>Point du segment [a, b] le plus proche de p dans le plan horizontal (hauteur interpolée).</summary>
+        static Vector3 ClosestOnSegment(Vector3 a, Vector3 b, Vector3 p)
+        {
+            Vector2 ab = new(b.x - a.x, b.z - a.z), ap = new(p.x - a.x, p.z - a.z);
+            float t = Mathf.Clamp01(Vector2.Dot(ap, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+            return Vector3.Lerp(a, b, t);
         }
 
         BoltProjectile DropBoltInto(AnomalyBase anomaly)

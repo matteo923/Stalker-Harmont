@@ -7,10 +7,12 @@ namespace Harmont.Anomalies
 {
     /// <summary>
     /// Anomalie Cheveux d'ange, visuel : <see cref="filamentCount"/> (20 à 40) filaments LineRenderer tendus entre le
-    /// sol et les murs autour du volume, générés au Start avec une graine fixe (<see cref="seed"/>, même tirage à chaque
-    /// chargement, sans toucher à UnityEngine.Random). Invisibles par défaut : chaque point d'un filament n'apparaît que
-    /// s'il est éclairé par la lampe torche (<see cref="Flashlight.Illuminates"/>), avec un fondu court, si bien que
-    /// seule la portion prise dans le faisceau se révèle. Faute de mur à portée, un filament flotte vers le haut.
+    /// sol et les murs proches, sans sortir du volume élargi de <see cref="boundsMargin"/> (0,5 m), générés au Start
+    /// avec une graine fixe (<see cref="seed"/>, même tirage à chaque chargement, sans toucher à UnityEngine.Random).
+    /// Invisibles par défaut : chaque point d'un filament n'apparaît que s'il est éclairé par la lampe torche
+    /// (<see cref="Flashlight.Illuminates"/>), avec un fondu court, si bien que seule la portion prise dans le faisceau
+    /// se révèle. Faute d'ancrage dans cette marge après
+    /// <see cref="AnchorAttempts"/> essais, un filament reste court et flotte dans la marge.
     /// Un boulon qui entre est pris dans les fils : gravité coupée, vitesse annulée, glissé vers le point de filament
     /// le plus proche puis tenu en l'air ; composant <see cref="BoltProjectile"/> désactivé, donc non ramassable.
     /// Chaque prise fait scintiller tous les filaments pendant <see cref="revealDuration"/> s, lampe ou non.
@@ -39,6 +41,8 @@ namespace Harmont.Anomalies
         [SerializeField, Range(0f, 0.2f)] float sag = 0.04f;
         [Tooltip("Ondulation latérale aléatoire, en m.")]
         [SerializeField, Min(0f)] float wobble = 0.05f;
+        [Tooltip("Marge autour du volume que les filaments ne dépassent pas, en m.")]
+        [SerializeField, Min(0f)] float boundsMargin = 0.5f;
         [Tooltip("Layers du sol et des murs où s'accrochent les filaments.")]
         [SerializeField] LayerMask surfaceMask = ~0;
 
@@ -197,10 +201,10 @@ namespace Harmont.Anomalies
         {
             var box = GetComponent<BoxCollider>();
             Vector3 half = box.size * 0.5f;
-            Vector3 start = Vector3.zero, end = Vector3.zero;
-            bool found = false;
+            Vector3 limit = AllowedHalfExtents(box);
+            Vector3 start = Vector3.zero, from = Vector3.zero, dir = Vector3.forward;
 
-            for (int attempt = 0; attempt < AnchorAttempts && !found; attempt++)
+            for (int attempt = 0; attempt < AnchorAttempts; attempt++)
             {
                 // Ancrage au sol : point de l'empreinte du volume, projeté vers le bas.
                 Vector3 local = box.center + new Vector3(Range(rng, -half.x, half.x), half.y, Range(rng, -half.z, half.z));
@@ -214,17 +218,27 @@ namespace Harmont.Anomalies
                 // Accroche au mur : rayon horizontal tiré depuis une hauteur aléatoire.
                 float height = Range(rng, wallHeight.x, wallHeight.y);
                 float angle = Range(rng, 0f, Mathf.PI * 2f);
-                Vector3 dir = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                Vector3 from = start + Vector3.up * height;
-                if (Physics.Raycast(from, dir, out RaycastHit wall, wallReach, surfaceMask,
-                        QueryTriggerInteraction.Ignore) && Mathf.Abs(wall.normal.y) < 0.5f)
-                {
-                    end = wall.point;
-                    found = true;
-                }
-                else end = from + dir * (wallReach * 0.4f); // repli : filament flottant
+                dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                from = start + Vector3.up * height;
+                if (!Physics.Raycast(from, dir, out RaycastHit wall, wallReach, surfaceMask,
+                        QueryTriggerInteraction.Ignore) || Mathf.Abs(wall.normal.y) >= 0.5f) continue;
+
+                // Ancrage retenu seulement si tout le filament reste dans le volume élargi.
+                FillPath(rng, points, start, wall.point);
+                if (AllInside(box, limit, points)) return;
             }
 
+            // Repli : filament court qui flotte, coupé au bord du volume lui-même (la marge ne sert qu'à
+            // atteindre un mur ; un filament sans accroche n'a aucune raison de s'y étendre vers un passage).
+            start = ClampInside(box, half, start);
+            from = ClampInside(box, half, from);
+            float reach = Mathf.Min(wallReach * 0.4f, ExitDistance(box, half, from, dir));
+            FillPath(rng, points, start, from + dir * reach);
+            for (int j = 0; j < PointsPerFilament; j++) points[j] = ClampInside(box, limit, points[j]);
+        }
+
+        void FillPath(System.Random rng, Vector3[] points, Vector3 start, Vector3 end)
+        {
             float length = Vector3.Distance(start, end);
             Vector3 axis = (end - start) / Mathf.Max(length, 1e-4f);
             Vector3 side = Vector3.Cross(axis, Vector3.up);
@@ -242,6 +256,50 @@ namespace Harmont.Anomalies
                 p += side * (wobbleAmp * belly * Mathf.Sin(wobblePhase + t * Mathf.PI * 2f));
                 points[j] = p;
             }
+        }
+
+        /// <summary>Demi-taille locale du volume élargi de <see cref="boundsMargin"/> m (monde) sur chaque axe.</summary>
+        Vector3 AllowedHalfExtents(BoxCollider box)
+        {
+            Vector3 s = transform.lossyScale;
+            return box.size * 0.5f + new Vector3(
+                boundsMargin / Mathf.Max(Mathf.Abs(s.x), 1e-4f),
+                boundsMargin / Mathf.Max(Mathf.Abs(s.y), 1e-4f),
+                boundsMargin / Mathf.Max(Mathf.Abs(s.z), 1e-4f));
+        }
+
+        bool AllInside(BoxCollider box, Vector3 limit, Vector3[] points)
+        {
+            foreach (var p in points)
+            {
+                Vector3 l = transform.InverseTransformPoint(p) - box.center;
+                if (Mathf.Abs(l.x) > limit.x || Mathf.Abs(l.y) > limit.y || Mathf.Abs(l.z) > limit.z) return false;
+            }
+            return true;
+        }
+
+        Vector3 ClampInside(BoxCollider box, Vector3 limit, Vector3 world)
+        {
+            Vector3 l = transform.InverseTransformPoint(world) - box.center;
+            l.x = Mathf.Clamp(l.x, -limit.x, limit.x);
+            l.y = Mathf.Clamp(l.y, -limit.y, limit.y);
+            l.z = Mathf.Clamp(l.z, -limit.z, limit.z);
+            return transform.TransformPoint(l + box.center);
+        }
+
+        /// <summary>Distance (m, monde) parcourue depuis <paramref name="from"/> (dedans) avant de sortir du volume élargi.</summary>
+        float ExitDistance(BoxCollider box, Vector3 limit, Vector3 from, Vector3 dir)
+        {
+            Vector3 o = transform.InverseTransformPoint(from) - box.center;
+            Vector3 d = transform.InverseTransformVector(dir); // déplacement local par mètre monde
+            float t = float.MaxValue;
+            for (int a = 0; a < 3; a++)
+            {
+                if (Mathf.Abs(d[a]) < 1e-6f) continue;
+                float bound = d[a] > 0f ? limit[a] : -limit[a];
+                t = Mathf.Min(t, Mathf.Max(0f, (bound - o[a]) / d[a]));
+            }
+            return t;
         }
 
         LineRenderer CreateLine(int index, Material material, Vector3[] points)

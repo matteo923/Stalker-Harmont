@@ -14,7 +14,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Tests PlayMode du prefab Player : collision avec un mur, vitesses marche/course/visée (±5 %),
-    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim). Entrées simulées par un clavier et une souris virtuels.
+    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons. Entrées simulées par un clavier et une souris virtuels.
     /// </summary>
     public sealed class PlayerPlayModeTests
     {
@@ -26,7 +26,9 @@ namespace Harmont.Tests
         const float SettleTime = 1f;
         const float MeasureTime = 1f;
 
-        GameObject _floor, _wall, _player, _poolGo;
+        const string HudPrefabPath = "Assets/_Project/Prefabs/HUD.prefab";
+
+        GameObject _floor, _wall, _player, _poolGo, _hud;
         BoltConfig _boltConfig;
         Keyboard _keyboard;
         Mouse _mouse;
@@ -68,6 +70,7 @@ namespace Harmont.Tests
             if (_floor != null) Object.Destroy(_floor);
             if (_wall != null) Object.Destroy(_wall);
             if (_poolGo != null) Object.Destroy(_poolGo);
+            if (_hud != null) Object.Destroy(_hud);
             yield return null;
         }
 
@@ -161,6 +164,53 @@ namespace Harmont.Tests
 
             Assert.AreEqual(0, thrown, "Aucun boulon ne doit partir après annulation.");
             Assert.AreEqual(startCount, pouch.Count, "Aucun boulon ne doit être consommé après annulation.");
+        }
+
+        [UnityTest]
+        public IEnumerator BoltCounter_FollowsEachThrow()
+        {
+#if UNITY_EDITOR
+            var hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+#else
+            GameObject hudPrefab = null;
+#endif
+            Assert.IsNotNull(hudPrefab, $"{HudPrefabPath} introuvable (Tools/Harmont/Build HUD).");
+            var thrower = _player.GetComponent<BoltThrower>();
+            var pouch = _player.GetComponent<BoltPouch>();
+            CreateBoltPool();
+            _hud = Object.Instantiate(hudPrefab);
+            yield return null; // BoltCounter.Start trouve la sacoche et le lanceur
+
+            var counter = _hud.GetComponentInChildren<Harmont.UI.BoltCounter>();
+            Assert.IsNotNull(counter, "BoltCounter absent du HUD.");
+            var label = counter.GetComponentInChildren<UnityEngine.UI.Text>();
+            var gauge = counter.GetComponentInChildren<CanvasGroup>();
+            AssertCountShown(label, pouch.Count);
+            Assert.AreEqual(0f, gauge.alpha, "La jauge de charge doit être masquée hors charge.");
+
+            for (int i = 0; i < 3; i++)
+            {
+                int expected = pouch.Count - 1;
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
+                yield return new WaitForSeconds(0.3f);
+                Assert.IsTrue(thrower.IsCharging, "Maintenir ThrowBolt doit charger.");
+                Assert.AreEqual(1f, gauge.alpha, "La jauge de charge doit être visible pendant le maintien.");
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(expected, pouch.Count, "Chaque lancer doit consommer un boulon.");
+                AssertCountShown(label, expected);
+                Assert.AreEqual(0f, gauge.alpha, "La jauge de charge doit disparaître après le lancer.");
+            }
+        }
+
+        static void AssertCountShown(UnityEngine.UI.Text label, int count)
+        {
+            Assert.IsNotNull(label, "Texte du compteur absent.");
+            Assert.IsTrue(label.enabled, "Le compteur doit être affiché.");
+            StringAssert.EndsWith(count.ToString(), label.text.TrimEnd(),
+                $"Compteur « {label.text} », {count} attendu.");
         }
 
         IEnumerator ThrowAndMeasure(BoltThrower thrower, float holdSeconds, System.Action<float, float> result)

@@ -1,4 +1,6 @@
+using Harmont.Core;
 using Harmont.Items;
+using Harmont.Player;
 using UnityEngine;
 
 namespace Harmont.Anomalies
@@ -13,6 +15,10 @@ namespace Harmont.Anomalies
     /// le plus proche puis tenu en l'air ; composant <see cref="BoltProjectile"/> désactivé, donc non ramassable.
     /// Chaque prise fait scintiller tous les filaments pendant <see cref="revealDuration"/> s, lampe ou non.
     /// Le boulon est rendu (gravité, composant) s'il est recyclé par le pool ou si l'anomalie se désactive.
+    /// Piège : le joueur (<see cref="PlayerMotor"/>) qui entre est immobilisé (vitesse ×0) et subit
+    /// <see cref="trapDamagePerSecond"/> (5 PV/s, Web) ; la prise publie NoiseEmitted (<see cref="trapNoiseRadius"/>, 12 m)
+    /// et affiche « E — Se dégager ». <see cref="pressesToFree"/> (8) appuis sur Interact le libèrent, avec
+    /// <see cref="immunityDuration"/> (2 s) d'immunité pour sortir ; resté dedans au-delà, il est repris.
     /// </summary>
     public sealed class AngelHairAnomaly : AnomalyBase
     {
@@ -61,6 +67,22 @@ namespace Harmont.Anomalies
         [Tooltip("Vitesse à laquelle le boulon glisse vers le filament, en m/s.")]
         [SerializeField, Min(0.01f)] float catchSpeed = 3f;
 
+        [Header("Piège")]
+        [Tooltip("Dégâts subis par le joueur pris dans les fils, en PV/s.")]
+        [SerializeField, Min(0f)] float trapDamagePerSecond = 5f;
+        [Tooltip("Appuis sur Interact nécessaires pour se dégager.")]
+        [SerializeField, Min(1)] int pressesToFree = 8;
+        [Tooltip("Immunité après s'être dégagé, en s (le temps de sortir).")]
+        [SerializeField, Min(0f)] float immunityDuration = 2f;
+        [Tooltip("Rayon du bruit émis à la prise, en m.")]
+        [SerializeField, Min(0f)] float trapNoiseRadius = 12f;
+        [Tooltip("Action affichée pendant la prise.")]
+        [SerializeField] string trapPrompt = "Se dégager";
+        [Tooltip("Format du texte ; {0} = action.")]
+        [SerializeField] string trapPromptFormat = "E — {0}";
+
+        const string TrapModifierId = "AngelHairTrap";
+
         sealed class Filament
         {
             public LineRenderer Line;
@@ -87,6 +109,14 @@ namespace Harmont.Anomalies
         Material _ownedMaterial;
         float _nextFind;
 
+        PlayerMotor _trapped;
+        IDamageable _trappedBody;
+        PlayerInputReader _trappedInput;
+        int _presses;
+        PlayerMotor _immunePlayer;
+        float _immuneUntil;
+        GUIStyle _promptStyle;
+
         public int FilamentCount => _filaments.Length;
         public int Seed => seed;
 
@@ -108,13 +138,24 @@ namespace Harmont.Anomalies
         /// <summary>Temps restant du scintillement révélé, en s (0 = aucun).</summary>
         public float RevealRemaining => _revealTime;
 
+        /// <summary>Joueur actuellement pris dans les fils (null = aucun).</summary>
+        public PlayerMotor TrappedPlayer => _trapped;
+
+        /// <summary>Appuis sur Interact restants pour se dégager (0 = personne n'est pris).</summary>
+        public int PressesRemaining => _trapped != null ? Mathf.Max(0, pressesToFree - _presses) : 0;
+
+        /// <summary>Vrai si ce joueur est immunisé (vient de se dégager).</summary>
+        public bool IsImmune(PlayerMotor player) =>
+            player != null && player == _immunePlayer && Time.time < _immuneUntil;
+
         void Start() => Generate();
 
         protected override void OnDisable()
         {
             for (int i = _held.Count - 1; i >= 0; i--) Free(i);
             _revealTime = 0f;
-            base.OnDisable();
+            base.OnDisable(); // OnBodyExit relâche le joueur pris
+            Release(false);
         }
 
         void OnDestroy()
@@ -256,6 +297,78 @@ namespace Harmont.Anomalies
             rb.angularVelocity = Vector3.zero;
             _revealTime = revealDuration;
             Trigger();
+        }
+
+        protected override void OnBodyEnter(IDamageable body) => TryTrap(body);
+
+        protected override void OnBodyStay(IDamageable body)
+        {
+            if (_trapped == null) TryTrap(body); // immunité finie, encore dans les fils : repris
+            if (body != _trappedBody || trapDamagePerSecond <= 0f) return;
+            float amount = trapDamagePerSecond * Time.fixedDeltaTime;
+            body.TakeDamage(new DamageInfo(amount, DamageType.Web, gameObject, _trapped.transform.position));
+        }
+
+        protected override void OnBodyExit(IDamageable body)
+        {
+            if (body == _trappedBody) Release(false);
+        }
+
+        void TryTrap(IDamageable body)
+        {
+            if (_trapped != null || body is not Component c || c == null) return;
+            var motor = c.GetComponentInParent<PlayerMotor>();
+            if (motor == null || IsImmune(motor)) return;
+            var input = motor.GetComponentInParent<PlayerInputReader>();
+            if (input == null) input = motor.GetComponentInChildren<PlayerInputReader>();
+
+            _trapped = motor;
+            _trappedBody = body;
+            _trappedInput = input;
+            _presses = 0;
+            motor.AddSpeedModifier(TrapModifierId, 0f);
+            if (input != null) input.InteractPressed += OnStruggle;
+            if (trapNoiseRadius > 0f) EventBus.Publish(new NoiseEmitted(motor.transform.position, trapNoiseRadius));
+            _revealTime = revealDuration;
+            Trigger();
+        }
+
+        void OnStruggle()
+        {
+            if (_trapped == null) return;
+            if (++_presses >= pressesToFree) Release(true);
+        }
+
+        /// <summary>Relâche le joueur pris ; <paramref name="freed"/> = dégagé par ses appuis (donne l'immunité).</summary>
+        void Release(bool freed)
+        {
+            if (_trappedInput != null) _trappedInput.InteractPressed -= OnStruggle;
+            if (_trapped != null)
+            {
+                _trapped.RemoveSpeedModifier(TrapModifierId);
+                if (freed)
+                {
+                    _immunePlayer = _trapped;
+                    _immuneUntil = Time.time + immunityDuration;
+                }
+            }
+            _trapped = null;
+            _trappedBody = null;
+            _trappedInput = null;
+            _presses = 0;
+        }
+
+        void OnGUI()
+        {
+            if (_trapped == null || string.IsNullOrEmpty(trapPrompt)) return;
+            _promptStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 22,
+                normal = { textColor = Color.white }
+            };
+            var rect = new Rect(0f, Screen.height * 0.62f, Screen.width, 40f);
+            GUI.Label(rect, string.Format(trapPromptFormat, trapPrompt), _promptStyle);
         }
 
         Vector3 ClosestFilamentPoint(Vector3 position)

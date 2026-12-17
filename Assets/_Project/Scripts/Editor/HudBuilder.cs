@@ -8,7 +8,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, prompt d'interaction et panneau de lecture de note (masqué).
+    /// jauge de batterie, prompt d'interaction, panneau de lecture de note (masqué) et overlay de debug (F1).
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -32,6 +32,11 @@ namespace Harmont.Editor
         static readonly Vector2 BatteryMargin = new Vector2(40f, 40f);
         const float BatteryPadding = 2f;
         static readonly Color BatteryBackgroundColor = new Color(0f, 0f, 0f, 0.5f);
+
+        const string DebugOverlayName = "DebugOverlay";
+        static readonly Vector2 DebugOverlaySize = new Vector2(520f, 160f);
+        static readonly Vector2 DebugOverlayMargin = new Vector2(20f, -20f);
+        const int DebugOverlayFontSize = 20;
 
         const string NotePanelName = "NotePanel";
         static readonly Color NoteOverlayColor = new Color(0f, 0f, 0f, 0.75f);
@@ -84,6 +89,7 @@ namespace Harmont.Editor
             BuildInteractionPrompt(root.transform);
             BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
+            BuildDebugOverlay(root.transform);
             return root;
         }
 
@@ -243,6 +249,30 @@ namespace Harmont.Editor
             text.enabled = false;
 
             go.AddComponent<InteractionPrompt>();
+        }
+
+        /// <summary>Overlay de debug en haut à gauche, masqué ; F1 le bascule (Editor et builds de développement).</summary>
+        static void BuildDebugOverlay(Transform parent)
+        {
+            var go = new GameObject(DebugOverlayName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = DebugOverlayMargin;
+            rect.sizeDelta = DebugOverlaySize;
+
+            var text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = DebugOverlayFontSize;
+            text.alignment = TextAnchor.UpperLeft;
+            text.color = Color.white;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            text.enabled = false;
+            go.AddComponent<Shadow>();
+
+            go.AddComponent<DebugOverlay>();
         }
 
         static void BuildPauseLabel(Transform parent)

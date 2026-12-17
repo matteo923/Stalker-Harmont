@@ -7,6 +7,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `CLAUDE.md` — règles du projet pour Claude Code
 - `.claude/settings.json` — permissions (lectures interdites : Library, Temp, Builds)
 - `Docs/INDEX.md` — cet index
+- `Docs/textures_preview.png` — planche des textures générées, chacune répétée 3 × 3 (gen_textures.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -15,6 +16,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_ et contrôle des noms, export_fbx (Unity : rotation 0, échelle 1, avant -Y Blender → +Z)
 - `Blender/Scripts/make_test_cube.py` — cube de test 1 m + flèche avant, exporté en Art/Models/Test/SM_TestCube.fbx
 - `Blender/Scripts/test_harmont_common.py` — test sans interface de harmont_common (code de sortie 0 = OK)
+- `Blender/Scripts/gen_textures.py` — 8 textures raccordables 256 × 256 (T_Concrete, T_Brick, T_Wood, T_RustedMetal, T_Asphalt, T_Plaster, T_Earth, T_CorrugatedSheet), 32 couleurs, tramage Bayer 4 × 4, graine fixe, contrôle des raccords ; écrit Art/Textures/T_*.png et Docs/textures_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
@@ -32,6 +34,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080 + GraphicRaycaster, réticule central, jauge de batterie de lampe, compteur de boulons + jauge de charge BoltCounter, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, écran de mort DeathScreen masqué, overlay de debug DebugOverlay masqué, retour des dégâts DamageFeedback + FeedbackConfig créé si absent, EventSystem + InputSystemUIInputModule)
 - `Scripts/Editor/BuildScript.cs` — menus Tools/Harmont/Build Local et Build Local (Dev), `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx] [-development]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S04), ou en BuildOptions.Development dans Builds/Harmont_<sprint>_Dev/, scènes listées dans le script (AnomalyField au démarrage, TestRoom)
 - `Scripts/Editor/HarmontAssetPostprocessor.cs` — réglages d'import imposés : textures de Art/Textures en filtre Point, mipmaps, aniso 1, sans compression, 512 max (256 si le nom finit par _256), Repeat ; modèles de Art/Models : SM_ sans animation ni matériaux, SK_ en Humanoid, objets COL_ en MeshCollider, clips de locomotion bouclés à root motion figé
+- `Art/Textures/T_*.png` — textures de base 256 × 256 générées par Blender/Scripts/gen_textures.py
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
 - `Scripts/Core/GameEvents.cs` — événements de jeu (structs) : NoiseEmitted{position,radius}, DamageTaken{amount,type}, PlayerDied, RetryRequested
 - `Scripts/Core/Damage.cs` — dégâts : enum DamageType {Physical, Gravity, Chemical, Web}, DamageInfo{amount,type,source,point}, interface IDamageable.TakeDamage(in DamageInfo)

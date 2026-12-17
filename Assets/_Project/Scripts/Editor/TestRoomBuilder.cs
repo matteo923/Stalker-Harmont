@@ -14,7 +14,8 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
     /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
-    /// porte battante (Door) dans l'ouverture de la pièce, note lisible sur son mur nord, point de contrôle.
+    /// porte battante (Door) dans l'ouverture de la pièce, note lisible sur son mur nord, point de contrôle,
+    /// zone de dégâts rouge (20 PV/s) précédée de son propre point de contrôle.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -58,6 +59,16 @@ namespace Harmont.Editor
         static readonly Vector3 CheckpointPosition = new Vector3(0f, 0f, -4f);
         static readonly Vector3 CheckpointSize = new Vector3(3f, 2.5f, 1f);
         const int IgnoreRaycastLayer = 2;
+
+        // Zone de dégâts de test (rouge, 20 PV/s) à l'ouest du spawn, précédée de son point de contrôle.
+        static readonly Vector3 DamageCheckpointPosition = new Vector3(-6f, 0f, -6f);
+        static readonly Vector3 DamageZonePosition = new Vector3(-6f, 0f, -3f);
+        static readonly Vector3 DamageZoneSize = new Vector3(3f, 2.5f, 3f);
+        const float DamageZoneDps = 20f;
+        const float DamageZoneMarkHeight = 0.02f;
+        const string MaterialFolder = "Assets/_Project/Art/Materials";
+        const string DamageZoneMaterialPath = MaterialFolder + "/DamageZone.mat";
+        static readonly Color DamageZoneColor = new Color(0.8f, 0.05f, 0.05f);
 
         // Cube interactif de test, à hauteur d'épaule devant le spawn.
         const string InteractableLayer = "Interactable";
@@ -123,7 +134,9 @@ namespace Harmont.Editor
             BuildDoor();
             BuildNote();
             BuildBoltPool();
-            BuildCheckpoint(checkpoints);
+            BuildCheckpoint(checkpoints, "Checkpoint", CheckpointPosition);
+            BuildCheckpoint(checkpoints, "Checkpoint_DamageZone", DamageCheckpointPosition);
+            BuildDamageZone();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -177,11 +190,50 @@ namespace Harmont.Editor
             return checkpoints;
         }
 
-        /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast) entre le spawn et le couloir, face au nord.</summary>
-        static void BuildCheckpoint(CheckpointSystem system)
+        /// <summary>Zone de dégâts (trigger, layer Ignore Raycast) marquée au sol par une dalle rouge sans collider.</summary>
+        static void BuildDamageZone()
         {
-            var go = new GameObject("Checkpoint") { layer = IgnoreRaycastLayer };
-            go.transform.position = CheckpointPosition;
+            var go = new GameObject("DamageZone") { layer = IgnoreRaycastLayer };
+            go.transform.position = DamageZonePosition;
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = DamageZoneSize;
+            box.center = Vector3.up * (DamageZoneSize.y * 0.5f);
+            var zone = go.AddComponent<DamageZone>();
+            var so = new SerializedObject(zone);
+            so.FindProperty("damagePerSecond").floatValue = DamageZoneDps;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var mark = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mark.name = "Mark";
+            mark.layer = IgnoreRaycastLayer;
+            Object.DestroyImmediate(mark.GetComponent<BoxCollider>());
+            mark.transform.SetParent(go.transform, false);
+            mark.transform.localPosition = Vector3.up * (DamageZoneMarkHeight * 0.5f);
+            mark.transform.localScale = new Vector3(DamageZoneSize.x, DamageZoneMarkHeight, DamageZoneSize.z);
+            mark.GetComponent<MeshRenderer>().sharedMaterial = LoadOrCreateDamageZoneMaterial();
+        }
+
+        /// <summary>Matériau URP Lit rouge légèrement émissif, créé si absent.</summary>
+        static Material LoadOrCreateDamageZoneMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(DamageZoneMaterialPath);
+            if (material != null) return material;
+            EnsureFolder(MaterialFolder);
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetColor("_BaseColor", DamageZoneColor);
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", DamageZoneColor * 0.5f);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            AssetDatabase.CreateAsset(material, DamageZoneMaterialPath);
+            return material;
+        }
+
+        /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast), face au nord.</summary>
+        static void BuildCheckpoint(CheckpointSystem system, string name, Vector3 position)
+        {
+            var go = new GameObject(name) { layer = IgnoreRaycastLayer };
+            go.transform.position = position;
             var box = go.AddComponent<BoxCollider>();
             box.isTrigger = true;
             box.size = CheckpointSize;

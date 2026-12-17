@@ -14,7 +14,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Tests PlayMode du prefab Player : collision avec un mur, vitesses marche/course/visée (±5 %),
-    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons, ramassage, écran de mort. Entrées simulées par un clavier et une souris virtuels.
+    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim), compteur HUD de boulons, ramassage, écran de mort, zone de dégâts et reprise. Entrées simulées par un clavier et une souris virtuels.
     /// </summary>
     public sealed class PlayerPlayModeTests
     {
@@ -326,6 +326,73 @@ namespace Harmont.Tests
             Assert.IsFalse(health.IsDead);
             Assert.AreEqual(savedBolts, pouch.Count, "Les boulons enregistrés doivent être restaurés.");
             Assert.IsFalse(_hud.GetComponentInChildren<Harmont.UI.DeathScreen>(true).IsShown, "L'écran de mort doit disparaître.");
+        }
+
+        [UnityTest]
+        public IEnumerator DamageZone_KillsInAboutFiveSeconds_ThenRetryWorks()
+        {
+#if UNITY_EDITOR
+            var hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+#else
+            GameObject hudPrefab = null;
+#endif
+            Assert.IsNotNull(hudPrefab, $"{HudPrefabPath} introuvable (Tools/Harmont/Build HUD).");
+            _gameState = new GameObject("TestGameState").AddComponent<Harmont.Core.GameStateController>();
+            _gameState.gameObject.AddComponent<Harmont.Core.CheckpointSystem>();
+            _hud = Object.Instantiate(hudPrefab);
+
+            // Point de contrôle à 2 m, zone de 20 PV/s de 3,5 à 6,5 m (cap +Z), layer Ignore Raycast.
+            _wall = new GameObject("TestCheckpoint") { layer = 2 };
+            _wall.transform.position = new Vector3(0f, 0f, 2f);
+            var box = _wall.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(3f, 2.5f, 1f);
+            box.center = Vector3.up * 1.25f;
+            var checkpoint = _wall.AddComponent<Harmont.Core.Checkpoint>();
+
+            _poolGo = new GameObject("TestDamageZone") { layer = 2 };
+            _poolGo.transform.position = new Vector3(0f, 0f, 5f);
+            var zoneBox = _poolGo.AddComponent<BoxCollider>();
+            zoneBox.isTrigger = true;
+            zoneBox.size = new Vector3(3f, 2.5f, 3f);
+            zoneBox.center = Vector3.up * 1.25f;
+            var zone = _poolGo.AddComponent<Harmont.Core.DamageZone>();
+            Assert.AreEqual(20f, zone.DamagePerSecond, 0.001f);
+            yield return null;
+
+            var health = _player.GetComponent<PlayerHealth>();
+
+            // Avancer jusqu'aux premiers dégâts, puis s'arrêter dans la zone.
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
+            float timeout = 5f;
+            while (health.Current >= health.Max && timeout > 0f)
+            {
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
+            float start = Time.time;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            Assert.IsTrue(checkpoint.IsReached, "Le point de contrôle doit précéder la zone.");
+            Assert.Less(health.Current, health.Max, "La zone doit infliger des dégâts.");
+
+            timeout = 8f;
+            while (!health.IsDead && timeout > 0f)
+            {
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
+            float elapsed = Time.time - start;
+            Assert.IsTrue(health.IsDead, "La zone doit tuer le joueur.");
+            Assert.AreEqual(5f, elapsed, 0.5f, "100 PV à 20 PV/s : mort en 5 s environ.");
+            Assert.AreEqual(Harmont.Core.GameState.Dead, _gameState.Current);
+
+            Harmont.Core.EventBus.Publish(new Harmont.Core.RetryRequested());
+            yield return null;
+            yield return new WaitForSeconds(0.5f);
+
+            Assert.AreEqual(Harmont.Core.GameState.Playing, _gameState.Current, "Reprendre doit repasser en Playing.");
+            Assert.Less(Vector3.Distance(_player.transform.position, checkpoint.SpawnPosition), 0.1f, "Reprendre doit ramener au point de contrôle.");
+            Assert.AreEqual(health.Max, health.Current, 0.001f, "Hors de la zone, les PV restaurés ne doivent plus baisser.");
         }
 
         [UnityTest]

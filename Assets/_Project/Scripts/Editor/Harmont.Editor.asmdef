@@ -2,7 +2,9 @@
     "name": "Harmont.Editor",
     "rootNamespace": "Harmont.Editor",
     "references": [
-        "Harmont.Runtime"
+        "Harmont.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"
@@ -13,6 +15,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "",
+            "define": "HARMONT_URP"
+        }
+    ],
     "noEngineReferences": false
 }

@@ -19,14 +19,14 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 Dossiers : Art/{Models,Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
 Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Editor},
 Tests/{EditMode,PlayMode}.
-- `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime), couvre Scripts/ sauf Editor
+- `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
 - `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, PV, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor, BoltPouch, BoltThrower, BoltAutoPickup, TrajectoryPreview)
 - `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce, note ReadableNote sur le mur nord + NoteData Note_TestRoom créé si absent, BoltPool relié à BoltConfig créé si absent, CheckpointSystem sur GameState, trigger Checkpoint entre spawn et couloir, DamageZone rouge 20 PV/s à l'ouest précédée de Checkpoint_DamageZone, matériau Art/Materials/DamageZone.mat créé si absent, couloir de lancer ThrowingLane de 20 m à x = 12 (ouvert au sud, ligne de départ StartLine) et ThrowingTargets sur poteau à 5, 10 et 15 m, matériaux ThrowingTarget.mat et ThrowingLine.mat créés si absents)
-- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080 + GraphicRaycaster, réticule central, jauge de batterie de lampe, compteur de boulons + jauge de charge BoltCounter, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, écran de mort DeathScreen masqué, overlay de debug DebugOverlay masqué, EventSystem + InputSystemUIInputModule)
+- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080 + GraphicRaycaster, réticule central, jauge de batterie de lampe, compteur de boulons + jauge de charge BoltCounter, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, écran de mort DeathScreen masqué, overlay de debug DebugOverlay masqué, retour des dégâts DamageFeedback + FeedbackConfig créé si absent, EventSystem + InputSystemUIInputModule)
 - `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S03), scènes listées dans le script (TestRoom)
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
 - `Scripts/Core/GameEvents.cs` — événements de jeu (structs) : NoiseEmitted{position,radius}, DamageTaken{amount,type}, PlayerDied, RetryRequested
@@ -73,6 +73,8 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/UI/InteractionPrompt.cs` — texte HUD « E — <Prompt> » affiché tant que PlayerInteractor vise un objet utilisable
 - `Scripts/UI/NotePanel.cs` — panneau de lecture : affiche la NoteData demandée et passe en état Reading (jeu figé) ; E ou Échap le ferme sans pause
 - `Scripts/UI/DeathScreen.cs` — écran de mort : sur PlayerDied force l'état Dead (jeu figé, commandes coupées), fondu au noir en temps réel puis bouton « Reprendre » qui publie RetryRequested ; masqué dès la sortie de l’état Dead
+- `Scripts/UI/DamageFeedback.cs` — retour des dégâts : Volume global dédié créé à l'exécution, vignette rouge cumulée à chaque DamageTaken, sous 35 PV désaturation + vignette + battement de coeur en boucle (PlaceholderAudio) croissants ; s'efface quand les PV remontent ; active le post-traitement de la caméra principale
+- `Scripts/UI/FeedbackConfig.cs` — ScriptableObject du retour des dégâts : intensité globale, vignette de coup (20 PV = plein, décroissance), seuil PV bas 35, désaturation -70, volume/hauteur du battement, priorité du Volume
 - `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, BoltCounter, InteractionPrompt, NotePanel, PauseLabel, DeathScreen, EventSystem (généré par Build HUD)
 - `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerHealth, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget, Flashlight, PlayerInteractor, BoltPouch, BoltThrower + ThrowHand, BoltAutoPickup, TrajectoryPreview (généré par Build Player)
 - `Scenes/TestRoom.unity` — salle de test de déplacement (+ BoltPool), géométrie sur Environment (générée par Build Test Room)
@@ -81,6 +83,7 @@ Tests/{EditMode,PlayMode}.
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)
 - `ScriptableObjects/Items/FlashlightConfig.asset` — réglages de batterie de la lampe (créé par Build Player si absent)
 - `ScriptableObjects/Items/BoltConfig.asset` — réglages des boulons lancés (créé par Build Test Room si absent)
+- `ScriptableObjects/UI/FeedbackConfig.asset` — réglages du retour des dégâts (créé par Build HUD si absent)
 - `ScriptableObjects/Items/Notes/Note_TestRoom.asset` — note de la salle de test (créée par Build Test Room si absente)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)
 - `Settings/Harmont_URP_Renderer.asset` — Universal Renderer Forward+ (généré par Setup URP)

@@ -10,7 +10,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1) et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -67,6 +67,10 @@ namespace Harmont.Editor
         const int RetryFontSize = 32;
         const string EventSystemName = "EventSystem";
 
+        const string DamageFeedbackName = "DamageFeedback";
+        const string FeedbackConfigFolder = "Assets/_Project/ScriptableObjects/UI";
+        const string FeedbackConfigPath = FeedbackConfigFolder + "/FeedbackConfig.asset";
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -110,8 +114,29 @@ namespace Harmont.Editor
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
             BuildDebugOverlay(root.transform);
+            BuildDamageFeedback(root.transform);
             BuildEventSystem(root.transform);
             return root;
+        }
+
+        /// <summary>Retour des dégâts (Volume dédié + battement de coeur créés à l'exécution), relié à FeedbackConfig créé si absent.</summary>
+        static void BuildDamageFeedback(Transform parent)
+        {
+            EnsureFolder(FeedbackConfigFolder);
+            var config = AssetDatabase.LoadAssetAtPath<FeedbackConfig>(FeedbackConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<FeedbackConfig>();
+                AssetDatabase.CreateAsset(config, FeedbackConfigPath);
+                Debug.Log($"[Harmont] Build HUD : {FeedbackConfigPath} créé.");
+            }
+
+            var go = new GameObject(DamageFeedbackName);
+            go.transform.SetParent(parent, false);
+            var feedback = go.AddComponent<DamageFeedback>();
+            var so = new SerializedObject(feedback);
+            so.FindProperty("config").objectReferenceValue = config;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>EventSystem du HUD : InputSystemUIInputModule (actions UI project-wide) pour les boutons.</summary>

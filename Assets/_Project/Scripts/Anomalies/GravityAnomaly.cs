@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Harmont.Audio;
+using Harmont.Core;
 using Harmont.Items;
+using Harmont.Player;
 using UnityEngine;
 
 namespace Harmont.Anomalies
@@ -10,6 +12,8 @@ namespace Harmont.Anomalies
     /// (accélération <see cref="pullAcceleration"/>, 80 m/s², freinage horizontal), avec un son sourd au moment
     /// où il touche le sol. Capturé, il n'est plus ramassable (composant <see cref="BoltProjectile"/> désactivé,
     /// donc ni E ni ramassage au contact) jusqu'à ce que le pool le rende ou le relance.
+    /// Piège : un corps (IDamageable) qui entre est ralenti de <see cref="slowPercent"/> (60 %) tant qu'il reste dedans,
+    /// a <see cref="graceDuration"/> (0,6 s) de grâce, puis subit <see cref="damagePerSecond"/> (35 PV/s) de dégâts Gravity.
     /// Indice discret : disque de gravier aplati généré sous l'anomalie. Le pivot de l'objet est le centre au sol.
     /// </summary>
     public sealed class GravityAnomaly : AnomalyBase
@@ -23,6 +27,16 @@ namespace Harmont.Anomalies
         [SerializeField, Min(0f)] float horizontalBrake = 6f;
         [Tooltip("Distance au centre sous laquelle le boulon est seulement plaqué vers le bas, en m.")]
         [SerializeField, Min(0.01f)] float centerTolerance = 0.05f;
+
+        [Header("Piège du joueur")]
+        [Tooltip("Temps passé dans la zone avant les premiers dégâts, en s.")]
+        [SerializeField, Min(0f)] float graceDuration = 0.6f;
+        [Tooltip("Ralentissement appliqué au déplacement tant que le corps est dans la zone, en %.")]
+        [SerializeField, Range(0f, 100f)] float slowPercent = 60f;
+        [Tooltip("Dégâts (type Gravity) par seconde après la grâce.")]
+        [SerializeField, Min(0f)] float damagePerSecond = 35f;
+        [Tooltip("Identifiant du modificateur de vitesse posé sur le PlayerMotor.")]
+        [SerializeField] string slowModifierId = "GravityAnomaly";
 
         [Header("Son sourd")]
         [SerializeField, Range(0f, 1f)] float thudVolume = 0.9f;
@@ -56,7 +70,14 @@ namespace Harmont.Anomalies
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
 
+        sealed class Trapped
+        {
+            public float Elapsed;
+            public PlayerMotor Motor;
+        }
+
         readonly List<Captured> _captured = new();
+        readonly Dictionary<IDamageable, Trapped> _trapped = new();
         AudioSource _thud;
         GameObject _hint;
         Mesh _hintMesh;
@@ -70,6 +91,13 @@ namespace Harmont.Anomalies
 
         /// <summary>Vrai si ce boulon est tenu par l'anomalie.</summary>
         public bool IsCaptured(BoltProjectile bolt) => IndexOf(bolt) >= 0;
+
+        public float GraceDuration => graceDuration;
+        public float SlowPercent => slowPercent;
+        public float DamagePerSecond => damagePerSecond;
+
+        /// <summary>Temps passé dans la zone par ce corps, ou -1 s'il n'y est pas.</summary>
+        public float TimeInside(IDamageable body) => body != null && _trapped.TryGetValue(body, out var t) ? t.Elapsed : -1f;
 
         protected override void Awake()
         {
@@ -87,7 +115,34 @@ namespace Harmont.Anomalies
         protected override void OnDisable()
         {
             for (int i = _captured.Count - 1; i >= 0; i--) Free(i);
-            base.OnDisable();
+            base.OnDisable(); // OnBodyExit pour chaque corps : ralentissements retirés
+            _trapped.Clear();
+        }
+
+        protected override void OnBodyEnter(IDamageable body)
+        {
+            var motor = body is Component c ? c.GetComponentInParent<PlayerMotor>() : null;
+            if (motor != null) motor.AddSpeedModifier(slowModifierId, 1f - slowPercent / 100f);
+            _trapped[body] = new Trapped { Motor = motor };
+            Trigger();
+        }
+
+        protected override void OnBodyStay(IDamageable body)
+        {
+            if (!_trapped.TryGetValue(body, out var t)) return;
+            float before = t.Elapsed;
+            t.Elapsed += Time.fixedDeltaTime;
+            // Seule la part du pas qui dépasse la grâce est comptée.
+            float hurt = t.Elapsed - Mathf.Max(before, graceDuration);
+            if (hurt <= 0f || damagePerSecond <= 0f) return;
+            Vector3 point = body is Component c ? c.transform.position : transform.position;
+            body.TakeDamage(new DamageInfo(damagePerSecond * hurt, DamageType.Gravity, gameObject, point));
+        }
+
+        protected override void OnBodyExit(IDamageable body)
+        {
+            if (!_trapped.Remove(body, out var t)) return;
+            if (t.Motor != null) t.Motor.RemoveSpeedModifier(slowModifierId);
         }
 
         void OnDestroy()

@@ -34,8 +34,8 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Player/PlayerMotorConfig.cs` — ScriptableObject déplacement : capsule 1,8 × 0,3, marche 1,6 m/s, course 3,6 m/s + bruit, endurance (5 s / 8 s / seuil 20 %), accél. 8, décél. 12, rotation 540°/s, gravité -20, force au sol -2
 - `Scripts/Player/PlayerMotor.cs` — marche CharacterController relative à la caméra (pas de saut), modificateurs de vitesse nommés (Add/RemoveSpeedModifier), course bloquée par PlayerStamina
 - `Scripts/Player/PlayerStamina.cs` — jauge d'endurance : vidée par la course, rechargée sinon, course bloquée après épuisement sous le seuil ; petite barre visible si non pleine
-- `Scripts/Player/CameraConfig.cs` — ScriptableObject caméra d'exploration : sensibilités souris/stick, pitch -35/+60, distance, épaule, FOV, layers d'obstacles
-- `Scripts/Player/PlayerCameraController.cs` — caméra TPS Cinemachine 3 : yaw/pitch de la cible suivie, curseur verrouillé, applique CameraConfig à VCam_Explore (ThirdPersonFollow + évitement)
+- `Scripts/Player/CameraConfig.cs` — ScriptableObject caméra d'exploration : sensibilités souris/stick, pitch -35/+60, distance, épaule, FOV, layers d'obstacles, durée de changement d'épaule
+- `Scripts/Player/PlayerCameraController.cs` — caméra TPS Cinemachine 3 : yaw/pitch de la cible suivie, curseur verrouillé, applique CameraConfig à VCam_Explore (ThirdPersonFollow + évitement) ; ShoulderSwap inverse le côté des deux VCam (transition douce, côté mémorisé)
 - `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget (généré par Build Player)
 - `Scenes/TestRoom.unity` — salle de test de déplacement, géométrie sur Environment (générée par Build Test Room)
 - `Scenes/TestRoom/NavMesh-TestRoom.asset` — NavMesh cuite de la salle de test (générée par Build Test Room)

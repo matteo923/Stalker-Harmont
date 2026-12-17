@@ -7,6 +7,7 @@ namespace Harmont.Player
     /// Caméra TPS par-dessus l'épaule : oriente la cible suivie par VCam_Explore (yaw/pitch)
     /// à partir de PlayerInputReader.Look, et applique le cadrage de CameraConfig.
     /// Aim maintenu : bascule sur VCam_Aim (même cible), fondu aimBlendTime via le CinemachineBrain.
+    /// ShoulderSwap : inverse le côté des deux caméras (transition shoulderSwapTime) et mémorise le côté.
     /// </summary>
     public sealed class PlayerCameraController : MonoBehaviour
     {
@@ -22,9 +23,13 @@ namespace Harmont.Player
         [SerializeField] CinemachineBrain brain;
 
         float _yaw, _pitch;
+        CinemachineThirdPersonFollow _exploreFollow, _aimFollow;
+        float _side = 1f; // Progression 0 (gauche) → 1 (droite), avant lissage.
 
         public float Yaw => _yaw;
         public bool IsAiming { get; private set; }
+        /// <summary>Côté mémorisé (cible de la transition) : true = épaule droite.</summary>
+        public bool IsRightShoulder { get; private set; } = true;
 
         void Awake()
         {
@@ -39,8 +44,9 @@ namespace Harmont.Player
             Vector3 euler = cameraTarget.rotation.eulerAngles;
             _yaw = euler.y;
             _pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, euler.x), config.minPitch, config.maxPitch);
-            ApplyRig(exploreCamera, config.distance, config.shoulderOffset, config.fieldOfView);
-            ApplyRig(aimCamera, config.aimDistance, config.aimShoulderOffset, config.aimFieldOfView);
+            _side = IsRightShoulder ? 1f : 0f;
+            _exploreFollow = ApplyRig(exploreCamera, config.distance, config.shoulderOffset, config.fieldOfView);
+            _aimFollow = ApplyRig(aimCamera, config.aimDistance, config.aimShoulderOffset, config.aimFieldOfView);
             brain.DefaultBlend = new CinemachineBlendDefinition(
                 CinemachineBlendDefinition.Styles.EaseInOut, config.aimBlendTime);
             SetAiming(false);
@@ -50,13 +56,17 @@ namespace Harmont.Player
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+            if (input != null) input.ShoulderSwapPressed += OnShoulderSwap;
         }
 
         void OnDisable()
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (input != null) input.ShoulderSwapPressed -= OnShoulderSwap;
         }
+
+        void OnShoulderSwap() => IsRightShoulder = !IsRightShoulder;
 
         void Update()
         {
@@ -77,6 +87,21 @@ namespace Harmont.Player
 
             bool aiming = input.IsAiming;
             if (aiming != IsAiming) SetAiming(aiming);
+
+            UpdateShoulderSide();
+        }
+
+        /// <summary>Glisse CameraSide des deux caméras vers le côté mémorisé : la visée garde l'épaule choisie.</summary>
+        void UpdateShoulderSide()
+        {
+            float target = IsRightShoulder ? 1f : 0f;
+            if (Mathf.Approximately(_side, target)) return;
+
+            float step = config.shoulderSwapTime > 0f ? Time.deltaTime / config.shoulderSwapTime : 1f;
+            _side = Mathf.MoveTowards(_side, target, step);
+            float eased = Mathf.SmoothStep(0f, 1f, _side);
+            if (_exploreFollow != null) _exploreFollow.CameraSide = eased;
+            if (_aimFollow != null) _aimFollow.CameraSide = eased;
         }
 
         /// <summary>VCam_Aim activée = caméra la plus récente à priorité égale : le brain fond vers elle (et inversement).</summary>
@@ -86,7 +111,7 @@ namespace Harmont.Player
             aimCamera.enabled = aiming;
         }
 
-        void ApplyRig(CinemachineCamera vcam, float distance, Vector3 shoulderOffset, float fieldOfView)
+        CinemachineThirdPersonFollow ApplyRig(CinemachineCamera vcam, float distance, Vector3 shoulderOffset, float fieldOfView)
         {
             LensSettings lens = vcam.Lens;
             lens.FieldOfView = fieldOfView;
@@ -96,19 +121,20 @@ namespace Harmont.Player
             if (!vcam.TryGetComponent(out CinemachineThirdPersonFollow follow))
             {
                 Debug.LogError($"[PlayerCameraController] CinemachineThirdPersonFollow absent de {vcam.name}.", vcam);
-                return;
+                return null;
             }
 
             follow.CameraDistance = distance;
             follow.ShoulderOffset = shoulderOffset;
             follow.VerticalArmLength = 0f;
-            follow.CameraSide = 1f;
+            follow.CameraSide = _side;
 
             CinemachineThirdPersonFollow.ObstacleSettings avoid = follow.AvoidObstacles;
             avoid.Enabled = true;
             avoid.CollisionFilter = config.obstacleLayers;
             avoid.CameraRadius = config.cameraRadius;
             follow.AvoidObstacles = avoid;
+            return follow;
         }
     }
 }

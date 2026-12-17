@@ -29,6 +29,10 @@ namespace Harmont.Player
         [Tooltip("Durée du fondu entre VCam_Explore et VCam_Aim, en secondes.")]
         [Min(0f)] public float aimBlendTime = 0.2f;
 
+        [Header("Changement d'épaule")]
+        [Tooltip("Durée de la transition d'une épaule à l'autre (VCam_Explore et VCam_Aim), en secondes.")]
+        [Min(0f)] public float shoulderSwapTime = 0.25f;
+
         [Header("Évitement d'obstacles")]
         [Tooltip("Layers bloquant la caméra (Environment).")]
         public LayerMask obstacleLayers;

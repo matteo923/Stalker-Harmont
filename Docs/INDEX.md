@@ -24,7 +24,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
-- `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor)
+- `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor, BoltPouch)
 - `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce, note ReadableNote sur le mur nord + NoteData Note_TestRoom créé si absent)
 - `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, overlay de debug DebugOverlay masqué)
 - `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S02), scènes listées dans le script (TestRoom)
@@ -40,6 +40,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Player/CameraConfig.cs` — ScriptableObject caméra d'exploration : sensibilités souris/stick, pitch -35/+60, distance, épaule, FOV, layers d'obstacles, durée de changement d'épaule
 - `Scripts/Player/PlayerCameraController.cs` — caméra TPS Cinemachine 3 : yaw/pitch de la cible suivie, curseur verrouillé, applique CameraConfig à VCam_Explore (ThirdPersonFollow + évitement) ; ShoulderSwap inverse le côté des deux VCam (transition douce, côté mémorisé)
 - `Scripts/Player/PlayerInteractor.cs` — SphereCast 0,2 m / 2 m depuis l'épaule selon le regard caméra, premier obstacle seul (jamais à travers un mur) ; Current, FocusChanged ; Interact déclenche la cible
+- `Scripts/Items/BoltPouch.cs` — sacoche de boulons : 20 au départ, 30 max, TryConsume(), Add(int) borné (renvoie l'ajout réel), événement Changed(total)
 - `Scripts/Items/Door.cs` — porte battante IInteractable : pivot sur charnière latérale (Rigidbody cinématique), Open()/Close(), s'ouvre à l'opposé de l'interacteur, Lock()/Unlock(), prompt Ouvrir/Fermer/Verrouillée ; le battant attend au lieu d'entrer dans un CharacterController
 - `Scripts/Items/Flashlight.cs` — lampe torche : spot 18 m 55°/35°, ombres douces, cookie 256 × 256 généré, suit le point visé par la caméra (slerp 12/s), action Flashlight ; Flicker(force, durée), Illuminates(point) ; batterie (FlashlightConfig) : faiblit et scintille sous le seuil, s'éteint à zéro, Recharge(secondes)
 - `Scripts/Items/FlashlightConfig.cs` — ScriptableObject batterie de lampe : autonomie 600 s, seuil faible 15 %, intensité à vide 30 %, intervalles/force/durée du scintillement
@@ -52,7 +53,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/UI/InteractionPrompt.cs` — texte HUD « E — <Prompt> » affiché tant que PlayerInteractor vise un objet utilisable
 - `Scripts/UI/NotePanel.cs` — panneau de lecture : affiche la NoteData demandée et passe en état Reading (jeu figé) ; E ou Échap le ferme sans pause
 - `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, InteractionPrompt, NotePanel, PauseLabel (généré par Build HUD)
-- `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget, Flashlight, PlayerInteractor (généré par Build Player)
+- `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget, Flashlight, PlayerInteractor, BoltPouch (généré par Build Player)
 - `Scenes/TestRoom.unity` — salle de test de déplacement, géométrie sur Environment (générée par Build Test Room)
 - `Scenes/TestRoom/NavMesh-TestRoom.asset` — NavMesh cuite de la salle de test (générée par Build Test Room)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
@@ -64,5 +65,6 @@ Tests/{EditMode,PlayMode}.
 - `Settings/HarmontControls.inputactions` — Input Actions : maps Player (Move, Look, Run, Aim, Fire, ThrowBolt maintenu, Flashlight, ShoulderSwap, Interact, Inventory, Reload, Pause) et UI ; schémas Keyboard&Mouse et Gamepad
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type
+- `Tests/EditMode/BoltPouchTests.cs` — tests EditMode de BoltPouch : départ 20 / max 30, consommation, vide, plafond, ajouts nuls ou négatifs
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (réf. Harmont.Runtime, Unity.InputSystem ; contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée

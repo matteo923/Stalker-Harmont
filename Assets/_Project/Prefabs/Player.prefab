@@ -195,6 +195,7 @@ GameObject:
   - component: {fileID: 852443046094675105}
   - component: {fileID: 4770709674468340311}
   - component: {fileID: 5960268470813209055}
+  - component: {fileID: 3815368301982976774}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -331,6 +332,20 @@ MonoBehaviour:
   mask:
     serializedVersion: 2
     m_Bits: 4294967039
+--- !u!114 &3815368301982976774
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2026f1cd4833e740bec58f2053e3271, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.BoltPouch
+  startCount: 20
+  maxCount: 30
 --- !u!1 &4279278528064287665
 GameObject:
   m_ObjectHideFlags: 0

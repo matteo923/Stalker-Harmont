@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche)
+    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche de boulons)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -162,6 +162,9 @@ namespace Harmont.Editor
             var interactorSo = new SerializedObject(interactor);
             interactorSo.FindProperty("mask").intValue = ~(1 << playerLayer);
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Sacoche de boulons (20 au départ, 30 max).
+            root.AddComponent<BoltPouch>();
 
             return root;
         }

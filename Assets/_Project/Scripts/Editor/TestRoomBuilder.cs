@@ -1,0 +1,229 @@
+using Unity.AI.Navigation;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
+    /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible et prefab Player.
+    /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class TestRoomBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Test Room";
+        const string SceneFolder = "Assets/_Project/Scenes";
+        const string ScenePath = SceneFolder + "/TestRoom.unity";
+        const string NavMeshFolder = SceneFolder + "/TestRoom";
+        const string NavMeshPath = NavMeshFolder + "/NavMesh-TestRoom.asset";
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string EnvironmentLayer = "Environment";
+
+        const float FloorSize = 30f;
+        const float WallHeight = 3f;
+        const float WallThickness = 0.2f;
+
+        // Pièce (intérieur), ouverture de porte au sud.
+        static readonly Vector3 RoomCenter = new Vector3(-8f, 0f, 6f);
+        const float RoomSize = 6f;
+        const float DoorWidth = 1f;
+        const float DoorHeight = 2.1f;
+
+        // Couloir (largeur intérieure), orienté selon Z.
+        static readonly Vector3 CorridorCenter = new Vector3(0f, 0f, 4f);
+        const float CorridorWidth = 1.2f;
+        const float CorridorLength = 8f;
+
+        // Escalier montant selon +Z, palier, puis rampe descendante à 30°.
+        static readonly Vector3 StairsStart = new Vector3(8f, 0f, -6f);
+        const float StairsWidth = 2f;
+        const int StepCount = 10;
+        const float StepHeight = 0.18f; // < stepOffset du CharacterController (0,3)
+        const float StepDepth = 0.3f;
+        const float LandingDepth = 3f;
+        const float RampAngle = 30f;
+
+        static readonly Vector3 PlayerSpawn = new Vector3(0f, 0f, -10f);
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int environmentLayer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (environmentLayer < 0)
+            {
+                Debug.LogError("[Harmont] Build Test Room : layer Environment manquant (Tools/Harmont/Setup Project).");
+                return;
+            }
+
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (playerPrefab == null)
+            {
+                Debug.LogError($"[Harmont] Build Test Room : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
+                return;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            EnsureFolder(SceneFolder);
+            EnsureFolder(NavMeshFolder);
+
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            SetupLighting();
+
+            var environment = new GameObject("Environment") { layer = environmentLayer };
+            BuildFloor(environment.transform, environmentLayer);
+            BuildRoom(environment.transform, environmentLayer);
+            BuildCorridor(environment.transform, environmentLayer);
+            BuildStairsAndRamp(environment.transform, environmentLayer);
+
+            BakeNavMesh(environment, environmentLayer);
+
+            var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+            player.transform.position = PlayerSpawn;
+
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                Debug.LogError($"[Harmont] Build Test Room : échec de l'enregistrement de {ScenePath}.");
+                return;
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Harmont] Build Test Room : {ScenePath} généré.");
+        }
+
+        static void SetupLighting()
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.08f, 0.09f, 0.1f);
+            RenderSettings.skybox = null;
+
+            var lightGo = new GameObject("Dim Light");
+            lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(0.75f, 0.8f, 0.9f);
+            light.intensity = 0.3f;
+            light.shadows = LightShadows.Soft;
+        }
+
+        static void BuildFloor(Transform parent, int layer)
+        {
+            CreateBlock("Floor", parent, layer,
+                new Vector3(0f, -0.1f, 0f), new Vector3(FloorSize, 0.2f, FloorSize));
+        }
+
+        static void BuildRoom(Transform parent, int layer)
+        {
+            var room = CreateGroup("Room", parent, layer);
+            float half = RoomSize * 0.5f + WallThickness * 0.5f;
+            float outer = RoomSize + WallThickness * 2f;
+            float wallY = WallHeight * 0.5f;
+
+            CreateBlock("Wall_North", room, layer, RoomCenter + new Vector3(0f, wallY, half),
+                new Vector3(outer, WallHeight, WallThickness));
+            CreateBlock("Wall_West", room, layer, RoomCenter + new Vector3(-half, wallY, 0f),
+                new Vector3(WallThickness, WallHeight, RoomSize));
+            CreateBlock("Wall_East", room, layer, RoomCenter + new Vector3(half, wallY, 0f),
+                new Vector3(WallThickness, WallHeight, RoomSize));
+
+            // Mur sud : deux segments de part et d'autre de la porte + linteau.
+            float sideWidth = (outer - DoorWidth) * 0.5f;
+            float sideOffset = DoorWidth * 0.5f + sideWidth * 0.5f;
+            CreateBlock("Wall_South_L", room, layer, RoomCenter + new Vector3(-sideOffset, wallY, -half),
+                new Vector3(sideWidth, WallHeight, WallThickness));
+            CreateBlock("Wall_South_R", room, layer, RoomCenter + new Vector3(sideOffset, wallY, -half),
+                new Vector3(sideWidth, WallHeight, WallThickness));
+            float lintelHeight = WallHeight - DoorHeight;
+            CreateBlock("Wall_South_Lintel", room, layer,
+                RoomCenter + new Vector3(0f, DoorHeight + lintelHeight * 0.5f, -half),
+                new Vector3(DoorWidth, lintelHeight, WallThickness));
+        }
+
+        static void BuildCorridor(Transform parent, int layer)
+        {
+            var corridor = CreateGroup("Corridor", parent, layer);
+            float offset = CorridorWidth * 0.5f + WallThickness * 0.5f;
+            var size = new Vector3(WallThickness, WallHeight, CorridorLength);
+            CreateBlock("Wall_L", corridor, layer, CorridorCenter + new Vector3(-offset, WallHeight * 0.5f, 0f), size);
+            CreateBlock("Wall_R", corridor, layer, CorridorCenter + new Vector3(offset, WallHeight * 0.5f, 0f), size);
+        }
+
+        static void BuildStairsAndRamp(Transform parent, int layer)
+        {
+            var group = CreateGroup("StairsAndRamp", parent, layer);
+
+            // Marches pleines depuis le sol (pas de vide sous l'escalier).
+            for (int i = 0; i < StepCount; i++)
+            {
+                float height = StepHeight * (i + 1);
+                CreateBlock($"Step_{i + 1:00}", group, layer,
+                    StairsStart + new Vector3(0f, height * 0.5f, StepDepth * (i + 0.5f)),
+                    new Vector3(StairsWidth, height, StepDepth));
+            }
+
+            float topHeight = StepHeight * StepCount;
+            float landingStartZ = StepDepth * StepCount;
+            CreateBlock("Landing", group, layer,
+                StairsStart + new Vector3(0f, topHeight * 0.5f, landingStartZ + LandingDepth * 0.5f),
+                new Vector3(StairsWidth, topHeight, LandingDepth));
+
+            // Rampe : dalle inclinée de RampAngle, surface supérieure du bord du palier jusqu'au sol.
+            float rad = RampAngle * Mathf.Deg2Rad;
+            float run = topHeight / Mathf.Tan(rad);
+            float slopeLength = topHeight / Mathf.Sin(rad);
+            const float slabThickness = 0.2f;
+            Quaternion rotation = Quaternion.Euler(RampAngle, 0f, 0f);
+            Vector3 topMid = StairsStart + new Vector3(0f, topHeight * 0.5f, landingStartZ + LandingDepth + run * 0.5f);
+            Vector3 center = topMid - rotation * Vector3.up * (slabThickness * 0.5f);
+            GameObject ramp = CreateBlock("Ramp_30", group, layer, center,
+                new Vector3(StairsWidth, slabThickness, slopeLength));
+            ramp.transform.rotation = rotation;
+        }
+
+        static void BakeNavMesh(GameObject environment, int layer)
+        {
+            var surface = environment.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = 1 << layer;
+            surface.BuildNavMesh();
+
+            AssetDatabase.DeleteAsset(NavMeshPath);
+            AssetDatabase.CreateAsset(surface.navMeshData, NavMeshPath);
+            surface.navMeshData = AssetDatabase.LoadAssetAtPath<UnityEngine.AI.NavMeshData>(NavMeshPath);
+        }
+
+        static Transform CreateGroup(string name, Transform parent, int layer)
+        {
+            var go = new GameObject(name) { layer = layer };
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        static GameObject CreateBlock(string name, Transform parent, int layer, Vector3 position, Vector3 size)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.layer = layer;
+            go.isStatic = true;
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.localScale = size;
+            return go;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            int slash = path.LastIndexOf('/');
+            string parent = path.Substring(0, slash);
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, path.Substring(slash + 1));
+        }
+    }
+}

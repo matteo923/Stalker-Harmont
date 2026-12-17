@@ -1,4 +1,5 @@
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Player;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
@@ -12,7 +13,8 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
-    /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible et prefab Player.
+    /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
+    /// et porte battante (Door) dans l'ouverture de la pièce.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -58,6 +60,10 @@ namespace Harmont.Editor
         const float TestCubeSize = 0.4f;
         const string TestCubePrompt = "Tester le cube";
 
+        // Porte battante dans l'ouverture sud de la pièce, charnière côté ouest.
+        const float DoorGap = 0.02f;
+        const float DoorLeafThickness = 0.05f;
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -97,6 +103,7 @@ namespace Harmont.Editor
 
             BuildGameState(player);
             BuildTestInteractable();
+            BuildDoor();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -148,6 +155,37 @@ namespace Harmont.Editor
             var interactable = cube.AddComponent<DebugInteractable>();
             var so = new SerializedObject(interactable);
             so.FindProperty("prompt").stringValue = TestCubePrompt;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Porte : racine sur la charnière (Door), Hinge qui tourne (Rigidbody cinématique), Leaf interactif.</summary>
+        static void BuildDoor()
+        {
+            float wallZ = RoomCenter.z - (RoomSize * 0.5f + WallThickness * 0.5f);
+            var root = new GameObject("Door");
+            root.transform.position = new Vector3(RoomCenter.x - DoorWidth * 0.5f + DoorGap, 0f, wallZ);
+
+            var hinge = new GameObject("Hinge");
+            hinge.transform.SetParent(root.transform, false);
+            var body = hinge.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+
+            float width = DoorWidth - DoorGap * 2f;
+            float height = DoorHeight - DoorGap * 2f;
+            var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leaf.name = "Leaf";
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0) leaf.layer = layer;
+            leaf.transform.SetParent(hinge.transform, false);
+            leaf.transform.localPosition = new Vector3(width * 0.5f, DoorGap + height * 0.5f, 0f);
+            leaf.transform.localScale = new Vector3(width, height, DoorLeafThickness);
+
+            var door = root.AddComponent<Door>();
+            var so = new SerializedObject(door);
+            so.FindProperty("hinge").objectReferenceValue = hinge.transform;
+            so.FindProperty("leaf").objectReferenceValue = leaf.GetComponent<BoxCollider>();
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

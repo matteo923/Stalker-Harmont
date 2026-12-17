@@ -12,7 +12,8 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
 
 ## Blender/
-- `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_ et contrôle des noms
+- `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_ et contrôle des noms, export_fbx (Unity : rotation 0, échelle 1, avant -Y Blender → +Z)
+- `Blender/Scripts/make_test_cube.py` — cube de test 1 m + flèche avant, exporté en Art/Models/Test/SM_TestCube.fbx
 - `Blender/Scripts/test_harmont_common.py` — test sans interface de harmont_common (code de sortie 0 = OK)
 - `Blender/Source/` — fichiers .blend sources (vide)
 
@@ -86,6 +87,7 @@ Tests/{EditMode,PlayMode}.
 - `Scenes/TestRoom/NavMesh-TestRoom.asset` — NavMesh cuite de la salle de test (générée par Build Test Room)
 - `Scenes/AnomalyField.unity` — champ d'anomalies à traverser en sondant (généré par Build Field)
 - `ScriptableObjects/Anomalies/AnomalyConfig_{Gravity,WitchJelly,AngelHair}.asset` — volumes des anomalies du champ (créés par Build Field si absents)
+- `Art/Models/Test/SM_TestCube.fbx` — cube de test de l'export FBX (généré par make_test_cube.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)
@@ -99,6 +101,7 @@ Tests/{EditMode,PlayMode}.
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type
 - `Tests/EditMode/BoltPouchTests.cs` — tests EditMode de BoltPouch : départ 20 / max 30, consommation, vide, plafond, ajouts nuls ou négatifs
+- `Tests/EditMode/FbxExportTests.cs` — tests EditMode de l'import de SM_TestCube.fbx : rotation 0, échelle 1, cube 1 m origine au sol, flèche vers +Z
 - `Tests/EditMode/PlayerHealthTests.cs` — tests EditMode de PlayerHealth : départ 100, dégâts + DamageTaken, dégâts nuls ignorés, mort unique à 0 PV, soin plafonné, pas de soin mort
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (réf. Harmont.Runtime, Unity.InputSystem ; contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée, lancer de boulon court/long (distances différentes) et annulation par Aim, compteur HUD qui suit chaque lancer et jauge de charge, ramassage (refus sacoche pleine) puis relance, mort (écran, état Dead, commandes bloquées, RetryRequested), reprise au dernier point de contrôle (position, PV, boulons, Playing), zone de dégâts 20 PV/s qui tue en 5 s ±0,5 puis reprise hors zone

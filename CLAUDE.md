@@ -6,9 +6,10 @@ Survival-horror TPS solo, Unity URP + Blender. Un ticket par chat (Sxx-Tyy).
 - Unity 6000.7.0f1 (6.7 LTS)
 - Rendu : URP 17.7.0 (Settings/PC_RPAsset + PC_Renderer, Mobile_RPAsset + Mobile_Renderer)
 - Packages : inputsystem 6.7.0, render-pipelines.universal 17.7.0, ugui 2.7.0,
+  cinemachine 6.7.0 (lignée 3.x, `Unity.Cinemachine`, core package), ai.navigation 2.0.17,
+  visualeffectgraph 17.7.0, test-framework 1.9.0,
   ide.rider 3.0.40, ide.visualstudio 2.0.29, collab-proxy 2.15.0, modules intégrés
 - Input : `activeInputHandler: 1` (nouvel Input System seul)
-- Pas encore installés : cinemachine, ai.navigation, visualeffectgraph, test-framework
 
 ## Pilotage Editor (Unity CLI + com.unity.pipeline 1.1.0, pas de MCP)
 - Ouvrir/attendre : `unity open .` puis `unity status --until-ready` ; `unity command editor set_auto_tick --enabled true`

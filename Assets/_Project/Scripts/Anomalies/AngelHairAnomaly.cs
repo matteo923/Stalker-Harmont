@@ -1,0 +1,262 @@
+using Harmont.Items;
+using UnityEngine;
+
+namespace Harmont.Anomalies
+{
+    /// <summary>
+    /// Anomalie Cheveux d'ange, visuel : <see cref="filamentCount"/> (20 à 40) filaments LineRenderer tendus entre le
+    /// sol et les murs autour du volume, générés au Start avec une graine fixe (<see cref="seed"/>, même tirage à chaque
+    /// chargement, sans toucher à UnityEngine.Random). Invisibles par défaut : chaque point d'un filament n'apparaît que
+    /// s'il est éclairé par la lampe torche (<see cref="Flashlight.Illuminates"/>), avec un fondu court, si bien que
+    /// seule la portion prise dans le faisceau se révèle. Faute de mur à portée, un filament flotte vers le haut.
+    /// </summary>
+    public sealed class AngelHairAnomaly : AnomalyBase
+    {
+        const int PointsPerFilament = 8; // ≤ 8 : une clé d'alpha de gradient par point
+        const int AnchorAttempts = 10;
+        const float FindInterval = 1f;
+
+        [Header("Génération")]
+        [Tooltip("Graine du tirage des filaments (fixe : même disposition à chaque chargement).")]
+        [SerializeField] int seed = 7031;
+        [Tooltip("Nombre de filaments tirés entre ces bornes (incluses).")]
+        [SerializeField] Vector2Int filamentCount = new(20, 40);
+        [Tooltip("Hauteur de l'accroche au mur, en m au-dessus du sol.")]
+        [SerializeField] Vector2 wallHeight = new(0.4f, 2.4f);
+        [Tooltip("Distance maximale cherchée vers un mur depuis l'ancrage au sol, en m.")]
+        [SerializeField, Min(0.5f)] float wallReach = 6f;
+        [Tooltip("Affaissement au milieu du filament, en fraction de sa longueur.")]
+        [SerializeField, Range(0f, 0.2f)] float sag = 0.04f;
+        [Tooltip("Ondulation latérale aléatoire, en m.")]
+        [SerializeField, Min(0f)] float wobble = 0.05f;
+        [Tooltip("Layers du sol et des murs où s'accrochent les filaments.")]
+        [SerializeField] LayerMask surfaceMask = ~0;
+
+        [Header("Rendu")]
+        [Tooltip("Lampe qui révèle les filaments ; vide = trouvée dans la scène.")]
+        [SerializeField] Flashlight flashlight;
+        [Tooltip("Matériau des filaments (couleur de sommet, alpha) ; vide = Sprites/Default généré.")]
+        [SerializeField] Material filamentMaterial;
+        [SerializeField] Color filamentColor = new(0.92f, 0.94f, 1f, 0.85f);
+        [Tooltip("Épaisseur d'un filament, en m.")]
+        [SerializeField, Min(0.0005f)] float width = 0.006f;
+        [Tooltip("Vitesse d'apparition dans le faisceau, en 1/s.")]
+        [SerializeField, Min(0.1f)] float fadeInRate = 12f;
+        [Tooltip("Vitesse de disparition hors du faisceau, en 1/s.")]
+        [SerializeField, Min(0.1f)] float fadeOutRate = 5f;
+        [Tooltip("Scintillement des reflets, 0 = aucun.")]
+        [SerializeField, Range(0f, 1f)] float glint = 0.35f;
+
+        sealed class Filament
+        {
+            public LineRenderer Line;
+            public readonly Vector3[] Points = new Vector3[PointsPerFilament];
+            public readonly float[] Alpha = new float[PointsPerFilament];
+            public Bounds Bounds;
+            public float Phase;
+        }
+
+        Filament[] _filaments = System.Array.Empty<Filament>();
+        GradientColorKey[] _colorKeys;
+        readonly GradientAlphaKey[] _alphaKeys = new GradientAlphaKey[PointsPerFilament];
+        readonly Gradient _gradient = new();
+        Material _ownedMaterial;
+        float _nextFind;
+
+        public int FilamentCount => _filaments.Length;
+        public int Seed => seed;
+
+        /// <summary>Points (monde) du filament i.</summary>
+        public Vector3[] FilamentPoints(int i) => _filaments[i].Points;
+
+        /// <summary>Opacité actuelle 0..1 du point j du filament i (0 = invisible).</summary>
+        public float FilamentAlpha(int i, int j) => _filaments[i].Alpha[j];
+
+        /// <summary>Vrai si au moins un point du filament i est visible.</summary>
+        public bool IsFilamentVisible(int i) => _filaments[i].Line.enabled;
+
+        void Start() => Generate();
+
+        void OnDestroy()
+        {
+            if (_ownedMaterial != null) Destroy(_ownedMaterial);
+        }
+
+        /// <summary>(Re)génère les filaments à partir de la graine ; tout est invisible jusqu'au prochain faisceau.</summary>
+        public void Generate()
+        {
+            foreach (var f in _filaments)
+                if (f.Line != null) Destroy(f.Line.gameObject);
+
+            var rng = new System.Random(seed);
+            int min = Mathf.Max(1, Mathf.Min(filamentCount.x, filamentCount.y));
+            int max = Mathf.Max(min, filamentCount.y);
+            int count = rng.Next(min, max + 1);
+
+            Material material = ResolveMaterial();
+            _colorKeys = new[]
+            {
+                new GradientColorKey(filamentColor, 0f),
+                new GradientColorKey(filamentColor, 1f)
+            };
+
+            _filaments = new Filament[count];
+            for (int i = 0; i < count; i++)
+            {
+                var f = new Filament { Phase = (float)rng.NextDouble() * 100f };
+                BuildPath(rng, f.Points);
+                f.Bounds = new Bounds(f.Points[0], Vector3.zero);
+                foreach (var p in f.Points) f.Bounds.Encapsulate(p);
+                f.Line = CreateLine(i, material, f.Points);
+                _filaments[i] = f;
+            }
+        }
+
+        void BuildPath(System.Random rng, Vector3[] points)
+        {
+            var box = GetComponent<BoxCollider>();
+            Vector3 half = box.size * 0.5f;
+            Vector3 start = Vector3.zero, end = Vector3.zero;
+            bool found = false;
+
+            for (int attempt = 0; attempt < AnchorAttempts && !found; attempt++)
+            {
+                // Ancrage au sol : point de l'empreinte du volume, projeté vers le bas.
+                Vector3 local = box.center + new Vector3(Range(rng, -half.x, half.x), half.y, Range(rng, -half.z, half.z));
+                Vector3 top = transform.TransformPoint(local);
+                float drop = box.size.y * transform.lossyScale.y + 2f;
+                start = Physics.Raycast(top, Vector3.down, out RaycastHit ground, drop, surfaceMask,
+                    QueryTriggerInteraction.Ignore)
+                    ? ground.point
+                    : top + Vector3.down * (box.size.y * transform.lossyScale.y);
+
+                // Accroche au mur : rayon horizontal tiré depuis une hauteur aléatoire.
+                float height = Range(rng, wallHeight.x, wallHeight.y);
+                float angle = Range(rng, 0f, Mathf.PI * 2f);
+                Vector3 dir = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                Vector3 from = start + Vector3.up * height;
+                if (Physics.Raycast(from, dir, out RaycastHit wall, wallReach, surfaceMask,
+                        QueryTriggerInteraction.Ignore) && Mathf.Abs(wall.normal.y) < 0.5f)
+                {
+                    end = wall.point;
+                    found = true;
+                }
+                else end = from + dir * (wallReach * 0.4f); // repli : filament flottant
+            }
+
+            float length = Vector3.Distance(start, end);
+            Vector3 axis = (end - start) / Mathf.Max(length, 1e-4f);
+            Vector3 side = Vector3.Cross(axis, Vector3.up);
+            if (side.sqrMagnitude < 1e-4f) side = Vector3.right;
+            side.Normalize();
+            float wobblePhase = Range(rng, 0f, Mathf.PI * 2f);
+            float wobbleAmp = Range(rng, -wobble, wobble);
+
+            for (int j = 0; j < PointsPerFilament; j++)
+            {
+                float t = j / (PointsPerFilament - 1f);
+                float belly = 4f * t * (1f - t);
+                Vector3 p = Vector3.Lerp(start, end, t);
+                p += Vector3.down * (sag * length * belly);
+                p += side * (wobbleAmp * belly * Mathf.Sin(wobblePhase + t * Mathf.PI * 2f));
+                points[j] = p;
+            }
+        }
+
+        LineRenderer CreateLine(int index, Material material, Vector3[] points)
+        {
+            var go = new GameObject($"Filament_{index:00}");
+            go.transform.SetParent(transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.positionCount = points.Length;
+            line.SetPositions(points);
+            line.widthMultiplier = width;
+            line.numCapVertices = 0;
+            line.alignment = LineAlignment.View;
+            line.textureMode = LineTextureMode.Stretch;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            line.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            line.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            line.sharedMaterial = material;
+            line.enabled = false; // invisible hors du faisceau
+            return line;
+        }
+
+        Material ResolveMaterial()
+        {
+            if (filamentMaterial != null) return filamentMaterial;
+            if (_ownedMaterial != null) return _ownedMaterial;
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                Debug.LogWarning("[Harmont] AngelHairAnomaly : shader Sprites/Default introuvable.", this);
+                return null;
+            }
+            _ownedMaterial = new Material(shader) { name = "AngelHair", hideFlags = HideFlags.DontSave };
+            return _ownedMaterial;
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            if (_filaments.Length == 0) return;
+
+            Flashlight lamp = ResolveFlashlight();
+            bool lampActive = lamp != null && lamp.IsOn;
+            Vector3 lampPos = lampActive ? lamp.transform.position : Vector3.zero;
+            float dt = Time.deltaTime;
+
+            foreach (var f in _filaments)
+            {
+                // Filament hors de portée : aucun rayon, simple fondu.
+                bool candidate = lampActive && f.Bounds.SqrDistance(lampPos) <= lamp.Range * lamp.Range;
+                bool any = false, changed = false;
+                for (int j = 0; j < PointsPerFilament; j++)
+                {
+                    float target = candidate && lamp.Illuminates(f.Points[j]) ? 1f : 0f;
+                    float rate = target > f.Alpha[j] ? fadeInRate : fadeOutRate;
+                    float next = Mathf.MoveTowards(f.Alpha[j], target, rate * dt);
+                    if (!Mathf.Approximately(next, f.Alpha[j])) changed = true;
+                    f.Alpha[j] = next;
+                    if (next > 0.001f) any = true;
+                }
+
+                if (f.Line.enabled != any) f.Line.enabled = any;
+                if (any && (changed || glint > 0f)) ApplyAlpha(f);
+            }
+        }
+
+        void ApplyAlpha(Filament f)
+        {
+            float shimmer = glint > 0f
+                ? 1f - glint + glint * Mathf.PerlinNoise(Time.time * 3f, f.Phase)
+                : 1f;
+            for (int j = 0; j < PointsPerFilament; j++)
+                _alphaKeys[j] = new GradientAlphaKey(filamentColor.a * shimmer * f.Alpha[j], j / (PointsPerFilament - 1f));
+            _gradient.SetKeys(_colorKeys, _alphaKeys);
+            f.Line.colorGradient = _gradient;
+        }
+
+        Flashlight ResolveFlashlight()
+        {
+            if (flashlight != null || Time.time < _nextFind) return flashlight;
+            _nextFind = Time.time + FindInterval;
+            flashlight = FindAnyObjectByType<Flashlight>();
+            return flashlight;
+        }
+
+        static float Range(System.Random rng, float a, float b) => a + (float)rng.NextDouble() * (b - a);
+
+        protected override void OnDrawGizmos()
+        {
+            base.OnDrawGizmos();
+            Gizmos.matrix = Matrix4x4.identity;
+            Gizmos.color = new Color(filamentColor.r, filamentColor.g, filamentColor.b, 0.35f);
+            foreach (var f in _filaments)
+                for (int j = 1; j < PointsPerFilament; j++)
+                    Gizmos.DrawLine(f.Points[j - 1], f.Points[j]);
+        }
+    }
+}

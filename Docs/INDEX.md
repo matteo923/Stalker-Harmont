@@ -58,6 +58,8 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Items/FlashlightConfig.cs` — ScriptableObject batterie de lampe : autonomie 600 s, seuil faible 15 %, intensité à vide 30 %, intervalles/force/durée du scintillement
 - `Scripts/Items/NoteData.cs` — ScriptableObject de note : titre, texte
 - `Scripts/Items/ReadableNote.cs` — note IInteractable (prompt « Lire ») : publie NoteReadRequested{note} sur l'EventBus
+- `Scripts/Anomalies/AnomalyConfig.cs` — ScriptableObject de base des anomalies : volume trigger (taille ≥ 1 m par axe, centre), layer Anomaly, durées Triggered (1 s) et Recovering (3 s)
+- `Scripts/Anomalies/AnomalyBase.cs` — base abstraite des anomalies : BoxCollider trigger ≥ 1 m sur la layer de la config, états Idle/Triggered/Recovering (Trigger, BeginRecovery, StateChanged), distingue boulons (OnBoltEnter) et IDamageable (OnBodyEnter, OnBodyStay une fois par pas physique, OnBodyExit ; un corps à plusieurs colliders compté une fois)
 - `Scripts/Audio/PlaceholderAudio.cs` — sons provisoires générés par AudioClip.Create (enum PlaceholderSound : MetalImpact, Hum, Heartbeat, Static), Get/Play2D, cache vidé à l'entrée en Play ; menu Tools/Harmont/Test Audio/* (en Play seulement)
 - `Scripts/UI/DebugOverlay.cs` — overlay de debug basculé par F1 (FPS, PV, vitesse, endurance, batterie, état du jeu) ; Editor et builds de développement seulement
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
@@ -84,5 +86,6 @@ Tests/{EditMode,PlayMode}.
 - `Tests/EditMode/PlayerHealthTests.cs` — tests EditMode de PlayerHealth : départ 100, dégâts + DamageTaken, dégâts nuls ignorés, mort unique à 0 PV, soin plafonné, pas de soin mort
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (réf. Harmont.Runtime, Unity.InputSystem ; contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée, lancer de boulon court/long (distances différentes) et annulation par Aim, compteur HUD qui suit chaque lancer et jauge de charge, ramassage (refus sacoche pleine) puis relance, mort (écran, état Dead, commandes bloquées, RetryRequested), reprise au dernier point de contrôle (position, PV, boulons, Playing), zone de dégâts 20 PV/s qui tue en 5 s ±0,5 puis reprise hors zone
+- `Tests/PlayMode/AnomalyPlayModeTests.cs` — test PlayMode d'AnomalyBase : anomalie de test (layer Anomaly, trigger ≥ 1 m) qui journalise le boulon puis le joueur qui entre, reste et sort
 - `Tests/PlayMode/TrajectoryPreviewPlayModeTests.cs` — test PlayMode : impact réel du boulon à moins de 0,25 m de l’impact prévu par TrajectoryPreview
 - `Tests/PlayMode/TestRoomPlayModeTests.cs` — tests PlayMode dans la scène TestRoom chargée : cibles du couloir de lancer à 5, 10 et 15 m (couloir de 20 m), lancer qui consomme un boulon puis ramassage qui le rend, mort puis « Reprendre » qui restaure PV, boulons et position du point de contrôle

@@ -4,6 +4,7 @@ using UnityEngine;
 #if HARMONT_URP
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Harmont.Core.Rendering;
 #endif
 
 namespace Harmont.Editor
@@ -21,6 +22,7 @@ namespace Harmont.Editor
         const string SettingsFolder = "Assets/_Project/Settings";
         const string AssetPath = SettingsFolder + "/Harmont_URP.asset";
         const string RendererPath = SettingsFolder + "/Harmont_URP_Renderer.asset";
+        const string VolumetricFogShaderPath = "Assets/_Project/Shaders/VolumetricFog.shader";
         const float ShadowDistance = 40f;
         static readonly string PostProcessDataPath =
             UniversalRenderPipelineAsset.packagePath + "/Runtime/Data/PostProcessData.asset";
@@ -67,7 +69,37 @@ namespace Harmont.Editor
             renderer.renderingMode = RenderingMode.ForwardPlus;
             if (renderer.postProcessData == null)
                 renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(PostProcessDataPath);
+            AddVolumetricFog(renderer);
             EditorUtility.SetDirty(renderer);
+        }
+
+        // Brouillard volumétrique : une seule instance, sous-asset du Renderer, shader référencé.
+        static void AddVolumetricFog(UniversalRendererData renderer)
+        {
+            var fog = renderer.rendererFeatures.Find(f => f is VolumetricFogFeature) as VolumetricFogFeature;
+            if (fog == null)
+            {
+                fog = ScriptableObject.CreateInstance<VolumetricFogFeature>();
+                fog.name = "VolumetricFog";
+                AssetDatabase.AddObjectToAsset(fog, renderer);
+                renderer.rendererFeatures.Add(fog);
+            }
+
+            fog.shader = AssetDatabase.LoadAssetAtPath<Shader>(VolumetricFogShaderPath);
+            fog.SetActive(true);
+            EditorUtility.SetDirty(fog);
+
+            // Table des identifiants locaux tenue par URP pour retrouver chaque feature.
+            var so = new SerializedObject(renderer);
+            SerializedProperty map = so.FindProperty("m_RendererFeatureMap");
+            map.arraySize = renderer.rendererFeatures.Count;
+            for (int i = 0; i < renderer.rendererFeatures.Count; i++)
+            {
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(renderer.rendererFeatures[i], out _, out long localId);
+                map.GetArrayElementAtIndex(i).longValue = localId;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            renderer.SetDirty();
         }
 
         static void ConfigureAsset(UniversalRenderPipelineAsset asset, UniversalRendererData renderer)

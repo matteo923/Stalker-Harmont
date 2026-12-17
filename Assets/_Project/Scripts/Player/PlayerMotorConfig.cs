@@ -28,6 +28,14 @@ namespace Harmont.Player
         [Tooltip("Intervalle entre deux bruits de course, en secondes.")]
         [Min(0.01f)] public float runNoiseInterval = 0.4f;
 
+        [Header("Endurance")]
+        [Tooltip("Secondes de course pour vider une jauge pleine.")]
+        [Min(0.01f)] public float staminaRunDuration = 5f;
+        [Tooltip("Secondes pour recharger une jauge vide (hors course).")]
+        [Min(0.01f)] public float staminaRechargeDuration = 8f;
+        [Tooltip("Après épuisement, fraction à retrouver avant de pouvoir recourir.")]
+        [Range(0f, 1f)] public float staminaExhaustedThreshold = 0.2f;
+
         [Header("Rotation")]
         [Tooltip("Degrés par seconde pour s'orienter vers la direction de déplacement.")]
         [Min(0f)] public float rotationSpeed = 540f;

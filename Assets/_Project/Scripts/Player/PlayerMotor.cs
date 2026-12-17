@@ -6,7 +6,7 @@ namespace Harmont.Player
 {
     /// <summary>
     /// Déplacement au sol via CharacterController, relatif à la caméra (pas de saut).
-    /// Course tant que Run est maintenu et que le joueur avance ; publie alors NoiseEmitted à intervalle fixe.
+    /// Course tant que Run est maintenu, que le joueur avance et que l'endurance le permet ; publie alors NoiseEmitted à intervalle fixe.
     /// La vitesse de marche/course est multipliée par des modificateurs nommés (ajout / retrait).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -16,6 +16,8 @@ namespace Harmont.Player
         [SerializeField] PlayerMotorConfig config;
         [Tooltip("Référence de visée pour un déplacement relatif (caméra). Seul son yaw est utilisé.")]
         [SerializeField] Transform viewReference;
+        [Tooltip("Endurance optionnelle : bloque la course quand elle est épuisée.")]
+        [SerializeField] PlayerStamina stamina;
 
         readonly Dictionary<string, float> _speedModifiers = new Dictionary<string, float>();
         CharacterController _controller;
@@ -74,7 +76,10 @@ namespace Harmont.Player
             float dt = Time.deltaTime;
             Vector2 move = input.Move;
             Vector3 wishDir = CameraRelative(move);
-            IsRunning = input.IsRunning && move.y > config.runForwardThreshold;
+            bool wantsRun = input.IsRunning && move.y > config.runForwardThreshold;
+            bool hasStamina = stamina != null;
+            IsRunning = wantsRun && (!hasStamina || stamina.CanRun);
+            if (hasStamina) stamina.Tick(IsRunning, dt);
 
             Vector3 targetVelocity = wishDir * CurrentMaxSpeed;
             float rate = wishDir.sqrMagnitude > 0f ? config.acceleration : config.deceleration;

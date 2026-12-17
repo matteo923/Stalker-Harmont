@@ -3,6 +3,7 @@ using Unity.Cinemachine;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Harmont.Editor
 {
@@ -23,6 +24,9 @@ namespace Harmont.Editor
         const string PlayerLayer = "Player";
         const string EnvironmentLayer = "Environment";
         const float ShoulderHeight = 1.5f;
+        const float StaminaBarWidth = 160f;
+        const float StaminaBarHeight = 6f;
+        const float StaminaBarBottomMargin = 60f;
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -100,11 +104,19 @@ namespace Harmont.Editor
 
             var input = root.AddComponent<PlayerInputReader>();
 
+            var stamina = root.AddComponent<PlayerStamina>();
+            (GameObject barRoot, RectTransform barFill) = CreateStaminaBar(root.transform);
+            SetReferences(stamina,
+                ("config", motorConfig),
+                ("barRoot", barRoot),
+                ("barFill", barFill));
+
             var motor = root.AddComponent<PlayerMotor>();
             SetReferences(motor,
                 ("input", input),
                 ("config", motorConfig),
-                ("viewReference", cameraGo.transform));
+                ("viewReference", cameraGo.transform),
+                ("stamina", stamina));
 
             var cameraController = root.AddComponent<PlayerCameraController>();
             SetReferences(cameraController,
@@ -114,6 +126,42 @@ namespace Harmont.Editor
                 ("exploreCamera", vcam));
 
             return root;
+        }
+
+        /// <summary>Petite barre d'endurance en bas de l'écran (Canvas overlay), masquée par défaut.</summary>
+        static (GameObject root, RectTransform fill) CreateStaminaBar(Transform parent)
+        {
+            var canvasGo = new GameObject("StaminaHUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvasGo.transform.SetParent(parent, false);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var bg = CreateUiRect("StaminaBar", canvasGo.transform, new Color(0f, 0f, 0f, 0.5f));
+            bg.anchorMin = bg.anchorMax = new Vector2(0.5f, 0f);
+            bg.pivot = new Vector2(0.5f, 0f);
+            bg.sizeDelta = new Vector2(StaminaBarWidth, StaminaBarHeight);
+            bg.anchoredPosition = new Vector2(0f, StaminaBarBottomMargin);
+
+            var fill = CreateUiRect("Fill", bg, new Color(0.85f, 0.8f, 0.6f, 0.9f));
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+
+            bg.gameObject.SetActive(false);
+            return (bg.gameObject, fill);
+        }
+
+        static RectTransform CreateUiRect(string name, Transform parent, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var image = go.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return (RectTransform)go.transform;
         }
 
         static void CreateVisual(PrimitiveType type, string name, Transform parent, int layer,

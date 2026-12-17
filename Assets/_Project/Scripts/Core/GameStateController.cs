@@ -89,7 +89,17 @@ namespace Harmont.Core
         public void SetState(GameState next)
         {
             if (next == Current || Current == GameState.Dead) return;
+            ChangeState(next);
+        }
 
+        /// <summary>Quitte l'état Dead pour Playing (reprise à un point de contrôle) ; sans effet hors mort.</summary>
+        public void Revive()
+        {
+            if (Current == GameState.Dead) ChangeState(GameState.Playing);
+        }
+
+        void ChangeState(GameState next)
+        {
             GameState previous = Current;
             Current = next;
             Apply(next);

@@ -47,6 +47,13 @@ namespace Harmont.Player
             return healed;
         }
 
+        /// <summary>Fixe les PV (bornés à [0, Max]), même mort : reprise à un point de contrôle.</summary>
+        public void Restore(float value)
+        {
+            EnsureInitialized();
+            SetCurrent(Mathf.Clamp(value, 0f, maxHealth));
+        }
+
         void EnsureInitialized()
         {
             if (initialized) return;

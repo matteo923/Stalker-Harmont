@@ -265,6 +265,70 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Checkpoint_RetryRestoresLastReachedState()
+        {
+#if UNITY_EDITOR
+            var hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+#else
+            GameObject hudPrefab = null;
+#endif
+            Assert.IsNotNull(hudPrefab, $"{HudPrefabPath} introuvable (Tools/Harmont/Build HUD).");
+            _gameState = new GameObject("TestGameState").AddComponent<Harmont.Core.GameStateController>();
+            var system = _gameState.gameObject.AddComponent<Harmont.Core.CheckpointSystem>();
+            _hud = Object.Instantiate(hudPrefab);
+
+            // Trigger au sol 2 m devant le joueur (cap +Z), layer Ignore Raycast.
+            _wall = new GameObject("TestCheckpoint") { layer = 2 };
+            _wall.transform.position = new Vector3(0f, 0f, 2f);
+            var box = _wall.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(3f, 2.5f, 1f);
+            box.center = Vector3.up * 1.25f;
+            var checkpoint = _wall.AddComponent<Harmont.Core.Checkpoint>();
+            yield return null;
+
+            var health = _player.GetComponent<PlayerHealth>();
+            var pouch = _player.GetComponentInChildren<BoltPouch>();
+            health.TakeDamage(new Harmont.Core.DamageInfo(40f, Harmont.Core.DamageType.Physical));
+            pouch.TryConsume();
+            float savedHealth = health.Current;
+            int savedBolts = pouch.Count;
+
+            // Avancer jusqu'au point de contrôle.
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
+            float timeout = 4f;
+            while (!checkpoint.IsReached && timeout > 0f)
+            {
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(checkpoint.IsReached, "Le joueur doit atteindre le point de contrôle.");
+            Assert.AreSame(checkpoint, system.Last);
+
+            // Continuer, perdre des boulons, puis mourir plus loin.
+            yield return new WaitForSeconds(1.5f);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            pouch.TryConsume();
+            pouch.TryConsume();
+            yield return null;
+            Assert.Greater(_player.transform.position.z, 2.5f, "Le joueur doit avoir dépassé le point de contrôle.");
+            health.TakeDamage(new Harmont.Core.DamageInfo(health.Max, Harmont.Core.DamageType.Physical));
+            yield return null;
+            Assert.AreEqual(Harmont.Core.GameState.Dead, _gameState.Current);
+
+            Harmont.Core.EventBus.Publish(new Harmont.Core.RetryRequested());
+            yield return null;
+
+            Assert.AreEqual(Harmont.Core.GameState.Playing, _gameState.Current, "Reprendre doit repasser en Playing.");
+            Assert.AreEqual(1f, Time.timeScale, "Le jeu ne doit plus être figé.");
+            Assert.Less(Vector3.Distance(_player.transform.position, checkpoint.SpawnPosition), 0.1f, "Reprendre doit ramener au point de contrôle.");
+            Assert.AreEqual(savedHealth, health.Current, 0.001f, "Les PV enregistrés doivent être restaurés.");
+            Assert.IsFalse(health.IsDead);
+            Assert.AreEqual(savedBolts, pouch.Count, "Les boulons enregistrés doivent être restaurés.");
+            Assert.IsFalse(_hud.GetComponentInChildren<Harmont.UI.DeathScreen>(true).IsShown, "L'écran de mort doit disparaître.");
+        }
+
+        [UnityTest]
         public IEnumerator BoltPickup_ThrowPickUpThrowAgain()
         {
             var thrower = _player.GetComponent<BoltThrower>();

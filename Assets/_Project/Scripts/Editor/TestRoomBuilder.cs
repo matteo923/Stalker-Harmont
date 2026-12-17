@@ -14,7 +14,7 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit Scenes/TestRoom.unity : sol 30 × 30 m, pièce avec ouverture de porte, couloir de 1,2 m,
     /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
-    /// porte battante (Door) dans l'ouverture de la pièce et note lisible sur son mur nord.
+    /// porte battante (Door) dans l'ouverture de la pièce, note lisible sur son mur nord, point de contrôle.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -53,6 +53,11 @@ namespace Harmont.Editor
         const float RampAngle = 30f;
 
         static readonly Vector3 PlayerSpawn = new Vector3(0f, 0f, -10f);
+
+        // Point de contrôle (trigger au sol), sur le chemin du spawn vers le couloir.
+        static readonly Vector3 CheckpointPosition = new Vector3(0f, 0f, -4f);
+        static readonly Vector3 CheckpointSize = new Vector3(3f, 2.5f, 1f);
+        const int IgnoreRaycastLayer = 2;
 
         // Cube interactif de test, à hauteur d'épaule devant le spawn.
         const string InteractableLayer = "Interactable";
@@ -113,11 +118,12 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
 
-            BuildGameState(player);
+            CheckpointSystem checkpoints = BuildGameState(player);
             BuildTestInteractable();
             BuildDoor();
             BuildNote();
             BuildBoltPool();
+            BuildCheckpoint(checkpoints);
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -129,8 +135,8 @@ namespace Harmont.Editor
             Debug.Log($"[Harmont] Build Test Room : {ScenePath} généré.");
         }
 
-        /// <summary>GameStateController + prefab HUD (texte « Pause » masqué hors pause, réticule relié au joueur).</summary>
-        static void BuildGameState(GameObject player)
+        /// <summary>GameStateController + CheckpointSystem + prefab HUD (texte « Pause » masqué hors pause, réticule relié au joueur).</summary>
+        static CheckpointSystem BuildGameState(GameObject player)
         {
             var root = new GameObject("GameState");
 
@@ -161,6 +167,29 @@ namespace Harmont.Editor
             panelSo.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
             panelSo.FindProperty("gameState").objectReferenceValue = controller;
             panelSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var checkpoints = root.AddComponent<CheckpointSystem>();
+            var checkpointsSo = new SerializedObject(checkpoints);
+            checkpointsSo.FindProperty("health").objectReferenceValue = player.GetComponent<PlayerHealth>();
+            checkpointsSo.FindProperty("bolts").objectReferenceValue = player.GetComponentInChildren<BoltPouch>();
+            checkpointsSo.FindProperty("gameState").objectReferenceValue = controller;
+            checkpointsSo.ApplyModifiedPropertiesWithoutUndo();
+            return checkpoints;
+        }
+
+        /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast) entre le spawn et le couloir, face au nord.</summary>
+        static void BuildCheckpoint(CheckpointSystem system)
+        {
+            var go = new GameObject("Checkpoint") { layer = IgnoreRaycastLayer };
+            go.transform.position = CheckpointPosition;
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = CheckpointSize;
+            box.center = Vector3.up * (CheckpointSize.y * 0.5f);
+            var checkpoint = go.AddComponent<Checkpoint>();
+            var so = new SerializedObject(checkpoint);
+            so.FindProperty("system").objectReferenceValue = system;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Feuille (ReadableNote) punaisée sur la face intérieure du mur nord de la pièce ; NoteData créé si absent.</summary>

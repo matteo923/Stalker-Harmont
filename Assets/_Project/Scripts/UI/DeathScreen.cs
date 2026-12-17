@@ -36,8 +36,23 @@ namespace Harmont.UI
             if (retryButton != null) retryButton.onClick.RemoveListener(OnRetryClicked);
         }
 
-        void OnEnable() => EventBus.Subscribe<PlayerDied>(OnPlayerDied);
-        void OnDisable() => EventBus.Unsubscribe<PlayerDied>(OnPlayerDied);
+        void OnEnable()
+        {
+            EventBus.Subscribe<PlayerDied>(OnPlayerDied);
+            EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+        }
+
+        void OnDisable()
+        {
+            EventBus.Unsubscribe<PlayerDied>(OnPlayerDied);
+            EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
+        }
+
+        // Reprise (point de contrôle) : l'écran disparaît dès qu'on quitte l'état Dead.
+        void OnGameStateChanged(GameStateChanged e)
+        {
+            if (e.previous == GameState.Dead && IsShown) Hide();
+        }
 
         void OnPlayerDied(PlayerDied _)
         {

@@ -50,6 +50,14 @@ namespace Harmont.Items
             return added;
         }
 
+        /// <summary>Fixe le nombre de boulons (borné à [0, Max]) : reprise à un point de contrôle.</summary>
+        public void Restore(int value)
+        {
+            EnsureInitialized();
+            value = Mathf.Clamp(value, 0, maxCount);
+            if (value != count) SetCount(value);
+        }
+
         void SetCount(int value)
         {
             count = value;

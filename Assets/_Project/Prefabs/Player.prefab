@@ -353,6 +353,7 @@ GameObject:
   - component: {fileID: 1440501669019391581}
   - component: {fileID: 852443046094675105}
   - component: {fileID: 4770709674468340311}
+  - component: {fileID: 6292313745520296823}
   - component: {fileID: 5960268470813209055}
   - component: {fileID: 3815368301982976774}
   - component: {fileID: 2423092563476524196}
@@ -476,6 +477,28 @@ MonoBehaviour:
   exploreCamera: {fileID: 4631989832845210984}
   aimCamera: {fileID: 435161034079579626}
   brain: {fileID: 432559103649921508}
+--- !u!114 &6292313745520296823
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08fb0fd5af98ddb43b904a62adfdee8b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Anomalies.AnomalyProximity
+  flashlight: {fileID: 5849531747140415098}
+  range: 8
+  fullDistance: 0.5
+  smoothing: 1.5
+  wobble: 0.15
+  humMaxVolume: 0.45
+  humPitch: {x: 0.85, y: 1.2}
+  flickerInterval: {x: 0.35, y: 3.5}
+  flickerForce: {x: 0.15, y: 0.75}
+  flickerDuration: {x: 0.12, y: 0.4}
 --- !u!114 &5960268470813209055
 MonoBehaviour:
   m_ObjectHideFlags: 0

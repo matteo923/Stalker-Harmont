@@ -156,6 +156,10 @@ namespace Harmont.Editor
             flashlightSo.FindProperty("occluderMask").intValue = ~(1 << playerLayer);
             flashlightSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // Indices de proximité des anomalies : bourdonnement 2D et vacillement de la lampe.
+            var proximity = root.AddComponent<Harmont.Anomalies.AnomalyProximity>();
+            SetReferences(proximity, ("flashlight", flashlight));
+
             // Interaction : SphereCast depuis l'épaule selon le regard caméra.
             var interactor = root.AddComponent<PlayerInteractor>();
             SetReferences(interactor,

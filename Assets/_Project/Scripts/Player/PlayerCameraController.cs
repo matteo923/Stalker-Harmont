@@ -6,6 +6,7 @@ namespace Harmont.Player
     /// <summary>
     /// Caméra TPS par-dessus l'épaule : oriente la cible suivie par VCam_Explore (yaw/pitch)
     /// à partir de PlayerInputReader.Look, et applique le cadrage de CameraConfig.
+    /// Aim maintenu : bascule sur VCam_Aim (même cible), fondu aimBlendTime via le CinemachineBrain.
     /// </summary>
     public sealed class PlayerCameraController : MonoBehaviour
     {
@@ -15,14 +16,20 @@ namespace Harmont.Player
         [SerializeField] Transform cameraTarget;
         [Tooltip("VCam_Explore (CinemachineCamera + CinemachineThirdPersonFollow).")]
         [SerializeField] CinemachineCamera exploreCamera;
+        [Tooltip("VCam_Aim (CinemachineCamera + CinemachineThirdPersonFollow), active tant que Aim est maintenu.")]
+        [SerializeField] CinemachineCamera aimCamera;
+        [Tooltip("Brain de la caméra Unity : son fondu par défaut prend la durée aimBlendTime.")]
+        [SerializeField] CinemachineBrain brain;
 
         float _yaw, _pitch;
 
         public float Yaw => _yaw;
+        public bool IsAiming { get; private set; }
 
         void Awake()
         {
-            if (input == null || config == null || cameraTarget == null || exploreCamera == null)
+            if (input == null || config == null || cameraTarget == null || exploreCamera == null
+                || aimCamera == null || brain == null)
             {
                 Debug.LogError("[PlayerCameraController] Références manquantes.", this);
                 enabled = false;
@@ -32,7 +39,11 @@ namespace Harmont.Player
             Vector3 euler = cameraTarget.rotation.eulerAngles;
             _yaw = euler.y;
             _pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, euler.x), config.minPitch, config.maxPitch);
-            ApplyExploreRig();
+            ApplyRig(exploreCamera, config.distance, config.shoulderOffset, config.fieldOfView);
+            ApplyRig(aimCamera, config.aimDistance, config.aimShoulderOffset, config.aimFieldOfView);
+            brain.DefaultBlend = new CinemachineBlendDefinition(
+                CinemachineBlendDefinition.Styles.EaseInOut, config.aimBlendTime);
+            SetAiming(false);
         }
 
         void OnEnable()
@@ -63,23 +74,33 @@ namespace Harmont.Player
             }
 
             cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+
+            bool aiming = input.IsAiming;
+            if (aiming != IsAiming) SetAiming(aiming);
         }
 
-        void ApplyExploreRig()
+        /// <summary>VCam_Aim activée = caméra la plus récente à priorité égale : le brain fond vers elle (et inversement).</summary>
+        void SetAiming(bool aiming)
         {
-            LensSettings lens = exploreCamera.Lens;
-            lens.FieldOfView = config.fieldOfView;
-            exploreCamera.Lens = lens;
-            exploreCamera.Follow = cameraTarget;
+            IsAiming = aiming;
+            aimCamera.enabled = aiming;
+        }
 
-            if (!exploreCamera.TryGetComponent(out CinemachineThirdPersonFollow follow))
+        void ApplyRig(CinemachineCamera vcam, float distance, Vector3 shoulderOffset, float fieldOfView)
+        {
+            LensSettings lens = vcam.Lens;
+            lens.FieldOfView = fieldOfView;
+            vcam.Lens = lens;
+            vcam.Follow = cameraTarget;
+
+            if (!vcam.TryGetComponent(out CinemachineThirdPersonFollow follow))
             {
-                Debug.LogError("[PlayerCameraController] CinemachineThirdPersonFollow absent de VCam_Explore.", exploreCamera);
+                Debug.LogError($"[PlayerCameraController] CinemachineThirdPersonFollow absent de {vcam.name}.", vcam);
                 return;
             }
 
-            follow.CameraDistance = config.distance;
-            follow.ShoulderOffset = config.shoulderOffset;
+            follow.CameraDistance = distance;
+            follow.ShoulderOffset = shoulderOffset;
             follow.VerticalArmLength = 0f;
             follow.CameraSide = 1f;
 

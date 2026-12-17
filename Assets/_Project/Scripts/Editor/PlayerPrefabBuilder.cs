@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméra TPS Cinemachine)
+    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -93,14 +93,13 @@ namespace Harmont.Editor
             cameraGo.transform.localPosition = new Vector3(cameraConfig.shoulderOffset.x, ShoulderHeight, -cameraConfig.distance);
             cameraGo.AddComponent<Camera>().fieldOfView = cameraConfig.fieldOfView;
             cameraGo.AddComponent<AudioListener>();
-            cameraGo.AddComponent<CinemachineBrain>();
+            var brain = cameraGo.AddComponent<CinemachineBrain>();
 
-            var vcamGo = new GameObject("VCam_Explore");
-            vcamGo.transform.SetParent(root.transform, false);
-            vcamGo.transform.localPosition = cameraGo.transform.localPosition;
-            var vcam = vcamGo.AddComponent<CinemachineCamera>();
-            vcam.Follow = cameraTarget;
-            vcamGo.AddComponent<CinemachineThirdPersonFollow>();
+            CinemachineCamera vcam = CreateVirtualCamera("VCam_Explore", root.transform,
+                cameraGo.transform.localPosition, cameraTarget);
+            CinemachineCamera aimVcam = CreateVirtualCamera("VCam_Aim", root.transform,
+                new Vector3(cameraConfig.aimShoulderOffset.x, ShoulderHeight, -cameraConfig.aimDistance), cameraTarget);
+            aimVcam.enabled = false; // activée par PlayerCameraController tant que Aim est maintenu
 
             var input = root.AddComponent<PlayerInputReader>();
 
@@ -123,9 +122,22 @@ namespace Harmont.Editor
                 ("input", input),
                 ("config", cameraConfig),
                 ("cameraTarget", cameraTarget),
-                ("exploreCamera", vcam));
+                ("exploreCamera", vcam),
+                ("aimCamera", aimVcam),
+                ("brain", brain));
 
             return root;
+        }
+
+        static CinemachineCamera CreateVirtualCamera(string name, Transform parent, Vector3 localPosition, Transform follow)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            var vcam = go.AddComponent<CinemachineCamera>();
+            vcam.Follow = follow;
+            go.AddComponent<CinemachineThirdPersonFollow>();
+            return vcam;
         }
 
         /// <summary>Petite barre d'endurance en bas de l'écran (Canvas overlay), masquée par défaut.</summary>

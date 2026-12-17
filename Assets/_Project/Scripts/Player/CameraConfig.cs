@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Harmont.Player
 {
-    /// <summary>Réglages de la caméra d'exploration TPS (sensibilité, limites, cadrage VCam_Explore).</summary>
+    /// <summary>Réglages de la caméra d'exploration TPS (sensibilité, limites, cadrage VCam_Explore / VCam_Aim).</summary>
     [CreateAssetMenu(fileName = "CameraConfig", menuName = "Harmont/Player/Camera Config")]
     public sealed class CameraConfig : ScriptableObject
     {
@@ -21,6 +21,13 @@ namespace Harmont.Player
         [Min(0f)] public float distance = 2.4f;
         public Vector3 shoulderOffset = new Vector3(0.5f, -0.1f, 0f);
         [Range(1f, 179f)] public float fieldOfView = 55f;
+
+        [Header("VCam_Aim (visée à l'épaule)")]
+        [Min(0f)] public float aimDistance = 1.3f;
+        public Vector3 aimShoulderOffset = new Vector3(0.6f, 0f, 0f);
+        [Range(1f, 179f)] public float aimFieldOfView = 45f;
+        [Tooltip("Durée du fondu entre VCam_Explore et VCam_Aim, en secondes.")]
+        [Min(0f)] public float aimBlendTime = 0.2f;
 
         [Header("Évitement d'obstacles")]
         [Tooltip("Layers bloquant la caméra (Environment).")]

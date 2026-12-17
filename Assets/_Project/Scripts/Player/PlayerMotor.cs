@@ -7,7 +7,8 @@ namespace Harmont.Player
     /// <summary>
     /// Déplacement au sol via CharacterController, relatif à la caméra (pas de saut).
     /// Course tant que Run est maintenu, que le joueur avance et que l'endurance le permet ; publie alors NoiseEmitted à intervalle fixe.
-    /// La vitesse de marche/course est multipliée par des modificateurs nommés (ajout / retrait).
+    /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra.
+    /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerMotor : MonoBehaviour
@@ -29,7 +30,9 @@ namespace Harmont.Player
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity;
         public float HorizontalSpeed => _horizontalVelocity.magnitude;
         public bool IsRunning { get; private set; }
-        public float CurrentMaxSpeed => config != null ? (IsRunning ? config.runSpeed : config.walkSpeed) * _speedMultiplier : 0f;
+        public bool IsAiming { get; private set; }
+        public float CurrentMaxSpeed => config != null ? BaseSpeed * _speedMultiplier : 0f;
+        float BaseSpeed => IsAiming ? config.aimSpeed : IsRunning ? config.runSpeed : config.walkSpeed;
         public bool IsGrounded => _controller != null && _controller.isGrounded;
 
         void Awake()
@@ -76,7 +79,8 @@ namespace Harmont.Player
             float dt = Time.deltaTime;
             Vector2 move = input.Move;
             Vector3 wishDir = CameraRelative(move);
-            bool wantsRun = input.IsRunning && move.y > config.runForwardThreshold;
+            IsAiming = input.IsAiming;
+            bool wantsRun = !IsAiming && input.IsRunning && move.y > config.runForwardThreshold;
             bool hasStamina = stamina != null;
             IsRunning = wantsRun && (!hasStamina || stamina.CanRun);
             if (hasStamina) stamina.Tick(IsRunning, dt);
@@ -93,9 +97,11 @@ namespace Harmont.Player
             _controller.Move((_horizontalVelocity + Vector3.up * _verticalVelocity) * dt);
             UpdateRunNoise(dt);
 
-            if (wishDir.sqrMagnitude > 0f)
+            // En visée, le personnage fait face à la caméra ; sinon à sa direction de déplacement.
+            Vector3 faceDir = IsAiming ? ViewForward() : wishDir;
+            if (faceDir.sqrMagnitude > 0f)
             {
-                Quaternion target = Quaternion.LookRotation(wishDir, Vector3.up);
+                Quaternion target = Quaternion.LookRotation(faceDir, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, target, config.rotationSpeed * dt);
             }
         }
@@ -120,12 +126,18 @@ namespace Harmont.Player
         {
             if (move.sqrMagnitude < 1e-4f) return Vector3.zero;
 
-            Vector3 forward = Vector3.ProjectOnPlane(viewReference.forward, Vector3.up);
-            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.ProjectOnPlane(viewReference.up, Vector3.up);
-            forward.Normalize();
+            Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up, forward);
 
             return Vector3.ClampMagnitude(forward * move.y + right * move.x, 1f);
+        }
+
+        /// <summary>Avant horizontal normalisé de la référence de visée (caméra).</summary>
+        Vector3 ViewForward()
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(viewReference.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.ProjectOnPlane(viewReference.up, Vector3.up);
+            return forward.normalized;
         }
     }
 }

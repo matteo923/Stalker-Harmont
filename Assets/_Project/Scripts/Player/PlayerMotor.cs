@@ -1,11 +1,13 @@
 using System.Collections.Generic;
+using Harmont.Core;
 using UnityEngine;
 
 namespace Harmont.Player
 {
     /// <summary>
     /// Déplacement au sol via CharacterController, relatif à la caméra (pas de saut).
-    /// La vitesse de marche est multipliée par des modificateurs nommés (ajout / retrait).
+    /// Course tant que Run est maintenu et que le joueur avance ; publie alors NoiseEmitted à intervalle fixe.
+    /// La vitesse de marche/course est multipliée par des modificateurs nommés (ajout / retrait).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerMotor : MonoBehaviour
@@ -20,10 +22,12 @@ namespace Harmont.Player
         Vector3 _horizontalVelocity;
         float _verticalVelocity;
         float _speedMultiplier = 1f;
+        float _noiseTimer;
 
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity;
         public float HorizontalSpeed => _horizontalVelocity.magnitude;
-        public float CurrentMaxSpeed => config != null ? config.walkSpeed * _speedMultiplier : 0f;
+        public bool IsRunning { get; private set; }
+        public float CurrentMaxSpeed => config != null ? (IsRunning ? config.runSpeed : config.walkSpeed) * _speedMultiplier : 0f;
         public bool IsGrounded => _controller != null && _controller.isGrounded;
 
         void Awake()
@@ -68,7 +72,9 @@ namespace Harmont.Player
         void Update()
         {
             float dt = Time.deltaTime;
-            Vector3 wishDir = CameraRelative(input.Move);
+            Vector2 move = input.Move;
+            Vector3 wishDir = CameraRelative(move);
+            IsRunning = input.IsRunning && move.y > config.runForwardThreshold;
 
             Vector3 targetVelocity = wishDir * CurrentMaxSpeed;
             float rate = wishDir.sqrMagnitude > 0f ? config.acceleration : config.deceleration;
@@ -80,12 +86,29 @@ namespace Harmont.Player
                 _verticalVelocity += config.gravity * dt;
 
             _controller.Move((_horizontalVelocity + Vector3.up * _verticalVelocity) * dt);
+            UpdateRunNoise(dt);
 
             if (wishDir.sqrMagnitude > 0f)
             {
                 Quaternion target = Quaternion.LookRotation(wishDir, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, target, config.rotationSpeed * dt);
             }
+        }
+
+        /// <summary>Publie NoiseEmitted dès le début de la course puis toutes les runNoiseInterval secondes.</summary>
+        void UpdateRunNoise(float dt)
+        {
+            if (!IsRunning)
+            {
+                _noiseTimer = 0f;
+                return;
+            }
+
+            _noiseTimer -= dt;
+            if (_noiseTimer > 0f) return;
+
+            _noiseTimer = Mathf.Max(_noiseTimer + config.runNoiseInterval, 0f);
+            EventBus.Publish(new NoiseEmitted(transform.position, config.runNoiseRadius));
         }
 
         Vector3 CameraRelative(Vector2 move)

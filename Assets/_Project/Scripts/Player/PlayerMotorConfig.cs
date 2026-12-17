@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Harmont.Player
 {
-    /// <summary>Réglages de déplacement du joueur (capsule, marche, rotation, gravité).</summary>
+    /// <summary>Réglages de déplacement du joueur (capsule, marche, course, rotation, gravité).</summary>
     [CreateAssetMenu(fileName = "PlayerMotorConfig", menuName = "Harmont/Player/Motor Config")]
     public sealed class PlayerMotorConfig : ScriptableObject
     {
@@ -17,6 +17,16 @@ namespace Harmont.Player
         [Min(0f)] public float acceleration = 8f;
         [Tooltip("m/s² quand il n'y a plus d'entrée.")]
         [Min(0f)] public float deceleration = 12f;
+
+        [Header("Course")]
+        [Tooltip("Vitesse de course en m/s, avant modificateurs (Run maintenu et avance).")]
+        [Min(0f)] public float runSpeed = 3.6f;
+        [Tooltip("Entrée avant minimale (axe Y de Move) pour autoriser la course.")]
+        [Range(0f, 1f)] public float runForwardThreshold = 0.1f;
+        [Tooltip("Rayon du bruit émis en courant, en mètres.")]
+        [Min(0f)] public float runNoiseRadius = 8f;
+        [Tooltip("Intervalle entre deux bruits de course, en secondes.")]
+        [Min(0.01f)] public float runNoiseInterval = 0.4f;
 
         [Header("Rotation")]
         [Tooltip("Degrés par seconde pour s'orienter vers la direction de déplacement.")]

@@ -116,7 +116,6 @@
                                      }
                                  ],
                      "bindings":  [
-                                      [
                                           {
                                               "name":  "WASD",
                                               "id":  "db043620-0240-417d-87b7-56c45ae94fc4",
@@ -171,8 +170,7 @@
                                               "action":  "Move",
                                               "isComposite":  false,
                                               "isPartOfComposite":  true
-                                          }
-                                      ],
+                                          },
                                       {
                                           "name":  "",
                                           "id":  "b4363a6b-c845-4df1-8a20-a727f0451dd7",
@@ -479,7 +477,6 @@
                                      }
                                  ],
                      "bindings":  [
-                                      [
                                           {
                                               "name":  "WASD",
                                               "id":  "7463a0b3-e1ce-4b9a-b825-2c9681a5a9d5",
@@ -534,9 +531,7 @@
                                               "action":  "Navigate",
                                               "isComposite":  false,
                                               "isPartOfComposite":  true
-                                          }
-                                      ],
-                                      [
+                                          },
                                           {
                                               "name":  "Arrows",
                                               "id":  "48290eb1-c24b-418b-a94b-179060aa11f1",
@@ -591,8 +586,7 @@
                                               "action":  "Navigate",
                                               "isComposite":  false,
                                               "isPartOfComposite":  true
-                                          }
-                                      ],
+                                          },
                                       {
                                           "name":  "",
                                           "id":  "d9c4ec11-f183-4ca9-b3f5-60973c021a75",

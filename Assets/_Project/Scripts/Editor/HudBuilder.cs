@@ -8,7 +8,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, prompt d'interaction, panneau de lecture de note (masqué) et overlay de debug (F1).
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué) et overlay de debug (F1).
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -32,6 +32,13 @@ namespace Harmont.Editor
         static readonly Vector2 BatteryMargin = new Vector2(40f, 40f);
         const float BatteryPadding = 2f;
         static readonly Color BatteryBackgroundColor = new Color(0f, 0f, 0f, 0.5f);
+
+        const string BoltCounterName = "BoltCounter";
+        static readonly Vector2 BoltLabelSize = new Vector2(300f, 40f);
+        static readonly Vector2 BoltLabelMargin = new Vector2(-40f, 40f);
+        const int BoltLabelFontSize = 28;
+        static readonly Vector2 BoltChargeSize = new Vector2(160f, 8f);
+        const float BoltChargeOffsetY = -40f;
 
         const string DebugOverlayName = "DebugOverlay";
         static readonly Vector2 DebugOverlaySize = new Vector2(520f, 160f);
@@ -86,6 +93,7 @@ namespace Harmont.Editor
 
             BuildCrosshair(root.transform);
             BuildBatteryGauge(root.transform);
+            BuildBoltCounter(root.transform);
             BuildInteractionPrompt(root.transform);
             BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
@@ -227,6 +235,65 @@ namespace Harmont.Editor
             var so = new SerializedObject(display);
             so.FindProperty("fill").objectReferenceValue = fillRect;
             so.FindProperty("fillGraphic").objectReferenceValue = fillImage;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Compteur de boulons en bas à droite et jauge de charge sous le centre, pilotés par BoltCounter.</summary>
+        static void BuildBoltCounter(Transform parent)
+        {
+            var go = new GameObject(BoltCounterName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var labelGo = new GameObject("Count", typeof(RectTransform));
+            labelGo.transform.SetParent(go.transform, false);
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.anchorMin = labelRect.anchorMax = labelRect.pivot = new Vector2(1f, 0f);
+            labelRect.anchoredPosition = BoltLabelMargin;
+            labelRect.sizeDelta = BoltLabelSize;
+            var label = labelGo.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = BoltLabelFontSize;
+            label.alignment = TextAnchor.LowerRight;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            labelGo.AddComponent<Shadow>();
+
+            var gauge = new GameObject("ChargeGauge", typeof(RectTransform));
+            gauge.transform.SetParent(go.transform, false);
+            var gaugeRect = (RectTransform)gauge.transform;
+            gaugeRect.anchorMin = gaugeRect.anchorMax = gaugeRect.pivot = new Vector2(0.5f, 0.5f);
+            gaugeRect.anchoredPosition = new Vector2(0f, BoltChargeOffsetY);
+            gaugeRect.sizeDelta = BoltChargeSize;
+            var background = gauge.AddComponent<Image>();
+            background.color = BatteryBackgroundColor;
+            background.raycastTarget = false;
+            var group = gauge.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.interactable = group.blocksRaycasts = false;
+
+            var area = new GameObject("FillArea", typeof(RectTransform));
+            area.transform.SetParent(gauge.transform, false);
+            var areaRect = (RectTransform)area.transform;
+            areaRect.anchorMin = Vector2.zero;
+            areaRect.anchorMax = Vector2.one;
+            areaRect.offsetMin = new Vector2(BatteryPadding, BatteryPadding);
+            areaRect.offsetMax = new Vector2(-BatteryPadding, -BatteryPadding);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            fillGo.transform.SetParent(area.transform, false);
+            var fillRect = (RectTransform)fillGo.transform;
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = new Vector2(0f, 1f);
+            fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
+            var fillImage = fillGo.AddComponent<Image>();
+            fillImage.raycastTarget = false;
+
+            var counter = go.AddComponent<BoltCounter>();
+            var so = new SerializedObject(counter);
+            so.FindProperty("countLabel").objectReferenceValue = label;
+            so.FindProperty("chargeGroup").objectReferenceValue = group;
+            so.FindProperty("chargeFill").objectReferenceValue = fillRect;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

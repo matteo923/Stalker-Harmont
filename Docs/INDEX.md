@@ -26,7 +26,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
 - `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, endurance + barre, caméra Cinemachine, lampe torche + FlashlightConfig, PlayerInteractor, BoltPouch)
 - `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player, GameState + prefab HUD relié au joueur, cube TestInteractable, porte Door dans l'ouverture de la pièce, note ReadableNote sur le mur nord + NoteData Note_TestRoom créé si absent, BoltPool relié à BoltConfig créé si absent)
-- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, overlay de debug DebugOverlay masqué)
+- `Scripts/Editor/HudBuilder.cs` — menu Tools/Harmont/Build HUD : (ré)écrit Prefabs/HUD.prefab (Canvas 1920×1080, réticule central, jauge de batterie de lampe, compteur de boulons + jauge de charge BoltCounter, prompt d'interaction, panneau de lecture NotePanel masqué, texte « Pause » masqué, overlay de debug DebugOverlay masqué)
 - `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/ (défaut S02), scènes listées dans le script (TestRoom)
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
 - `Scripts/Core/GameEvents.cs` — événements de jeu (structs) : NoiseEmitted{position,radius}, DamageTaken{amount,type}, PlayerDied ; enum DamageType
@@ -54,9 +54,10 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/UI/DebugOverlay.cs` — overlay de debug basculé par F1 (FPS, vitesse, endurance, batterie, état du jeu) ; Editor et builds de développement seulement
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
 - `Scripts/UI/FlashlightBatteryDisplay.cs` — jauge de batterie HUD : remplissage = charge, rouge sous le seuil, visible lampe allumée ou batterie faible, clignote à vide
+- `Scripts/UI/BoltCounter.cs` — compteur HUD de boulons (BoltPouch.Changed, rouge à 0) et jauge de charge du lancer visible pendant le maintien de ThrowBolt (BoltThrower.Charge)
 - `Scripts/UI/InteractionPrompt.cs` — texte HUD « E — <Prompt> » affiché tant que PlayerInteractor vise un objet utilisable
 - `Scripts/UI/NotePanel.cs` — panneau de lecture : affiche la NoteData demandée et passe en état Reading (jeu figé) ; E ou Échap le ferme sans pause
-- `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, InteractionPrompt, NotePanel, PauseLabel (généré par Build HUD)
+- `Prefabs/HUD.prefab` — HUD : Canvas, Crosshair, FlashlightBattery, BoltCounter, InteractionPrompt, NotePanel, PauseLabel (généré par Build HUD)
 - `Prefabs/Player.prefab` — joueur : CharacterController, PlayerInputReader, PlayerStamina + StaminaHUD, PlayerMotor, PlayerCameraController, Main Camera (CinemachineBrain), VCam_Explore, CameraTarget, Flashlight, PlayerInteractor, BoltPouch (généré par Build Player)
 - `Scenes/TestRoom.unity` — salle de test de déplacement (+ BoltPool), géométrie sur Environment (générée par Build Test Room)
 - `Scenes/TestRoom/NavMesh-TestRoom.asset` — NavMesh cuite de la salle de test (générée par Build Test Room)

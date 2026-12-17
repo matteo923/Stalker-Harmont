@@ -41,9 +41,10 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Player/PlayerCameraController.cs` — caméra TPS Cinemachine 3 : yaw/pitch de la cible suivie, curseur verrouillé, applique CameraConfig à VCam_Explore (ThirdPersonFollow + évitement) ; ShoulderSwap inverse le côté des deux VCam (transition douce, côté mémorisé)
 - `Scripts/Player/PlayerInteractor.cs` — SphereCast 0,2 m / 2 m depuis l'épaule selon le regard caméra, premier obstacle seul (jamais à travers un mur) ; Current, FocusChanged ; Interact déclenche la cible
 - `Scripts/Items/BoltPouch.cs` — sacoche de boulons : 20 au départ, 30 max, TryConsume(), Add(int) borné (renvoie l'ajout réel), événement Changed(total)
-- `Scripts/Items/BoltConfig.cs` — ScriptableObject boulon : masse 0,05, amortissements, rebond/frottement, layer Projectile, cylindre provisoire (rayon, longueur), 40 actifs max, réglages du lancer de test
+- `Scripts/Items/BoltConfig.cs` — ScriptableObject boulon : masse 0,05, amortissements, rebond/frottement, layer Projectile, cylindre provisoire (rayon, longueur), 40 actifs max, lancer chargé (7 → 15 m/s en 1 s, portée de visée, rotation), réglages du lancer de test
 - `Scripts/Items/BoltProjectile.cs` — boulon lancé : Rigidbody Continuous Dynamic interpolé, Launch(), AddExtraAcceleration(Vector3) appliquée au pas physique suivant (anomalies), Release()
 - `Scripts/Items/BoltPool.cs` — pool de boulons (cylindres générés, PhysicsMaterial de BoltConfig) : Launch() recycle le plus ancien au-delà de maxActive, Release() ; menu Tools/Harmont/Test Bolt/Launch (en Play) lance depuis la caméra
+- `Scripts/Items/BoltThrower.cs` — lancer chargé : maintenir ThrowBolt charge la vitesse (BoltConfig), relâcher lance depuis ThrowHand vers le centre de l'écran (consomme un boulon de BoltPouch), Aim annule ; événement Thrown(boulon, vitesse)
 - `Scripts/Items/Door.cs` — porte battante IInteractable : pivot sur charnière latérale (Rigidbody cinématique), Open()/Close(), s'ouvre à l'opposé de l'interacteur, Lock()/Unlock(), prompt Ouvrir/Fermer/Verrouillée ; le battant attend au lieu d'entrer dans un CharacterController
 - `Scripts/Items/Flashlight.cs` — lampe torche : spot 18 m 55°/35°, ombres douces, cookie 256 × 256 généré, suit le point visé par la caméra (slerp 12/s), action Flashlight ; Flicker(force, durée), Illuminates(point) ; batterie (FlashlightConfig) : faiblit et scintille sous le seuil, s'éteint à zéro, Recharge(secondes)
 - `Scripts/Items/FlashlightConfig.cs` — ScriptableObject batterie de lampe : autonomie 600 s, seuil faible 15 %, intensité à vide 30 %, intervalles/force/durée du scintillement
@@ -71,4 +72,4 @@ Tests/{EditMode,PlayMode}.
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type
 - `Tests/EditMode/BoltPouchTests.cs` — tests EditMode de BoltPouch : départ 20 / max 30, consommation, vide, plafond, ajouts nuls ou négatifs
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (réf. Harmont.Runtime, Unity.InputSystem ; contrainte UNITY_INCLUDE_TESTS)
-- `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée
+- `Tests/PlayMode/PlayerPlayModeTests.cs` — tests PlayMode du prefab Player (clavier/souris virtuels) : pas de traversée de mur, vitesses marche/course/visée ±5 %, batterie de lampe qui baisse allumée, lancer de boulon court/long (distances différentes) et annulation par Aim

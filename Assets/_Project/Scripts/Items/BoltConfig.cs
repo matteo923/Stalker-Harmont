@@ -32,6 +32,18 @@ namespace Harmont.Items
         [Tooltip("Boulons actifs au maximum ; au-delà le plus ancien est recyclé.")]
         [Min(1)] public int maxActive = 40;
 
+        [Header("Lancer chargé")]
+        [Tooltip("Vitesse d'un appui bref, en m/s.")]
+        [Min(0f)] public float minThrowSpeed = 7f;
+        [Tooltip("Vitesse à charge complète, en m/s.")]
+        [Min(0f)] public float maxThrowSpeed = 15f;
+        [Tooltip("Durée de maintien pour atteindre la vitesse maximale, en s.")]
+        [Min(0.01f)] public float chargeDuration = 1f;
+        [Tooltip("Portée du rayon de visée depuis le centre de l'écran, en m.")]
+        [Min(1f)] public float aimDistance = 100f;
+        [Tooltip("Rotation aléatoire initiale maximale d'un lancer, en rad/s.")]
+        [Min(0f)] public float throwSpin = 10f;
+
         [Header("Test")]
         [Tooltip("Vitesse de lancement du menu de test, en m/s.")]
         [Min(0f)] public float testLaunchSpeed = 8f;

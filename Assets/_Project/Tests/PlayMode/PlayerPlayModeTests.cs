@@ -14,18 +14,20 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Tests PlayMode du prefab Player : collision avec un mur, vitesses marche/course/visée (±5 %),
-    /// décharge de la batterie de la lampe. Entrées simulées par un clavier et une souris virtuels.
+    /// décharge de la batterie de la lampe, lancer chargé de boulons (court/long, annulation par Aim). Entrées simulées par un clavier et une souris virtuels.
     /// </summary>
     public sealed class PlayerPlayModeTests
     {
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string MotorConfigPath = "Assets/_Project/ScriptableObjects/Player/PlayerMotorConfig.asset";
+        const string BoltConfigPath = "Assets/_Project/ScriptableObjects/Items/BoltConfig.asset";
         const string EnvironmentLayer = "Environment";
         const float SpeedTolerance = 0.05f;
         const float SettleTime = 1f;
         const float MeasureTime = 1f;
 
-        GameObject _floor, _wall, _player;
+        GameObject _floor, _wall, _player, _poolGo;
+        BoltConfig _boltConfig;
         Keyboard _keyboard;
         Mouse _mouse;
         PlayerMotorConfig _config;
@@ -65,6 +67,7 @@ namespace Harmont.Tests
             if (_player != null) Object.Destroy(_player);
             if (_floor != null) Object.Destroy(_floor);
             if (_wall != null) Object.Destroy(_wall);
+            if (_poolGo != null) Object.Destroy(_poolGo);
             yield return null;
         }
 
@@ -112,6 +115,97 @@ namespace Harmont.Tests
             float off = flashlight.Charge;
             yield return new WaitForSeconds(0.5f);
             Assert.AreEqual(off, flashlight.Charge, 1e-4f, "La batterie baisse lampe éteinte.");
+        }
+
+        [UnityTest]
+        public IEnumerator BoltThrow_ShortAndLongPress_GiveDifferentDistances()
+        {
+            var thrower = _player.GetComponent<BoltThrower>();
+            var pouch = _player.GetComponent<BoltPouch>();
+            Assert.IsNotNull(thrower, "BoltThrower absent du prefab Player.");
+            CreateBoltPool();
+            int startCount = pouch.Count;
+
+            float shortSpeed = 0f, shortDistance = 0f;
+            yield return ThrowAndMeasure(thrower, 0.05f, (s, d) => { shortSpeed = s; shortDistance = d; });
+            float longSpeed = 0f, longDistance = 0f;
+            yield return ThrowAndMeasure(thrower, 1.3f, (s, d) => { longSpeed = s; longDistance = d; });
+
+            Assert.AreEqual(startCount - 2, pouch.Count, "Chaque lancer doit consommer un boulon.");
+            Assert.AreEqual(_boltConfig.maxThrowSpeed, longSpeed, 0.01f, "Appui long : vitesse maximale attendue.");
+            Assert.Less(shortSpeed, _boltConfig.minThrowSpeed + 1f, "Appui court : vitesse proche du minimum attendue.");
+            Assert.Greater(longDistance, shortDistance + 1f,
+                $"Distances trop proches : court {shortDistance:0.00} m, long {longDistance:0.00} m.");
+        }
+
+        [UnityTest]
+        public IEnumerator BoltThrow_AimCancelsCharge()
+        {
+            var thrower = _player.GetComponent<BoltThrower>();
+            var pouch = _player.GetComponent<BoltPouch>();
+            CreateBoltPool();
+            int startCount = pouch.Count;
+            int thrown = 0;
+            thrower.Thrown += (_, _) => thrown++;
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsTrue(thrower.IsCharging, "Maintenir ThrowBolt doit charger.");
+            InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Right));
+            yield return null;
+            yield return null;
+            Assert.IsFalse(thrower.IsCharging, "Aim doit annuler la charge.");
+            InputSystem.QueueStateEvent(_mouse, new MouseState());
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return new WaitForSeconds(0.2f);
+
+            Assert.AreEqual(0, thrown, "Aucun boulon ne doit partir après annulation.");
+            Assert.AreEqual(startCount, pouch.Count, "Aucun boulon ne doit être consommé après annulation.");
+        }
+
+        IEnumerator ThrowAndMeasure(BoltThrower thrower, float holdSeconds, System.Action<float, float> result)
+        {
+            BoltProjectile bolt = null;
+            float speed = 0f;
+            void OnThrown(BoltProjectile b, float s) { bolt = b; speed = s; }
+            thrower.Thrown += OnThrown;
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
+            yield return new WaitForSeconds(holdSeconds);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            yield return null;
+            thrower.Thrown -= OnThrown;
+            Assert.IsNotNull(bolt, "Relâcher ThrowBolt doit lancer un boulon.");
+
+            Vector3 start = bolt.transform.position;
+            // Distance au premier contact avec le sol (descente sous la hauteur du boulon).
+            float elapsed = 0f;
+            while (bolt.transform.position.y > 0.05f && elapsed < 3f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+            Vector3 delta = bolt.transform.position - start;
+            delta.y = 0f;
+            result(speed, delta.magnitude);
+        }
+
+        void CreateBoltPool()
+        {
+#if UNITY_EDITOR
+            _boltConfig = AssetDatabase.LoadAssetAtPath<BoltConfig>(BoltConfigPath);
+#endif
+            Assert.IsNotNull(_boltConfig, $"{BoltConfigPath} introuvable (Tools/Harmont/Build Test Room).");
+            _poolGo = new GameObject("TestBoltPool");
+            _poolGo.SetActive(false);
+            var pool = _poolGo.AddComponent<BoltPool>();
+#if UNITY_EDITOR
+            var so = new SerializedObject(pool);
+            so.FindProperty("config").objectReferenceValue = _boltConfig;
+            so.ApplyModifiedPropertiesWithoutUndo();
+#endif
+            _poolGo.SetActive(true);
         }
 
         IEnumerator MeasureSpeed(bool run, bool aim, float target)

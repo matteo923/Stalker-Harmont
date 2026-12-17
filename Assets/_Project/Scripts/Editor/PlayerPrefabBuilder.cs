@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche de boulons)
+    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -33,6 +33,9 @@ namespace Harmont.Editor
         const float FlashlightSide = 0.3f;
         const float FlashlightHeight = 1.35f;
         const float FlashlightForward = 0.35f;
+        const float HandSide = 0.25f;
+        const float HandHeight = 1.4f;
+        const float HandForward = 0.45f;
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -164,7 +167,21 @@ namespace Harmont.Editor
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Sacoche de boulons (20 au départ, 30 max).
-            root.AddComponent<BoltPouch>();
+            var pouch = root.AddComponent<BoltPouch>();
+
+            // Lancer chargé depuis la main droite ; le BoltPool est cherché dans la scène.
+            var hand = new GameObject("ThrowHand") { layer = playerLayer }.transform;
+            hand.SetParent(root.transform, false);
+            hand.localPosition = new Vector3(HandSide, HandHeight, HandForward);
+            var thrower = root.AddComponent<BoltThrower>();
+            SetReferences(thrower,
+                ("input", input),
+                ("pouch", pouch),
+                ("hand", hand),
+                ("viewCamera", cameraGo.GetComponent<Camera>()));
+            var throwerSo = new SerializedObject(thrower);
+            throwerSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);
+            throwerSo.ApplyModifiedPropertiesWithoutUndo();
 
             return root;
         }

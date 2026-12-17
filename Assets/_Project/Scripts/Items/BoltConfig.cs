@@ -14,13 +14,33 @@ namespace Harmont.Items
         [Tooltip("Freinage angulaire.")]
         [Min(0f)] public float angularDamping = 0.5f;
         [Tooltip("Rebond (0 = mort, 1 = parfait).")]
-        [Range(0f, 1f)] public float bounciness = 0.45f;
+        [Range(0f, 1f)] public float bounciness = 0.35f;
         [Tooltip("Frottement dynamique.")]
         [Range(0f, 1f)] public float dynamicFriction = 0.4f;
         [Tooltip("Frottement statique.")]
         [Range(0f, 1f)] public float staticFriction = 0.5f;
         [Tooltip("Layer des boulons.")]
         public string layerName = "Projectile";
+
+        [Header("Impact (BoltImpact)")]
+        [Tooltip("Rayon du bruit émis au premier choc d'un lancer, en m.")]
+        [Min(0f)] public float impactNoiseRadius = 6f;
+        [Tooltip("Vitesse d'impact minimale pour jouer un son, en m/s (en dessous : roulement silencieux).")]
+        [Min(0f)] public float impactMinSpeed = 0.8f;
+        [Tooltip("Vitesse d'impact donnant le volume et la hauteur maximaux, en m/s.")]
+        [Min(0.01f)] public float impactFullSpeed = 12f;
+        [Tooltip("Délai minimal entre deux sons d'un même boulon, en s (anti-rafale).")]
+        [Min(0f)] public float impactSoundCooldown = 0.12f;
+        [Tooltip("Volume à la vitesse minimale (x) et maximale (y).")]
+        public Vector2 impactVolume = new Vector2(0.15f, 1f);
+        [Tooltip("Hauteur à la vitesse minimale (x) et maximale (y).")]
+        public Vector2 impactPitch = new Vector2(1.15f, 0.95f);
+        [Tooltip("Variation aléatoire de hauteur (± fraction).")]
+        [Range(0f, 0.5f)] public float impactPitchJitter = 0.06f;
+        [Tooltip("Distance audio 3D sans atténuation, en m.")]
+        [Min(0.01f)] public float impactAudioMinDistance = 1f;
+        [Tooltip("Distance audio 3D maximale, en m.")]
+        [Min(0.1f)] public float impactAudioMaxDistance = 25f;
 
         [Header("Modèle provisoire (cylindre)")]
         [Tooltip("Rayon du cylindre, en m.")]

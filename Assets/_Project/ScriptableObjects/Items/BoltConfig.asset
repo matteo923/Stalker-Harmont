@@ -15,13 +15,31 @@ MonoBehaviour:
   mass: 0.05
   linearDamping: 0.05
   angularDamping: 0.5
-  bounciness: 0.45
+  bounciness: 0.35
   dynamicFriction: 0.4
   staticFriction: 0.5
   layerName: Projectile
+  impactNoiseRadius: 6
+  impactMinSpeed: 0.8
+  impactFullSpeed: 12
+  impactSoundCooldown: 0.12
+  impactVolume: {x: 0.15, y: 1}
+  impactPitch: {x: 1.15, y: 0.95}
+  impactPitchJitter: 0.06
+  impactAudioMinDistance: 1
+  impactAudioMaxDistance: 25
   radius: 0.012
   length: 0.05
   maxActive: 40
+  minThrowSpeed: 7
+  maxThrowSpeed: 15
+  chargeDuration: 1
+  aimDistance: 100
+  throwSpin: 10
+  showPreview: 1
+  previewMaxTime: 2
+  previewWidth: 0.02
+  previewColor: {r: 1, g: 0.85, b: 0.4, a: 0.6}
   testLaunchSpeed: 8
   testLaunchPitch: 25
   testSpin: 10

@@ -83,6 +83,7 @@ namespace Harmont.Items
             go.AddComponent<Rigidbody>();
             var bolt = go.AddComponent<BoltProjectile>();
             bolt.Configure(config, this, material);
+            go.AddComponent<BoltImpact>().Configure(config);
             return bolt;
         }
 

@@ -20,7 +20,10 @@ Dossiers : Art/{Models,Textures,Materials,Animations,VFX}, Audio, Prefabs, Scene
 Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Editor},
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime), couvre Scripts/ sauf Editor
-- `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime)
+- `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, URP Core/Universal ; define HARMONT_URP si URP présent)
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
+- `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m), assigne Graphics et Quality (réexécutable)
+- `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)
+- `Settings/Harmont_URP_Renderer.asset` — Universal Renderer Forward+ (généré par Setup URP)
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/PlayMode/Harmont.Tests.PlayMode.asmdef` — tests PlayMode (contrainte UNITY_INCLUDE_TESTS)

@@ -20,8 +20,13 @@ namespace Harmont.Editor
         const string CrosshairName = "Crosshair";
         const string DotSprite = "UI/Skin/Knob.psd";
 
+        const string BatteryName = "FlashlightBattery";
         const float CrosshairSize = 6f;
         static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.7f);
+        static readonly Vector2 BatterySize = new Vector2(120f, 12f);
+        static readonly Vector2 BatteryMargin = new Vector2(40f, 40f);
+        const float BatteryPadding = 2f;
+        static readonly Color BatteryBackgroundColor = new Color(0f, 0f, 0f, 0.5f);
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -57,6 +62,7 @@ namespace Harmont.Editor
             scaler.referenceResolution = new Vector2(1920f, 1080f);
 
             BuildCrosshair(root.transform);
+            BuildBatteryGauge(root.transform);
             BuildPauseLabel(root.transform);
             return root;
         }
@@ -77,6 +83,46 @@ namespace Harmont.Editor
             image.enabled = false;
 
             go.AddComponent<Crosshair>();
+        }
+
+        /// <summary>Jauge de batterie de la lampe en bas à gauche : fond sombre, remplissage piloté par FlashlightBatteryDisplay.</summary>
+        static void BuildBatteryGauge(Transform parent)
+        {
+            var go = new GameObject(BatteryName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+            rect.anchoredPosition = BatteryMargin;
+            rect.sizeDelta = BatterySize;
+            var background = go.AddComponent<Image>();
+            background.color = BatteryBackgroundColor;
+            background.raycastTarget = false;
+            var group = go.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.interactable = group.blocksRaycasts = false;
+
+            var area = new GameObject("FillArea", typeof(RectTransform));
+            area.transform.SetParent(go.transform, false);
+            var areaRect = (RectTransform)area.transform;
+            areaRect.anchorMin = Vector2.zero;
+            areaRect.anchorMax = Vector2.one;
+            areaRect.offsetMin = new Vector2(BatteryPadding, BatteryPadding);
+            areaRect.offsetMax = new Vector2(-BatteryPadding, -BatteryPadding);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            fillGo.transform.SetParent(area.transform, false);
+            var fillRect = (RectTransform)fillGo.transform;
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
+            var fillImage = fillGo.AddComponent<Image>();
+            fillImage.raycastTarget = false;
+
+            var display = go.AddComponent<FlashlightBatteryDisplay>();
+            var so = new SerializedObject(display);
+            so.FindProperty("fill").objectReferenceValue = fillRect;
+            so.FindProperty("fillGraphic").objectReferenceValue = fillImage;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void BuildPauseLabel(Transform parent)

@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1bd450770ae55b54e9a34ac2ca7b7eac, type: 3}
+  m_Name: FlashlightConfig
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.FlashlightConfig
+  batteryCapacity: 600
+  startCharge: 1
+  lowThreshold: 0.15
+  emptyIntensityFactor: 0.3
+  flickerIntervalAtThreshold: {x: 3, y: 6}
+  flickerIntervalNearEmpty: {x: 0.4, y: 1.2}
+  flickerForce: {x: 0.4, y: 0.9}
+  flickerDuration: {x: 0.2, y: 0.6}

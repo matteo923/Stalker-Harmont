@@ -6,6 +6,8 @@ namespace Harmont.Items
     /// <summary>
     /// Lampe torche : spot à ombres douces et cookie généré, orientée vers le point visé par la caméra.
     /// Allumée/éteinte par l'action Flashlight. Flicker() la fait vaciller, Illuminates() teste si un point est éclairé.
+    /// Batterie (FlashlightConfig) : se vide lampe allumée, faiblit et scintille sous le seuil, éteint la lampe à zéro ;
+    /// Recharge(secondes) la remplit.
     /// </summary>
     [RequireComponent(typeof(Light))]
     public sealed class Flashlight : MonoBehaviour
@@ -14,6 +16,8 @@ namespace Harmont.Items
         const float MinFlickerFactor = 0.02f;
 
         [SerializeField] PlayerInputReader input;
+        [Tooltip("Réglages de batterie ; sans config, la batterie est infinie.")]
+        [SerializeField] FlashlightConfig config;
         [Tooltip("Transform de la caméra rendue : origine et direction de la visée.")]
         [SerializeField] Transform viewReference;
 
@@ -37,9 +41,17 @@ namespace Harmont.Items
         Texture2D _cookie;
         bool _isOn;
         float _flickerForce, _flickerDuration, _flickerRemaining, _flickerSeed;
+        float _charge, _nextLowFlicker;
 
         public bool IsOn => _isOn;
         public float Range => range;
+        public bool HasBattery => config != null;
+        /// <summary>Charge restante, en secondes d'éclairage.</summary>
+        public float Charge => _charge;
+        /// <summary>Charge restante, fraction 0..1 de la capacité (1 sans batterie).</summary>
+        public float Charge01 => config != null ? _charge / config.batteryCapacity : 1f;
+        public bool IsBatteryLow => config != null && Charge01 < config.lowThreshold;
+        public bool IsBatteryEmpty => config != null && _charge <= 0f;
 
         void Awake()
         {
@@ -53,6 +65,8 @@ namespace Harmont.Items
             _light.intensity = intensity;
             _light.shadows = LightShadows.Soft;
             _light.cookie = _cookie;
+            if (config != null) _charge = config.batteryCapacity * config.startCharge;
+            else Debug.LogWarning("[Harmont] Flashlight : FlashlightConfig manquante, batterie infinie.", this);
             SetOn(startOn);
         }
 
@@ -73,10 +87,19 @@ namespace Harmont.Items
 
         public void Toggle() => SetOn(!_isOn);
 
+        /// <summary>Allume ou éteint ; ne s'allume pas batterie vide.</summary>
         public void SetOn(bool on)
         {
-            _isOn = on;
-            if (_light != null) _light.enabled = on;
+            _isOn = on && !IsBatteryEmpty;
+            if (_light != null) _light.enabled = _isOn;
+        }
+
+        /// <summary>Ajoute des secondes d'éclairage à la batterie, plafonnées à sa capacité.</summary>
+        public void Recharge(float seconds)
+        {
+            if (config == null || seconds <= 0f) return;
+            _charge = Mathf.Min(config.batteryCapacity, _charge + seconds);
+            _nextLowFlicker = 0f;
         }
 
         /// <summary>Fait vaciller la lampe : force 0..1 (1 = coupures franches), pendant durée secondes.</summary>
@@ -95,7 +118,7 @@ namespace Harmont.Items
         /// <summary>Vrai si la lampe est allumée et que le point est dans son cône, à portée et non masqué.</summary>
         public bool Illuminates(Vector3 point)
         {
-            if (!_isOn || _light == null || _light.intensity <= intensity * MinFlickerFactor) return false;
+            if (!_isOn || _light == null || _light.intensity <= BaseIntensity() * MinFlickerFactor) return false;
 
             Vector3 origin = transform.position;
             Vector3 toPoint = point - origin;
@@ -111,6 +134,7 @@ namespace Harmont.Items
 
         void LateUpdate()
         {
+            UpdateBattery();
             UpdateAim();
             UpdateFlicker();
         }
@@ -134,11 +158,42 @@ namespace Harmont.Items
             transform.rotation = Quaternion.Slerp(transform.rotation, goal, t);
         }
 
+        void UpdateBattery()
+        {
+            if (!_isOn || config == null) return;
+
+            _charge = Mathf.Max(0f, _charge - Time.deltaTime);
+            if (_charge <= 0f)
+            {
+                SetOn(false);
+                return;
+            }
+
+            if (!IsBatteryLow) return;
+            _nextLowFlicker -= Time.deltaTime;
+            if (_nextLowFlicker > 0f) return;
+
+            float severity = LowBatterySeverity();
+            Flicker(Mathf.Lerp(config.flickerForce.x, config.flickerForce.y, severity),
+                Random.Range(config.flickerDuration.x, config.flickerDuration.y));
+            Vector2 a = config.flickerIntervalAtThreshold, b = config.flickerIntervalNearEmpty;
+            _nextLowFlicker = Random.Range(Mathf.Lerp(a.x, b.x, severity), Mathf.Lerp(a.y, b.y, severity));
+        }
+
+        /// <summary>0 au seuil de batterie faible, 1 batterie vide.</summary>
+        float LowBatterySeverity() =>
+            config.lowThreshold <= 0f ? 0f : 1f - Mathf.Clamp01(Charge01 / config.lowThreshold);
+
+        /// <summary>Intensité hors vacillement : réduite progressivement sous le seuil de batterie faible.</summary>
+        float BaseIntensity() =>
+            IsBatteryLow ? intensity * Mathf.Lerp(1f, config.emptyIntensityFactor, LowBatterySeverity()) : intensity;
+
         void UpdateFlicker()
         {
+            float baseIntensity = BaseIntensity();
             if (_flickerRemaining <= 0f)
             {
-                _light.intensity = intensity;
+                _light.intensity = baseIntensity;
                 return;
             }
 
@@ -148,7 +203,7 @@ namespace Harmont.Items
             float factor = 1f - force * n;
             // Coupures brèves, plus fréquentes avec la force.
             if (Random.value < force * 0.15f) factor *= 0.1f;
-            _light.intensity = intensity * Mathf.Max(MinFlickerFactor * 0.5f, factor);
+            _light.intensity = baseIntensity * Mathf.Max(MinFlickerFactor * 0.5f, factor);
         }
 
         float CurrentFlickerForce() =>

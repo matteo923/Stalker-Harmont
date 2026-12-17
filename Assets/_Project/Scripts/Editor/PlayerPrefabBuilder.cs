@@ -21,6 +21,8 @@ namespace Harmont.Editor
         const string ConfigFolder = "Assets/_Project/ScriptableObjects/Player";
         const string MotorConfigPath = ConfigFolder + "/PlayerMotorConfig.asset";
         const string CameraConfigPath = ConfigFolder + "/CameraConfig.asset";
+        const string ItemsConfigFolder = "Assets/_Project/ScriptableObjects/Items";
+        const string FlashlightConfigPath = ItemsConfigFolder + "/FlashlightConfig.asset";
 
         const string PlayerLayer = "Player";
         const string EnvironmentLayer = "Environment";
@@ -45,12 +47,14 @@ namespace Harmont.Editor
 
             EnsureFolder(PrefabFolder);
             EnsureFolder(ConfigFolder);
+            EnsureFolder(ItemsConfigFolder);
 
             var motorConfig = LoadOrCreate<PlayerMotorConfig>(MotorConfigPath, null);
             var cameraConfig = LoadOrCreate<CameraConfig>(CameraConfigPath,
                 c => c.obstacleLayers = 1 << environmentLayer);
+            var flashlightConfig = LoadOrCreate<FlashlightConfig>(FlashlightConfigPath, null);
 
-            GameObject root = BuildHierarchy(playerLayer, motorConfig, cameraConfig);
+            GameObject root = BuildHierarchy(playerLayer, motorConfig, cameraConfig, flashlightConfig);
             try
             {
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
@@ -69,7 +73,8 @@ namespace Harmont.Editor
             Debug.Log($"[Harmont] Build Player : {PrefabPath} généré.");
         }
 
-        static GameObject BuildHierarchy(int playerLayer, PlayerMotorConfig motorConfig, CameraConfig cameraConfig)
+        static GameObject BuildHierarchy(int playerLayer, PlayerMotorConfig motorConfig, CameraConfig cameraConfig,
+            FlashlightConfig flashlightConfig)
         {
             var root = new GameObject("Player") { layer = playerLayer };
 
@@ -141,6 +146,7 @@ namespace Harmont.Editor
             var flashlight = flashlightGo.AddComponent<Flashlight>();
             SetReferences(flashlight,
                 ("input", input),
+                ("config", flashlightConfig),
                 ("viewReference", cameraGo.transform));
             var flashlightSo = new SerializedObject(flashlight);
             flashlightSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);

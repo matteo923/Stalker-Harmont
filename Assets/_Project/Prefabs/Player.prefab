@@ -421,6 +421,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.Flashlight
   input: {fileID: 5449952055588419155}
+  config: {fileID: 11400000, guid: b870434f25bae56409ccfbefba764d7e, type: 2}
   viewReference: {fileID: 4506882472922230121}
   range: 18
   outerAngle: 55

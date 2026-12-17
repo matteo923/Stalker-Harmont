@@ -26,6 +26,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)
 - `Scripts/Editor/PlayerPrefabBuilder.cs` — menu Tools/Harmont/Build Player : crée les SO joueur manquants et (ré)écrit Prefabs/Player.prefab (capsule + repère, mouvement, caméra Cinemachine)
 - `Scripts/Editor/TestRoomBuilder.cs` — menu Tools/Harmont/Build Test Room : (ré)écrit Scenes/TestRoom.unity (sol 30 m, pièce à porte, couloir 1,2 m, escalier, rampe 30°, NavMeshSurface cuite, lumière faible, Player)
+- `Scripts/Editor/BuildScript.cs` — menu Tools/Harmont/Build Local et `-executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint Sxx]` : build de l'OS courant dans Builds/Harmont_<sprint>/, scènes listées dans le script (TestRoom)
 - `Scripts/Player/PlayerInputReader.cs` — seul point d'accès aux entrées : Move, Look (+ IsLookFromPointer), IsRunning, IsAiming, IsThrowHeld + événements des actions ponctuelles de la map Player
 - `Scripts/Player/PlayerMotorConfig.cs` — ScriptableObject déplacement : capsule 1,8 × 0,3, marche 1,6 m/s, accél. 8, décél. 12, rotation 540°/s, gravité -20, force au sol -2
 - `Scripts/Player/PlayerMotor.cs` — marche CharacterController relative à la caméra (pas de saut), modificateurs de vitesse nommés (Add/RemoveSpeedModifier)

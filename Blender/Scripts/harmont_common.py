@@ -136,3 +136,50 @@ def transforms_applied(obj, tol=1e-5):
 def origin_on_ground(obj, tol=1e-5):
     """Vrai si le point le plus bas du mesh est à z = 0 en local."""
     return abs(min(v.co.z for v in obj.data.vertices)) < tol
+
+
+# --- Export ------------------------------------------------------------------
+
+def export_fbx(filepath, objects=None):
+    """Exporte en FBX pour Unity : rotation 0, échelle 1, avant de l'asset vers +Z.
+
+    L'avant d'un asset est -Y dans Blender (vue de face). Les objets passés (par défaut tous
+    les meshes de la scène, avec leurs enfants) doivent avoir leurs transformations appliquées
+    et des noms conformes ; sinon ValueError. Crée le dossier cible si besoin.
+    """
+    import os
+
+    objects = list(objects) if objects is not None else [
+        o for o in bpy.data.objects if o.type == "MESH"]
+    if not objects:
+        raise ValueError("export_fbx : aucun objet à exporter")
+    errors = [f"'{o.name}' : rotation/échelle non appliquées"
+              for o in objects if o.type == "MESH" and not transforms_applied(o)]
+    errors += check_names()
+    if errors:
+        raise ValueError("export_fbx : " + " ; ".join(errors))
+
+    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+
+    bpy.ops.export_scene.fbx(
+        filepath=filepath,
+        use_selection=True,
+        object_types={"MESH", "ARMATURE", "EMPTY"},
+        global_scale=1.0,
+        apply_unit_scale=True,
+        apply_scale_options="FBX_SCALE_ALL",  # 1 m Blender = 1 m Unity, échelle 1
+        axis_forward="-Z",
+        axis_up="Y",
+        bake_space_transform=True,  # conversion d'axes dans les sommets : rotation 0 dans Unity
+        use_mesh_modifiers=True,
+        mesh_smooth_type="FACE",
+        use_tspace=False,
+        add_leaf_bones=False,
+        bake_anim=False,
+        path_mode="AUTO",
+    )
+    return filepath

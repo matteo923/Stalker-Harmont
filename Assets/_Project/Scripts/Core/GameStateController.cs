@@ -1,0 +1,138 @@
+using Harmont.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Harmont.Core
+{
+    public enum GameState
+    {
+        Playing,
+        Paused,
+        Inventory,
+        Reading,
+        Dead
+    }
+
+    /// <summary>Publié sur l'EventBus à chaque changement d'état de jeu.</summary>
+    public readonly struct GameStateChanged
+    {
+        public readonly GameState previous;
+        public readonly GameState current;
+
+        public GameStateChanged(GameState previous, GameState current)
+        {
+            this.previous = previous;
+            this.current = current;
+        }
+    }
+
+    /// <summary>
+    /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture. La mort fige le jeu.
+    /// </summary>
+    public sealed class GameStateController : MonoBehaviour
+    {
+        const string PlayerMapName = "Player";
+        const string UIMapName = "UI";
+        const string PauseActionName = "Pause";
+
+        [SerializeField] PlayerInputReader input;
+        [Tooltip("Objet affiché uniquement en pause (texte « Pause »).")]
+        [SerializeField] GameObject pauseLabel;
+
+        InputActionMap _playerMap, _uiMap;
+        InputAction _pauseAction;
+
+        public GameState Current { get; private set; } = GameState.Playing;
+
+        void Awake()
+        {
+            if (input == null) input = FindAnyObjectByType<PlayerInputReader>();
+
+            InputActionAsset asset = InputSystem.actions;
+            if (asset != null)
+            {
+                _playerMap = asset.FindActionMap(PlayerMapName, true);
+                _uiMap = asset.FindActionMap(UIMapName, true);
+                _pauseAction = _playerMap.FindAction(PauseActionName, true);
+            }
+            else
+            {
+                Debug.LogError("[GameStateController] Aucune action project-wide (Tools/Harmont/Setup Input).", this);
+            }
+        }
+
+        void OnEnable()
+        {
+            if (input != null) input.PausePressed += OnPausePressed;
+            EventBus.Subscribe<PlayerDied>(OnPlayerDied);
+        }
+
+        void OnDisable()
+        {
+            if (input != null) input.PausePressed -= OnPausePressed;
+            EventBus.Unsubscribe<PlayerDied>(OnPlayerDied);
+        }
+
+        void Start() => Apply(Current);
+
+        void OnDestroy()
+        {
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        /// <summary>Change d'état ; sans effet si identique ou si le joueur est mort.</summary>
+        public void SetState(GameState next)
+        {
+            if (next == Current || Current == GameState.Dead) return;
+
+            GameState previous = Current;
+            Current = next;
+            Apply(next);
+            EventBus.Publish(new GameStateChanged(previous, next));
+        }
+
+        public void TogglePause()
+        {
+            switch (Current)
+            {
+                case GameState.Playing: SetState(GameState.Paused); break;
+                case GameState.Paused:
+                case GameState.Inventory:
+                case GameState.Reading: SetState(GameState.Playing); break;
+            }
+        }
+
+        void OnPausePressed() => TogglePause();
+        void OnPlayerDied(PlayerDied _) => SetState(GameState.Dead);
+
+        void Apply(GameState state)
+        {
+            bool playing = state == GameState.Playing;
+
+            Time.timeScale = state == GameState.Paused || state == GameState.Dead ? 0f : 1f;
+            Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !playing;
+
+            if (_playerMap != null)
+            {
+                if (playing)
+                {
+                    _uiMap.Disable();
+                    _playerMap.Enable();
+                }
+                else
+                {
+                    _playerMap.Disable();
+                    _uiMap.Enable();
+                    // Échap doit rester actif pour sortir de la pause / des menus.
+                    if (state != GameState.Dead) _pauseAction.Enable();
+                }
+            }
+
+            if (pauseLabel != null) pauseLabel.SetActive(state == GameState.Paused);
+        }
+    }
+}

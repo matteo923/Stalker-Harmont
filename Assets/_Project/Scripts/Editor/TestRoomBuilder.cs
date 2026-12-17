@@ -1,9 +1,12 @@
+using Harmont.Core;
+using Harmont.Player;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Harmont.Editor
 {
@@ -86,6 +89,8 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
 
+            BuildGameState(player);
+
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError($"[Harmont] Build Test Room : échec de l'enregistrement de {ScenePath}.");
@@ -94,6 +99,41 @@ namespace Harmont.Editor
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[Harmont] Build Test Room : {ScenePath} généré.");
+        }
+
+        /// <summary>GameStateController + Canvas avec le texte « Pause » (masqué hors pause).</summary>
+        static void BuildGameState(GameObject player)
+        {
+            var root = new GameObject("GameState");
+
+            var canvasGo = new GameObject("HUD", typeof(RectTransform));
+            canvasGo.transform.SetParent(root.transform, false);
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+            var labelGo = new GameObject("PauseLabel", typeof(RectTransform));
+            labelGo.transform.SetParent(canvasGo.transform, false);
+            var rect = (RectTransform)labelGo.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var text = labelGo.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.text = "Pause";
+            text.fontSize = 72;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            labelGo.SetActive(false);
+
+            var controller = root.AddComponent<GameStateController>();
+            var so = new SerializedObject(controller);
+            so.FindProperty("input").objectReferenceValue = player.GetComponent<PlayerInputReader>();
+            so.FindProperty("pauseLabel").objectReferenceValue = labelGo;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void SetupLighting()

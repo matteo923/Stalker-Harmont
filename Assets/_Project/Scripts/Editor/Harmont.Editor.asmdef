@@ -4,6 +4,7 @@
     "references": [
         "Harmont.Runtime",
         "Unity.InputSystem",
+        "UnityEngine.UI",
         "Unity.Cinemachine",
         "Unity.AI.Navigation",
         "Unity.RenderPipelines.Core.Runtime",

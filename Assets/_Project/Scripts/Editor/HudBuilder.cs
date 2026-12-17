@@ -1,3 +1,4 @@
+using Harmont.Core.Rendering;
 using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -10,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -66,6 +67,7 @@ namespace Harmont.Editor
         static readonly Color RetryButtonColor = new Color(0.2f, 0.2f, 0.2f, 1f);
         const int RetryFontSize = 32;
         const string EventSystemName = "EventSystem";
+        const string RetroResolutionName = "RetroResolution";
 
         const string DamageFeedbackName = "DamageFeedback";
         const string FeedbackConfigFolder = "Assets/_Project/ScriptableObjects/UI";
@@ -116,6 +118,7 @@ namespace Harmont.Editor
             BuildDebugOverlay(root.transform);
             BuildDamageFeedback(root.transform);
             BuildEventSystem(root.transform);
+            BuildRetroResolution(root.transform);
             return root;
         }
 
@@ -137,6 +140,14 @@ namespace Harmont.Editor
             var so = new SerializedObject(feedback);
             so.FindProperty("config").objectReferenceValue = config;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Pixellisation de la 3D (échelle de rendu, agrandissement au plus proche voisin) ; l'overlay reste net.</summary>
+        static void BuildRetroResolution(Transform parent)
+        {
+            var go = new GameObject(RetroResolutionName);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<RetroResolution>();
         }
 
         /// <summary>EventSystem du HUD : InputSystemUIInputModule (actions UI project-wide) pour les boutons.</summary>

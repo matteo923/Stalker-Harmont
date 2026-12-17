@@ -18,6 +18,13 @@ Survival-horror TPS solo, Unity URP + Blender. Un ticket par chat (Sxx-Tyy).
 - Tests : `unity command test run --mode editor [--filter X]` (`test list` pour lister)
 - Menu : `unity command editor invoke_menu --path "Tools/Harmont/..."`
 
+## Blender (S05)
+- Blender 5.3.1 (pas de 5.2 LTS installée) : `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`
+- Sans interface : `& "<blender.exe>" --background --factory-startup --python-exit-code 1 --python <script.py>`
+  (`--python-exit-code` avant `--python`, sinon une exception sort en 0)
+- Conventions communes : `Blender/Scripts/harmont_common.py` (mètres, transformations appliquées,
+  origine au sol, préfixes SM_, SK_, T_, M_)
+
 ## Code
 - Namespace `Harmont.<Module>`.
 - API Unity 6 uniquement : Input System, `Unity.Cinemachine`, `Rigidbody.linearVelocity`,

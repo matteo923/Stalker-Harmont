@@ -12,7 +12,8 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
 
 ## Blender/
-- `Blender/Scripts/` — scripts Python Blender (vide)
+- `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_ et contrôle des noms
+- `Blender/Scripts/test_harmont_common.py` — test sans interface de harmont_common (code de sortie 0 = OK)
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/

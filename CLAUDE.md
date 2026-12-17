@@ -10,6 +10,13 @@ Survival-horror TPS solo, Unity URP + Blender. Un ticket par chat (Sxx-Tyy).
 - Input : `activeInputHandler: 1` (nouvel Input System seul)
 - Pas encore installés : cinemachine, ai.navigation, visualeffectgraph, test-framework
 
+## Pilotage Editor (Unity CLI + com.unity.pipeline 1.1.0, pas de MCP)
+- Ouvrir/attendre : `unity open .` puis `unity status --until-ready` ; `unity command editor set_auto_tick --enabled true`
+- Compiler : `unity recompile` (erreurs listées, vide = OK)
+- Console : `unity command console status` (groundTruth.consoleErrors = 0) ; `unity command console get --level error`
+- Tests : `unity command test run --mode editor [--filter X]` (`test list` pour lister)
+- Menu : `unity command editor invoke_menu --path "Tools/Harmont/..."`
+
 ## Code
 - Namespace `Harmont.<Module>`.
 - API Unity 6 uniquement : Input System, `Unity.Cinemachine`, `Rigidbody.linearVelocity`,

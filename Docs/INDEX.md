@@ -12,6 +12,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/kit_ground_preview.png` — planche du kit de sol : les 5 pièces en ombrage ambiant seul et une rue de 4 m assemblée et texturée (gen_kit_ground.py)
 - `Docs/props_preview.png` — planche du mobilier de rue : les 6 pièces en ombrage ambiant seul puis texturées, repère de 1,8 m (gen_props_street.py)
 - `Docs/car_wreck_preview.png` — planche de l'épave de voiture : ombrage ambiant seul, texturée 3/4 avant et 3/4 arrière, repère de 1,8 m (gen_car_wreck.py)
+- `Docs/bar_facade_preview.png` — planche de la façade du bar assemblée au kit (pièce 8 × 4 m), de nuit, support d'enseigne et néon de démonstration (gen_bar_facade.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -21,15 +22,16 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/make_test_cube.py` — cube de test 1 m + flèche avant, exporté en Art/Models/Test/SM_TestCube.fbx
 - `Blender/Scripts/test_harmont_common.py` — test sans interface de harmont_common (code de sortie 0 = OK)
 - `Blender/Scripts/gen_textures.py` — 8 textures raccordables 256 × 256 (T_Concrete, T_Brick, T_Wood, T_RustedMetal, T_Asphalt, T_Plaster, T_Earth, T_CorrugatedSheet), 32 couleurs, tramage Bayer 4 × 4, graine fixe, contrôle des raccords ; écrit Art/Textures/T_*.png et Docs/textures_preview.png
-- `Blender/Scripts/gen_kit_walls.py` — kit modulaire de murs sur grille de 1 m (plein, fenêtre, porte, angle ; 2 × 3 × 0,2 m), < 800 triangles par pièce, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage sans jour ; écrit Art/Models/Kit/SM_KitWall_*.fbx et Docs/kit_walls_preview.png
+- `Blender/Scripts/gen_kit_walls.py` — kit modulaire de murs sur grille de 1 m (plein, fenêtre, porte, angle ; 2 × 3 × 0,2 m), < 800 triangles par pièce, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage sans jour ; écrit Art/Models/Kit/SM_KitWall_*.fbx et Docs/kit_walls_preview.png ; importable (main sous garde __main__)
 - `Blender/Scripts/gen_kit_ground.py` — kit modulaire de sol sur la même grille (chaussée 2 × 2, trottoir 2 × 2, bordure, caniveau, marche 2 × 1 ; sommets sur sous-grille de 0,25 m), < 800 triangles, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage d'une rue sans superposition ni jour ; écrit Art/Models/Kit/SM_KitGround_*.fbx et Docs/kit_ground_preview.png
 - `Blender/Scripts/gen_props_street.py` — mobilier de rue (lampadaire, poubelle, caisse, tonneau, banc, tuyau) aux règles du kit : < 800 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôles de fermeture, densité UV et gabarit des colliders ; écrit Art/Models/Props/SM_Prop_*.fbx et Docs/props_preview.png
 - `Blender/Scripts/gen_car_wreck.py` — épave de berline soviétique générique des années 70-80 (trois volumes, double optique ronde, sans marque ; vitres absentes, capot entrouvert, roue avant gauche absente, caisse inclinée sur le tambour) aux règles du kit : < 1 500 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, collider COL_ de 2 volumes ; écrit Art/Models/Props/SM_Prop_CarWreck.fbx et Docs/car_wreck_preview.png
+- `Blender/Scripts/gen_bar_facade.py` — façade du bar de 6 m sur la grille du kit (importe gen_kit_walls : mêmes cellules et coupures) : porte centrale, deux vitrines, enfants SM_BarFacade_Joinery (menuiseries), _Glass (vitres UV 0-1), _Awning (auvent de tôle ondulée, lambrequin, consoles), collider COL_ d'une boîte ; support d'enseigne de toit SM_Prop_SignBracket (cadre en treillis 5 × 1,2 m, panneau de tôle, jambes de force, transformateur) ; contrôle d'assemblage d'une pièce 8 × 4 m (70 faces de contact, aucune arête ouverte, teinte des raccords) ; écrit Art/Models/Facades/SM_BarFacade.fbx, Art/Models/Props/SM_Prop_SignBracket.fbx et Docs/bar_facade_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
-Dossiers : Art/{Models,Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
-Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Editor},
+Dossiers : Art/{Models/{Kit,Props,Facades},Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
+Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Places,Editor},
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
@@ -45,6 +47,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Editor/MaterialBuilder.cs` — menu Tools/Harmont/Build Materials : un matériau M_<nom> en Harmont/RetroLit (_BaseMap = T_<nom>) par texture T_ de Art/Textures, dans Art/Materials ; matériau existant mis à jour sans changer de GUID (réexécutable)
 - `Scripts/Editor/NightVolumeBuilder.cs` — menu Tools/Harmont/Build Night Volume : crée ou met à jour Settings/Volume_Harmont_Night.asset sans changer de GUID (réexécutable)
 - `Scripts/Editor/DevLookBuilder.cs` — menu Tools/Harmont/Build Dev Look : (ré)écrit Scenes/Dev_Look.unity (cour 32 × 12 m en 8 travées de 4 m, une par matériau M_* au sol et sur les murs nord/sud, dalles de 2 m, murs est/ouest en béton, 2 lampadaires spot sodium ombrés + StreetLampBulb.mat créé si absent, lune, Player, GameState + HUD, BoltPool, Volume global Volume_Harmont_Night ; brouillard par la feature du Renderer)
+- `Scripts/Editor/BarFacadeBuilder.cs` — menu Tools/Harmont/Build Bar Facade : (ré)écrit Prefabs/BarFacade.prefab (SM_BarFacade en M_Plaster, menuiseries M_Wood, auvent M_CorrugatedSheet, vitres BarWindowGlass sans ombre, SM_Prop_SignBracket en M_RustedMetal posé à 3 m, NeonSign + Glow + 2 lumières néon placées pour le texte, 2 lumières de vitrine dans la salle, sonde de réflexion temps réel au réveil) ; crée si absents PlaceName_Bar (« Borscht »), NeonSignConfig_Bar et les matériaux NeonTube, NeonGlow, BarWindowGlass
 - `Art/Materials/M_*.mat` — 8 matériaux Harmont/RetroLit des textures T_* (créés par Build Materials)
 - `Art/Textures/T_*.png` — textures de base 256 × 256 générées par Blender/Scripts/gen_textures.py
 - `Scripts/Core/EventBus.cs` — bus d'événements statique typé (Subscribe/Unsubscribe/Publish/Clear), vidé par SubsystemRegistration
@@ -60,6 +63,10 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Core/Rendering/RetroResolution.cs` — pixellisation : échelle de rendu de l'asset URP actif (RetroScale Full 1 / TwoThirds 0,66 / Half 0,5, 0,66 par défaut) agrandie au plus proche voisin (SetUpscaler « unity.point ») ; UI Overlay nette ; F3 fait défiler les modes (Editor et builds de dev) ; échelle restaurée à la désactivation ; posé sur le HUD
 - `Scripts/Core/IInteractable.cs` — interface des objets interactifs : Prompt, CanInteract(acteur), Interact(acteur)
 - `Scripts/Core/DebugInteractable.cs` — IInteractable de test : alterne la couleur du cube et l'écrit dans la console
+- `Scripts/Places/PlaceNameData.cs` — ScriptableObject nom de lieu : DisplayName ; événement Changed levé par OnValidate (modification dans l'Editor)
+- `Scripts/Places/NeonSignConfig.cs` — ScriptableObject enseigne néon : couleur, émission HDR et blanc du coeur, rayon et faces des tubes, hauteur des lettres (0,7 m), largeur max (4,6 m), espacement, gaine de lueur (rayon, intensité, décroissance), lumières projetées (intensité, portée, avance), grésillement et coupures ; Revision + Changed à chaque OnValidate
+- `Scripts/Places/NeonStrokeFont.cs` — police à un trait pour néon (A-Z, 0-9, - . ' ! espace ; minuscules converties), grille 4 × 6 à coins chanfreinés, sans donnée statique
+- `Scripts/Places/NeonSign.cs` — enseigne néon [ExecuteAlways] : génère les tubes (miters, coupure aux virages serrés, embouts) et la gaine de lueur depuis le texte d'un PlaceNameData, lisible depuis +Z, réduit au-delà de maxWidth ; se reconstruit quand le texte ou les réglages changent (événements Changed en Editor, comparaison en jeu) ; place les lumières projetées (LightLocalPosition) ; couleurs HDR en linéaire par MaterialPropertyBlock ; en jeu grésillement et coupures aléatoires (tubes, lueur, lumières)
 - `Scripts/Player/PlayerInputReader.cs` — seul point d'accès aux entrées : Move, Look (+ IsLookFromPointer), IsRunning, IsAiming, IsThrowHeld + événements des actions ponctuelles de la map Player
 - `Scripts/Player/PlayerMotorConfig.cs` — ScriptableObject déplacement : capsule 1,8 × 0,3, marche 1,6 m/s, course 3,6 m/s + bruit, endurance (5 s / 8 s / seuil 20 %), accél. 8, décél. 12, rotation 540°/s, gravité -20, force au sol -2
 - `Scripts/Player/PlayerMotor.cs` — marche CharacterController relative à la caméra (pas de saut), modificateurs de vitesse nommés (Add/RemoveSpeedModifier), course bloquée par PlayerStamina
@@ -92,6 +99,7 @@ Tests/{EditMode,PlayMode}.
 - `Shaders/WitchJelly.shader` — shader HLSL URP transparent non éclairé « Harmont/Anomalies/WitchJelly » : flaque vert pâle à bord circulaire irrégulier (UV de plan), veines en bruit monde, pulsation lente (4,5 s), lueur propre faible sans éclairer la scène, visible surtout sous 3 m (plancher 12 % au-delà de 7 m), brouillard
 - `Shaders/VolumetricFog.shader` — shader plein écran « Hidden/Harmont/VolumetricFog » : position monde depuis la profondeur, passe 0 en résolution réduite : raymarching caméra → scène en N pas au départ décalé par bruit entrelacé changeant à chaque image ; passe 1 : suréchantillonnage bilatéral par la profondeur (4 voisins, repli sur le plus proche, sans halo) mélangé en Blend One SrcAlpha ; densité décroissante avec la hauteur et modulée par un bruit 3D animé ; éclairage ambiant + lumière principale (ombres en cascades) + lumières Forward+ (lampadaires, lampe torche, ombres, cookies), phase de Henyey-Greenstein
 - `Shaders/HarmontRetroLit.shader` — shader HLSL URP opaque éclairé « Harmont/RetroLit » : _BaseMap × _BaseColor, émission (_EmissionMap × _EmissionColor HDR), Lambert seul + ambiance SH, lumière principale et additionnelles ombrées (Forward+ via LIGHT_LOOP_BEGIN, cookies), brouillard ; effets rétro neutres à 0 : _SnapResolution (accrochage écran des sommets, aussi en DepthOnly/DepthNormals), _AffineAmount (UV affines, 0,3), _UseVertexColor ; passes ForwardLit, ShadowCaster, DepthOnly, DepthNormals ; compatible SRP Batcher
+- `Shaders/NeonGlow.shader` — shader URP « Harmont/NeonGlow » : gaine de lueur du néon en faces arrière, opaque tramée (Bayer 4 × 4, densité selon l'angle de vue) et non éclairée ; passe DepthOnly pour que le brouillard volumétrique la traite à la distance de l'enseigne ; adoucie par le bloom
 - `Scripts/Audio/PlaceholderAudio.cs` — sons provisoires générés par AudioClip.Create (enum PlaceholderSound : MetalImpact, Hum, Heartbeat, Static), Get/Play2D, cache vidé à l'entrée en Play ; menu Tools/Harmont/Test Audio/* (en Play seulement)
 - `Scripts/UI/DebugOverlay.cs` — overlay de debug basculé par F1 (FPS, PV, vitesse, endurance, batterie, état du jeu) ; Editor et builds de développement seulement
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
@@ -109,12 +117,18 @@ Tests/{EditMode,PlayMode}.
 - `Scenes/AnomalyField.unity` — champ d'anomalies à traverser en sondant (généré par Build Field)
 - `Scenes/Dev_Look.unity` — scène de rendu : 8 matériaux, lampadaires, brouillard, profil de nuit (générée par Build Dev Look) ; ≈ 2,4 ms CPU / 1,1 ms GPU en build de dev 1080p (RTX 5050 portable)
 - `Art/Materials/StreetLampBulb.mat` — tête de lampadaire émissive (créé par Build Dev Look si absent)
+- `Art/Materials/NeonTube.mat`, `Art/Materials/NeonGlow.mat`, `Art/Materials/BarWindowGlass.mat` — tubes néon (Harmont/RetroLit, émission par NeonSign), lueur (Harmont/NeonGlow), vitres éclairées réfléchissantes (URP Lit lisse + émission chaude) (créés par Build Bar Facade si absents)
+- `Prefabs/BarFacade.prefab` — façade du bar avec support d'enseigne, enseigne néon PlaceName_Bar, lumières et sonde de réflexion (généré par Build Bar Facade)
+- `ScriptableObjects/Places/PlaceName_Bar.asset` — nom du bar affiché par l'enseigne (« Borscht », créé par Build Bar Facade si absent)
+- `ScriptableObjects/Places/NeonSignConfig_Bar.asset` — réglages de l'enseigne néon du bar (créé par Build Bar Facade si absent)
 - `ScriptableObjects/Anomalies/AnomalyConfig_{Gravity,WitchJelly,AngelHair}.asset` — volumes des anomalies du champ (créés par Build Field si absents)
 - `Art/Models/Test/SM_TestCube.fbx` — cube de test de l'export FBX (généré par make_test_cube.py)
 - `Art/Models/Kit/SM_KitWall_{Plain,Window,Door,Corner}.fbx` — kit de murs modulaire avec colliders COL_ (généré par gen_kit_walls.py)
 - `Art/Models/Kit/SM_KitGround_{Road,Sidewalk,Curb,Gutter,Step}.fbx` — kit de sol modulaire avec colliders COL_ (généré par gen_kit_ground.py)
 - `Art/Models/Props/SM_Prop_{StreetLamp,Bin,Crate,Barrel,Bench,Pipe}.fbx` — mobilier de rue avec colliders COL_ (généré par gen_props_street.py)
 - `Art/Models/Props/SM_Prop_CarWreck.fbx` — épave de voiture avec collider COL_ (généré par gen_car_wreck.py)
+- `Art/Models/Facades/SM_BarFacade.fbx` — façade du bar (6 m, grille du kit) avec menuiseries, vitres, auvent et collider COL_ (généré par gen_bar_facade.py)
+- `Art/Models/Props/SM_Prop_SignBracket.fbx` — support d'enseigne de toit avec collider COL_ (généré par gen_bar_facade.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)

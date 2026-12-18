@@ -445,4 +445,5 @@ def main():
     print(f"GEN_KIT_WALLS: OK planche {PREVIEW}")
 
 
-main()
+if __name__ == "__main__":  # importable par d'autres scripts (gen_bar_facade.py)
+    main()

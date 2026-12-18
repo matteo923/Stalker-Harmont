@@ -1,0 +1,587 @@
+using System.Collections.Generic;
+using Harmont.Core;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+#if HARMONT_URP
+using Harmont.Core.Rendering;
+using UnityEngine.Rendering;
+#endif
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Scenes/Harmont_Street.unity : rue de nuit de 60 m (axe +Z, de z = -30 à +30) au kit de sol
+    /// (trottoirs, bordures, caniveaux, chaussée de 4 m), façades de deux niveaux au kit de murs (portes
+    /// condamnées avec marche), façade du bar, mobilier, épave, lampadaires, flaques, brouillard volumétrique
+    /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord vers la zone de sortie
+    /// SceneExit (AnomalyField). Contrôle à la construction : sol sans trou sur toute la rue et trajet
+    /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre). Réexécutable.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class HarmontStreetBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Harmont Street";
+        const string SceneFolder = "Assets/_Project/Scenes";
+        const string ScenePath = SceneFolder + "/Harmont_Street.unity";
+        const string TargetScenePath = SceneFolder + "/AnomalyField.unity";
+        const string TargetSceneName = "AnomalyField";
+        const string ExitId = "Street_North";
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string KitFolder = "Assets/_Project/Art/Models/Kit";
+        const string PropsFolder = "Assets/_Project/Art/Models/Props";
+        const string MaterialsFolder = "Assets/_Project/Art/Materials";
+        const string PuddleMaterialPath = MaterialsFolder + "/Puddle.mat";
+        const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
+        const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_StreetFog.asset";
+        const string LitShader = "Universal Render Pipeline/Lit";
+        const string EnvironmentLayer = "Environment";
+        const int IgnoreRaycastLayer = 2;
+
+        // Rue : pièces de 2 m le long de Z, centres impairs de -29 à 29.
+        const float HalfLength = 30f;
+        const float Module = 2f;
+        const int Columns = (int)(HalfLength * 2f / Module);
+        const float WallLine = 6f;          // axe des façades (x = ±6)
+        const float WallBase = 0.25f;       // façades posées sur le trottoir
+        const float StoreyHeight = 3f;
+        const float RoadTop = 0.10f;
+        const float SidewalkTop = 0.25f;
+
+        /// <summary>Rangées de sol d'ouest en est : (pièce, x du centre) ; l'avant des pièces regarde la chaussée.</summary>
+        static readonly (string piece, float x)[] GroundRows =
+        {
+            ("Sidewalk", -5f), ("Curb", -3.5f), ("Gutter", -2.5f), ("Road", -1f),
+            ("Road", 1f), ("Gutter", 2.5f), ("Curb", 3.5f), ("Sidewalk", 5f),
+        };
+
+        static readonly string[] BuildingMaterials = { "Brick", "Plaster", "Concrete", "Plaster" };
+        const int BuildingModules = 4;      // immeubles de 8 m
+        const int WestDoorColumn = 6;       // porte condamnée côté ouest (z = -17)
+        const int EastDoorColumn = 24;      // porte condamnée côté est (z = 19)
+        const float DoorOpening = 1f;
+        const float DoorTop = 2.2f;
+        const float StepTop = 0.40f;
+
+        // Bar : côté est, z de 2 à 8 (colonnes 16 à 18), un seul niveau (enseigne sur le toit).
+        const int BarFirstColumn = 16;
+        const int BarColumns = 3;
+
+        // Impasse au nord : passage de 4 m (chaussée) jusqu'au fond z = 34, sortie dedans.
+        const float PassageHalfWidth = 2f;
+        const float PassageEnd = 34f;
+        const float PassageWallHeight = 4f;
+        const float BackdropOffset = 3f;    // fond aveugle 3 m derrière les façades
+        const float BackdropHeight = 7f;
+        const float Thickness = 0.2f;
+
+        static readonly Vector3 ExitZoneCenter = new Vector3(0f, 0f, 32.5f);
+        static readonly Vector3 ExitZoneSize = new Vector3(4f, 2.5f, 3f);
+        static readonly Vector3 ExitArrival = new Vector3(0.8f, RoadTop, 27.5f);
+
+        static readonly Vector3 PlayerSpawn = new Vector3(0.8f, RoadTop, -27f);
+
+        // Lampadaires : (côté -1 ouest / +1 est, z) ; mât au bord du trottoir, tête au-dessus du caniveau.
+        static readonly (int side, float z)[] Lamps = { (-1, -22f), (1, -10f), (-1, 2f), (1, 15f), (-1, 26f) };
+        const float LampX = 4.4f;
+
+        // Épave le long du caniveau ouest, légèrement de travers.
+        static readonly Vector3 WreckPosition = new Vector3(-2f, RoadTop, 9f);
+        const float WreckYaw = 174f;
+
+        /// <summary>Mobilier : (pièce, position au sol, cap en degrés).</summary>
+        static readonly (string piece, Vector3 position, float yaw)[] Props =
+        {
+            ("Bench", new Vector3(-5.3f, SidewalkTop, -12f), 90f),
+            ("Bin", new Vector3(-4.7f, SidewalkTop, -9.6f), 0f),
+            ("Crate", new Vector3(5.4f, SidewalkTop, -20.5f), 12f),
+            ("Crate", new Vector3(5.45f, SidewalkTop, -19.6f), -8f),
+            ("Barrel", new Vector3(4.8f, SidewalkTop, -18.9f), 0f),
+            ("Pipe", new Vector3(5.2f, SidewalkTop, -4f), -90f),
+            ("Bin", new Vector3(4.7f, SidewalkTop, 9.4f), 0f),
+            ("Barrel", new Vector3(-5.2f, SidewalkTop, 14f), 0f),
+            ("Barrel", new Vector3(-5.35f, SidewalkTop, 14.7f), 0f),
+            ("Crate", new Vector3(-5.3f, SidewalkTop, 20.8f), 30f),
+            ("Bench", new Vector3(5.3f, SidewalkTop, 23f), -90f),
+        };
+
+        /// <summary>Flaques : (centre, demi-axes, cap, graine) ; posées sur la chaussée ou le trottoir.</summary>
+        static readonly (Vector3 center, Vector2 radii, float yaw, int seed)[] Puddles =
+        {
+            (new Vector3(-0.6f, RoadTop, -24f), new Vector2(1.1f, 0.7f), 20f, 1),
+            (new Vector3(1.3f, RoadTop, -15.5f), new Vector2(0.8f, 0.5f), -35f, 2),
+            (new Vector3(-1.2f, RoadTop, -6f), new Vector2(1.4f, 0.9f), 75f, 3),
+            (new Vector3(0.9f, RoadTop, 1.5f), new Vector2(0.9f, 0.6f), 10f, 4),
+            (new Vector3(1.4f, RoadTop, 6.5f), new Vector2(1.2f, 0.6f), -60f, 5),
+            (new Vector3(-0.5f, RoadTop, 13f), new Vector2(1f, 0.75f), 40f, 6),
+            (new Vector3(0.6f, RoadTop, 21f), new Vector2(1.5f, 0.8f), -15f, 7),
+            (new Vector3(-4.6f, SidewalkTop, -2f), new Vector2(0.6f, 0.4f), 0f, 8),
+            (new Vector3(4.9f, SidewalkTop, 12f), new Vector2(0.7f, 0.45f), 50f, 9),
+        };
+        const int PuddleSegments = 20;
+        const float PuddleLift = 0.004f;
+        static readonly Color PuddleColor = new Color(0.025f, 0.028f, 0.032f);
+        const float PuddleSmoothness = 0.96f;
+
+        // Brouillard de la rue : plus dense et plus bas que les valeurs par défaut.
+        const float FogDensity = 0.05f;
+        const float FogBaseHeight = 0.5f;
+        const float FogHeightFalloff = 0.3f;
+        const float FogVolumePriority = 10f;
+
+        // Contrôle du trajet : capsule du joueur, marche du CharacterController.
+        const float PlayerRadius = 0.3f;
+        const float PlayerHeight = 1.8f;
+        const float MaxStep = 0.3f;
+        const float PathSampleStep = 0.2f;
+        const float GroundSampleStep = 0.5f;
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int environmentLayer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (environmentLayer < 0)
+            {
+                Debug.LogError("[Harmont] Build Harmont Street : layer Environment manquant (Tools/Harmont/Setup Project).");
+                return;
+            }
+
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (playerPrefab == null)
+            {
+                Debug.LogError($"[Harmont] Build Harmont Street : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
+                return;
+            }
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(TargetScenePath) == null)
+            {
+                Debug.LogError($"[Harmont] Build Harmont Street : {TargetScenePath} introuvable (Tools/Harmont/Build Field).");
+                return;
+            }
+            if (!CheckModels()) return;
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            // Prefabs écrits avant d'ouvrir la nouvelle scène.
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(StreetLampBuilder.PrefabPath) == null) StreetLampBuilder.Run();
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(BarFacadeBuilder.PrefabPath) == null) BarFacadeBuilder.Run();
+            var lampPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StreetLampBuilder.PrefabPath);
+            var barPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BarFacadeBuilder.PrefabPath);
+            if (lampPrefab == null || barPrefab == null)
+            {
+                Debug.LogError("[Harmont] Build Harmont Street : prefabs StreetLamp ou BarFacade introuvables.");
+                return;
+            }
+
+            TestRoomBuilder.EnsureFolder(SceneFolder);
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            TestRoomBuilder.SetupLighting();
+
+            var environment = new GameObject("Environment") { layer = environmentLayer }.transform;
+            BuildGround(environment, environmentLayer);
+            BuildFacades(environment, environmentLayer, barPrefab);
+            BuildEnds(environment, environmentLayer);
+            BuildLamps(environment, environmentLayer, lampPrefab);
+            BuildProps(environment, environmentLayer);
+            BuildPuddles(environment, environmentLayer);
+            BuildExit();
+
+            if (!BuildVolumes()) return;
+
+            bool walkable = CheckWalkable();
+
+            var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+            player.transform.SetPositionAndRotation(PlayerSpawn, Quaternion.identity);
+            TestRoomBuilder.BuildGameState(player);
+            TestRoomBuilder.BuildBoltPool();
+
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                Debug.LogError($"[Harmont] Build Harmont Street : échec de l'enregistrement de {ScenePath}.");
+                return;
+            }
+
+            AddToBuildScenes(ScenePath, TargetScenePath);
+            AssetDatabase.SaveAssets();
+            if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé.");
+        }
+
+        // --- Modèles ------------------------------------------------------------------------------
+
+        static string KitPath(string kind, string piece) => $"{KitFolder}/SM_Kit{kind}_{piece}.fbx";
+        static string PropPath(string piece) => $"{PropsFolder}/SM_Prop_{piece}.fbx";
+
+        static bool CheckModels()
+        {
+            var paths = new List<string> { PropPath("CarWreck") };
+            foreach (string p in new[] { "Road", "Sidewalk", "Curb", "Gutter", "Step" }) paths.Add(KitPath("Ground", p));
+            foreach (string p in new[] { "Plain", "Window", "Door" }) paths.Add(KitPath("Wall", p));
+            foreach (var prop in Props) paths.Add(PropPath(prop.piece));
+            foreach (string path in paths)
+            {
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) continue;
+                Debug.LogError($"[Harmont] Build Harmont Street : {path} introuvable (scripts Blender/Scripts/gen_*.py).");
+                return false;
+            }
+            return true;
+        }
+
+        static Material Surface(string name) =>
+            AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsFolder}/M_{name}.mat");
+
+        /// <summary>Instance d'un modèle (colliders COL_ compris), matériau unique, statique, sur le layer donné.</summary>
+        static GameObject Place(string path, Transform parent, int layer, Material material, Vector3 position, float yaw, string name = null)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
+            if (name != null) go.name = name;
+            go.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = layer;
+                t.gameObject.isStatic = true;
+            }
+            if (material != null)
+                foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>(true)) renderer.sharedMaterial = material;
+            return go;
+        }
+
+        static Transform Group(string name, Transform parent, int layer)
+        {
+            var go = new GameObject(name) { layer = layer };
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        static GameObject Block(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)
+        {
+            GameObject go = TestRoomBuilder.CreateBlock(name, parent, layer, position, size);
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static float ColumnZ(int column) => -HalfLength + (column + 0.5f) * Module;
+
+        /// <summary>Cap d'une pièce dont l'avant (+Z local) regarde la chaussée depuis le côté donné.</summary>
+        static float FacingStreet(float x) => x < 0f ? 90f : -90f;
+
+        // --- Construction -------------------------------------------------------------------------
+
+        /// <summary>Huit rangées de sol sur toute la longueur, plus la chaussée du passage nord.</summary>
+        static void BuildGround(Transform parent, int layer)
+        {
+            var group = Group("Ground", parent, layer);
+            Material asphalt = Surface("Asphalt");
+            Material concrete = Surface("Concrete");
+            for (int c = 0; c < Columns; c++)
+            {
+                float z = ColumnZ(c);
+                foreach (var (piece, x) in GroundRows)
+                {
+                    Material material = piece is "Road" or "Gutter" ? asphalt : concrete;
+                    Place(KitPath("Ground", piece), group, layer, material, new Vector3(x, 0f, z), FacingStreet(x), $"{piece}_{c}_{x:0.#}");
+                }
+            }
+
+            for (float z = HalfLength + Module * 0.5f; z < PassageEnd; z += Module)
+                foreach (float x in new[] { -1f, 1f })
+                    Place(KitPath("Ground", "Road"), group, layer, asphalt, new Vector3(x, 0f, z), 90f, $"Road_Passage_{z:0}_{x:0}");
+        }
+
+        /// <summary>Façades de deux niveaux de part et d'autre, bar côté est, portes condamnées, fond aveugle.</summary>
+        static void BuildFacades(Transform parent, int layer, GameObject barPrefab)
+        {
+            Material wood = Surface("Wood");
+            Material concrete = Surface("Concrete");
+            foreach (int side in new[] { -1, 1 })
+            {
+                float x = side * WallLine;
+                float yaw = FacingStreet(x);
+                var group = Group(side < 0 ? "Facades_West" : "Facades_East", parent, layer);
+                int doorColumn = side < 0 ? WestDoorColumn : EastDoorColumn;
+
+                for (int c = 0; c < Columns; c++)
+                {
+                    float z = ColumnZ(c);
+                    Material material = Surface(BuildingMaterials[(c / BuildingModules + (side > 0 ? 1 : 0)) % BuildingMaterials.Length]);
+                    bool bar = side > 0 && c >= BarFirstColumn && c < BarFirstColumn + BarColumns;
+                    if (!bar)
+                    {
+                        string ground = c == doorColumn ? "Door" : (c % BuildingModules is 1 or 2 ? "Window" : "Plain");
+                        Place(KitPath("Wall", ground), group, layer, material, new Vector3(x, WallBase, z), yaw, $"Wall_{c}_0");
+                        string upper = c % BuildingModules == 0 ? "Plain" : "Window";
+                        Place(KitPath("Wall", upper), group, layer, material, new Vector3(x, WallBase + StoreyHeight, z), yaw, $"Wall_{c}_1");
+                    }
+
+                    if (c == doorColumn)
+                    {
+                        // Battant condamné au milieu du mur, marche sur la rangée de trottoir devant.
+                        float panelHeight = WallBase + DoorTop - StepTop;
+                        Block("DoorPanel", group, layer, wood, new Vector3(x, StepTop + panelHeight * 0.5f, z),
+                            new Vector3(0.06f, panelHeight, DoorOpening));
+                        Place(KitPath("Ground", "Step"), group, layer, concrete, new Vector3(x - side * 0.5f, 0f, z), yaw, "Step");
+                    }
+                }
+
+                Block("Backdrop", group, layer, concrete,
+                    new Vector3(side * (WallLine + BackdropOffset), BackdropHeight * 0.5f, 0f),
+                    new Vector3(Thickness, BackdropHeight, HalfLength * 2f));
+            }
+
+            var barInstance = (GameObject)PrefabUtility.InstantiatePrefab(barPrefab, parent);
+            float barZ = ColumnZ(BarFirstColumn + BarColumns / 2);
+            barInstance.transform.SetPositionAndRotation(new Vector3(WallLine, WallBase, barZ), Quaternion.Euler(0f, FacingStreet(WallLine), 0f));
+        }
+
+        /// <summary>Mur du sud (impasse), mur du nord percé du passage, passage clos jusqu'à z = 34.</summary>
+        static void BuildEnds(Transform parent, int layer)
+        {
+            var group = Group("Ends", parent, layer);
+            Material concrete = Surface("Concrete");
+            Material brick = Surface("Brick");
+            for (float x = -WallLine + Module * 0.5f; x < WallLine; x += Module)
+            {
+                for (int storey = 0; storey < 2; storey++)
+                {
+                    float y = storey * StoreyHeight;
+                    Place(KitPath("Wall", storey == 1 ? "Window" : "Plain"), group, layer, brick,
+                        new Vector3(x, y, -HalfLength), 0f, $"WallSouth_{x:0}_{storey}");
+                    if (Mathf.Abs(x) > PassageHalfWidth || storey == 1)
+                        Place(KitPath("Wall", "Plain"), group, layer, brick, new Vector3(x, y, HalfLength), 180f, $"WallNorth_{x:0}_{storey}");
+                }
+            }
+
+            float length = PassageEnd - HalfLength;
+            float midZ = (HalfLength + PassageEnd) * 0.5f;
+            foreach (int side in new[] { -1, 1 })
+                Block(side < 0 ? "Passage_West" : "Passage_East", group, layer, concrete,
+                    new Vector3(side * (PassageHalfWidth + Thickness * 0.5f), PassageWallHeight * 0.5f, midZ),
+                    new Vector3(Thickness, PassageWallHeight, length));
+            Block("Passage_End", group, layer, concrete,
+                new Vector3(0f, PassageWallHeight * 0.5f, PassageEnd + Thickness * 0.5f),
+                new Vector3(PassageHalfWidth * 2f + Thickness * 2f, PassageWallHeight, Thickness));
+        }
+
+        static void BuildLamps(Transform parent, int layer, GameObject lampPrefab)
+        {
+            var group = Group("StreetLamps", parent, layer);
+            for (int i = 0; i < Lamps.Length; i++)
+            {
+                var (side, z) = Lamps[i];
+                var lamp = (GameObject)PrefabUtility.InstantiatePrefab(lampPrefab, group);
+                lamp.name = $"StreetLamp_{i + 1}";
+                lamp.transform.SetPositionAndRotation(new Vector3(side * LampX, SidewalkTop, z),
+                    Quaternion.Euler(0f, FacingStreet(side), 0f));
+            }
+        }
+
+        static void BuildProps(Transform parent, int layer)
+        {
+            var group = Group("Props", parent, layer);
+            Place(PropPath("CarWreck"), group, layer, Surface("RustedMetal"), WreckPosition, WreckYaw, "CarWreck");
+            for (int i = 0; i < Props.Length; i++)
+            {
+                var (piece, position, yaw) = Props[i];
+                string material = piece is "Crate" or "Bench" ? "Wood" : "RustedMetal";
+                Place(PropPath(piece), group, layer, Surface(material), position, yaw, $"{piece}_{i + 1}");
+            }
+        }
+
+        /// <summary>Flaques : disques irréguliers à graine, matériau sombre très lisse, sans collider ni ombre.</summary>
+        static void BuildPuddles(Transform parent, int layer)
+        {
+            var group = Group("Puddles", parent, layer);
+            Material material = LoadOrCreatePuddleMaterial();
+            for (int i = 0; i < Puddles.Length; i++)
+            {
+                var (center, radii, yaw, seed) = Puddles[i];
+                var go = new GameObject($"Puddle_{i + 1}") { layer = layer, isStatic = true };
+                go.transform.SetParent(group, false);
+                go.transform.SetPositionAndRotation(center + Vector3.up * PuddleLift, Quaternion.Euler(0f, yaw, 0f));
+                go.AddComponent<MeshFilter>().sharedMesh = PuddleMesh($"Puddle_{i + 1}", radii, seed);
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        static Mesh PuddleMesh(string name, Vector2 radii, int seed)
+        {
+            var random = new System.Random(seed);
+            var vertices = new Vector3[PuddleSegments + 1];
+            var uvs = new Vector2[PuddleSegments + 1];
+            var triangles = new int[PuddleSegments * 3];
+            vertices[0] = Vector3.zero;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < PuddleSegments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / PuddleSegments;
+                float wobble = 0.75f + 0.25f * (float)random.NextDouble();
+                var p = new Vector2(Mathf.Cos(angle) * radii.x, Mathf.Sin(angle) * radii.y) * wobble;
+                vertices[i + 1] = new Vector3(p.x, 0f, p.y);
+                uvs[i + 1] = new Vector2(0.5f + p.x * 0.5f, 0.5f + p.y * 0.5f);
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = (i + 1) % PuddleSegments + 1;
+                triangles[i * 3 + 2] = i + 1;
+            }
+            var mesh = new Mesh { name = name, vertices = vertices, uv = uvs, triangles = triangles };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static Material LoadOrCreatePuddleMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(PuddleMaterialPath);
+            if (material != null) return material;
+            material = new Material(Shader.Find(LitShader)) { name = "Puddle" };
+            material.SetColor("_BaseColor", PuddleColor);
+            material.SetFloat("_Smoothness", PuddleSmoothness);
+            material.SetFloat("_Metallic", 0f);
+            AssetDatabase.CreateAsset(material, PuddleMaterialPath);
+            return material;
+        }
+
+        /// <summary>Zone de sortie au fond du passage nord, vers AnomalyField ; arrivée dans la rue, dos au passage.</summary>
+        static void BuildExit()
+        {
+            var go = new GameObject("SceneExit_AnomalyField") { layer = IgnoreRaycastLayer };
+            go.transform.position = ExitZoneCenter + Vector3.up * RoadTop;
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = ExitZoneSize;
+            box.center = Vector3.up * (ExitZoneSize.y * 0.5f);
+
+            var arrival = new GameObject("Arrival");
+            arrival.transform.SetParent(go.transform, false);
+            arrival.transform.SetPositionAndRotation(ExitArrival, Quaternion.Euler(0f, 180f, 0f));
+
+            var exit = go.AddComponent<SceneExit>();
+            var so = new SerializedObject(exit);
+            so.FindProperty("exitId").stringValue = ExitId;
+            so.FindProperty("targetScene").stringValue = TargetSceneName;
+            so.FindProperty("targetExitId").stringValue = string.Empty; // AnomalyField : départ de sa propre scène
+            so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
+            so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Volume global de nuit et volume de brouillard de la rue (profil créé si absent).</summary>
+        static bool BuildVolumes()
+        {
+#if HARMONT_URP
+            var night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            if (night == null)
+            {
+                NightVolumeBuilder.Run();
+                night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            }
+            if (night == null)
+            {
+                Debug.LogError($"[Harmont] Build Harmont Street : {NightProfilePath} introuvable.");
+                return false;
+            }
+            var nightVolume = new GameObject("NightVolume").AddComponent<Volume>();
+            nightVolume.isGlobal = true;
+            nightVolume.sharedProfile = night;
+
+            var fogVolume = new GameObject("StreetFogVolume").AddComponent<Volume>();
+            fogVolume.isGlobal = true;
+            fogVolume.priority = FogVolumePriority;
+            fogVolume.sharedProfile = LoadOrCreateFogProfile();
+            return true;
+#else
+            Debug.LogError("[Harmont] Build Harmont Street : le package com.unity.render-pipelines.universal est absent. Arrêt.");
+            return false;
+#endif
+        }
+
+#if HARMONT_URP
+        static VolumeProfile LoadOrCreateFogProfile()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(FogProfilePath);
+            if (profile != null) return profile;
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, FogProfilePath);
+            var fog = profile.Add<VolumetricFogVolume>(true);
+            fog.name = nameof(VolumetricFogVolume);
+            fog.density.Override(FogDensity);
+            fog.baseHeight.Override(FogBaseHeight);
+            fog.heightFalloff.Override(FogHeightFalloff);
+            AssetDatabase.AddObjectToAsset(fog, profile);
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+#endif
+
+        // --- Contrôles ----------------------------------------------------------------------------
+
+        /// <summary>
+        /// Sol sans trou entre les façades sur toute la longueur, puis trajet du départ à la sortie :
+        /// marches sous la hauteur franchissable et capsule du joueur libre à chaque pas.
+        /// </summary>
+        static bool CheckWalkable()
+        {
+            Physics.SyncTransforms();
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            bool ok = true;
+
+            float inner = WallLine - Thickness * 0.5f - PlayerRadius;
+            for (float z = -HalfLength + PlayerRadius; z <= HalfLength - PlayerRadius; z += GroundSampleStep)
+            {
+                for (float x = -inner; x <= inner; x += GroundSampleStep)
+                {
+                    if (Physics.Raycast(new Vector3(x, 10f, z), Vector3.down, out RaycastHit hit, 20f, ~0, ignore) && hit.point.y > -0.01f)
+                        continue;
+                    Debug.LogError($"[Harmont] Build Harmont Street : trou dans le sol en ({x:0.0}, {z:0.0}).");
+                    ok = false;
+                }
+            }
+
+            Vector3 goal = ExitZoneCenter;
+            Vector3 start = PlayerSpawn;
+            float distance = Vector2.Distance(new Vector2(start.x, start.z), new Vector2(goal.x, goal.z));
+            float previous = float.NaN;
+            for (float d = 0f; d <= distance; d += PathSampleStep)
+            {
+                Vector3 p = Vector3.Lerp(new Vector3(start.x, 0f, start.z), new Vector3(goal.x, 0f, goal.z), d / distance);
+                if (!Physics.Raycast(p + Vector3.up * (MaxStep + 0.5f), Vector3.down, out RaycastHit ground, 2f, ~0, ignore))
+                {
+                    Debug.LogError($"[Harmont] Build Harmont Street : pas de sol sur le trajet en z = {p.z:0.0}.");
+                    return false;
+                }
+                float y = ground.point.y;
+                if (!float.IsNaN(previous) && Mathf.Abs(y - previous) > MaxStep)
+                {
+                    Debug.LogError($"[Harmont] Build Harmont Street : marche de {Mathf.Abs(y - previous):0.00} m sur le trajet en z = {p.z:0.0}.");
+                    ok = false;
+                }
+                previous = y;
+
+                Vector3 bottom = new Vector3(p.x, y + MaxStep + PlayerRadius + 0.02f, p.z);
+                Vector3 top = new Vector3(p.x, y + PlayerHeight - PlayerRadius, p.z);
+                if (Physics.CheckCapsule(bottom, top, PlayerRadius, ~0, ignore))
+                {
+                    Debug.LogError($"[Harmont] Build Harmont Street : trajet bloqué en z = {p.z:0.0}.");
+                    ok = false;
+                }
+            }
+            return ok;
+        }
+
+        /// <summary>Ajoute les scènes absentes à la liste des scènes du build (sans toucher aux autres).</summary>
+        static void AddToBuildScenes(params string[] paths)
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            bool changed = false;
+            foreach (string path in paths)
+            {
+                if (scenes.Exists(s => s.path == path)) continue;
+                scenes.Add(new EditorBuildSettingsScene(path, true));
+                changed = true;
+            }
+            if (changed) EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

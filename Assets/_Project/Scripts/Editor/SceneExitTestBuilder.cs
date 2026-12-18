@@ -1,0 +1,166 @@
+using System.Collections.Generic;
+using Harmont.Core;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit deux scènes de test reliées par des <see cref="SceneExit"/> : SceneExit_A (zone de sortie au nord)
+    /// et SceneExit_B (porte au nord), chacune avec sol, Player, GameState + HUD, BoltPool.
+    /// Chaque sortie vise l'autre et sert de point d'arrivée. Ajoute les deux scènes à la liste des scènes du build
+    /// (chargement par SceneManager). Réexécutable : écrase les scènes.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class SceneExitTestBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Scene Exit Test";
+        const string SceneFolder = "Assets/_Project/Scenes";
+        public const string SceneAPath = SceneFolder + "/SceneExit_A.unity";
+        public const string SceneBPath = SceneFolder + "/SceneExit_B.unity";
+        public const string ExitAId = "A_North";
+        public const string ExitBId = "B_North";
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string EnvironmentLayer = "Environment";
+        const string InteractableLayer = "Interactable";
+        const int IgnoreRaycastLayer = 2;
+
+        const float FloorSize = 20f;
+        static readonly Vector3 PlayerSpawn = Vector3.zero;
+        static readonly Vector3 ExitPosition = new(0f, 0f, 8f);
+        static readonly Vector3 ZoneSize = new(3f, 2.5f, 2f);
+        static readonly Vector3 DoorSize = new(1.2f, 2.2f, 0.2f);
+        // Arrivée hors du collider, dos à la sortie (sud).
+        static readonly Vector3 ArrivalOffset = new(0f, 0f, -2.5f);
+        const float MarkHeight = 0.02f;
+        const string DoorPrompt = "Ouvrir la porte";
+
+        const string MaterialFolder = "Assets/_Project/Art/Materials";
+        const string ExitMaterialPath = MaterialFolder + "/Exit.mat";
+        static readonly Color ExitColor = new(0.1f, 0.7f, 0.25f);
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int environmentLayer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (environmentLayer < 0)
+            {
+                Debug.LogError("[Harmont] Build Scene Exit Test : layer Environment manquant (Tools/Harmont/Setup Project).");
+                return;
+            }
+
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (playerPrefab == null)
+            {
+                Debug.LogError($"[Harmont] Build Scene Exit Test : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
+                return;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            TestRoomBuilder.EnsureFolder(SceneFolder);
+
+            if (!BuildScene(SceneAPath, playerPrefab, environmentLayer, SceneExitMode.Zone, ExitAId, SceneBPath, ExitBId)) return;
+            if (!BuildScene(SceneBPath, playerPrefab, environmentLayer, SceneExitMode.Door, ExitBId, SceneAPath, ExitAId)) return;
+            AddToBuildScenes(SceneAPath, SceneBPath);
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Harmont] Build Scene Exit Test : {SceneAPath} et {SceneBPath} générés.");
+        }
+
+        static bool BuildScene(string path, GameObject playerPrefab, int environmentLayer, SceneExitMode mode,
+            string exitId, string targetScene, string targetExitId)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            TestRoomBuilder.SetupLighting();
+
+            var environment = new GameObject("Environment") { layer = environmentLayer };
+            TestRoomBuilder.CreateBlock("Floor", environment.transform, environmentLayer,
+                new Vector3(0f, -0.1f, 0f), new Vector3(FloorSize, 0.2f, FloorSize));
+
+            var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+            player.transform.position = PlayerSpawn;
+
+            TestRoomBuilder.BuildGameState(player);
+            TestRoomBuilder.BuildBoltPool();
+            BuildExit(mode, exitId, targetScene, targetExitId);
+
+            if (EditorSceneManager.SaveScene(scene, path)) return true;
+            Debug.LogError($"[Harmont] Build Scene Exit Test : échec de l'enregistrement de {path}.");
+            return false;
+        }
+
+        /// <summary>Zone : trigger (Ignore Raycast) marqué d'une dalle verte. Porte : panneau vert solide (Interactable).</summary>
+        static void BuildExit(SceneExitMode mode, string exitId, string targetScene, string targetExitId)
+        {
+            Material material = TestRoomBuilder.LoadOrCreateMaterial(ExitMaterialPath, ExitColor, emissive: true);
+            GameObject go;
+            if (mode == SceneExitMode.Zone)
+            {
+                go = new GameObject("SceneExit_Zone") { layer = IgnoreRaycastLayer };
+                var box = go.AddComponent<BoxCollider>();
+                box.isTrigger = true;
+                box.size = ZoneSize;
+                box.center = Vector3.up * (ZoneSize.y * 0.5f);
+
+                var mark = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                mark.name = "Mark";
+                mark.layer = IgnoreRaycastLayer;
+                Object.DestroyImmediate(mark.GetComponent<BoxCollider>());
+                mark.transform.SetParent(go.transform, false);
+                mark.transform.localPosition = Vector3.up * (MarkHeight * 0.5f);
+                mark.transform.localScale = new Vector3(ZoneSize.x, MarkHeight, ZoneSize.z);
+                mark.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+            else
+            {
+                go = new GameObject("SceneExit_Door");
+                int layer = LayerMask.NameToLayer(InteractableLayer);
+                if (layer >= 0) go.layer = layer;
+                var box = go.AddComponent<BoxCollider>();
+                box.size = DoorSize;
+                box.center = Vector3.up * (DoorSize.y * 0.5f);
+
+                var panel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                panel.name = "Panel";
+                Object.DestroyImmediate(panel.GetComponent<BoxCollider>());
+                panel.transform.SetParent(go.transform, false);
+                panel.transform.localPosition = Vector3.up * (DoorSize.y * 0.5f);
+                panel.transform.localScale = DoorSize;
+                panel.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+            go.transform.position = ExitPosition;
+
+            var arrival = new GameObject("Arrival");
+            arrival.transform.SetParent(go.transform, false);
+            arrival.transform.localPosition = ArrivalOffset;
+            arrival.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
+            var exit = go.AddComponent<SceneExit>();
+            var so = new SerializedObject(exit);
+            so.FindProperty("exitId").stringValue = exitId;
+            so.FindProperty("targetScene").stringValue = targetScene;
+            so.FindProperty("targetExitId").stringValue = targetExitId;
+            so.FindProperty("mode").enumValueIndex = (int)mode;
+            if (mode == SceneExitMode.Door) so.FindProperty("prompt").stringValue = DoorPrompt;
+            so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Ajoute les scènes absentes à la liste des scènes du build (sans toucher aux autres).</summary>
+        static void AddToBuildScenes(params string[] paths)
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            bool changed = false;
+            foreach (string path in paths)
+            {
+                if (scenes.Exists(s => s.path == path)) continue;
+                scenes.Add(new EditorBuildSettingsScene(path, true));
+                changed = true;
+            }
+            if (changed) EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

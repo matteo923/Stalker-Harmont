@@ -102,6 +102,15 @@ namespace Harmont.Items
             _nextLowFlicker = 0f;
         }
 
+        /// <summary>Fixe la charge (secondes, bornée à la capacité) : passage entre scènes. Éteint la lampe à vide.</summary>
+        public void RestoreCharge(float seconds)
+        {
+            if (config == null) return;
+            _charge = Mathf.Clamp(seconds, 0f, config.batteryCapacity);
+            _nextLowFlicker = 0f;
+            if (_charge <= 0f && _isOn) SetOn(false);
+        }
+
         /// <summary>Fait vaciller la lampe : force 0..1 (1 = coupures franches), pendant durée secondes.</summary>
         public void Flicker(float force, float duration)
         {

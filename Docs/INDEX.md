@@ -10,6 +10,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/textures_preview.png` — planche des textures générées, chacune répétée 3 × 3 (gen_textures.py)
 - `Docs/kit_walls_preview.png` — planche du kit de murs : les 4 pièces en ombrage ambiant seul et une pièce 4 × 4 m assemblée et texturée (gen_kit_walls.py)
 - `Docs/kit_ground_preview.png` — planche du kit de sol : les 5 pièces en ombrage ambiant seul et une rue de 4 m assemblée et texturée (gen_kit_ground.py)
+- `Docs/props_preview.png` — planche du mobilier de rue : les 6 pièces en ombrage ambiant seul puis texturées, repère de 1,8 m (gen_props_street.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -21,6 +22,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/gen_textures.py` — 8 textures raccordables 256 × 256 (T_Concrete, T_Brick, T_Wood, T_RustedMetal, T_Asphalt, T_Plaster, T_Earth, T_CorrugatedSheet), 32 couleurs, tramage Bayer 4 × 4, graine fixe, contrôle des raccords ; écrit Art/Textures/T_*.png et Docs/textures_preview.png
 - `Blender/Scripts/gen_kit_walls.py` — kit modulaire de murs sur grille de 1 m (plein, fenêtre, porte, angle ; 2 × 3 × 0,2 m), < 800 triangles par pièce, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage sans jour ; écrit Art/Models/Kit/SM_KitWall_*.fbx et Docs/kit_walls_preview.png
 - `Blender/Scripts/gen_kit_ground.py` — kit modulaire de sol sur la même grille (chaussée 2 × 2, trottoir 2 × 2, bordure, caniveau, marche 2 × 1 ; sommets sur sous-grille de 0,25 m), < 800 triangles, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage d'une rue sans superposition ni jour ; écrit Art/Models/Kit/SM_KitGround_*.fbx et Docs/kit_ground_preview.png
+- `Blender/Scripts/gen_props_street.py` — mobilier de rue (lampadaire, poubelle, caisse, tonneau, banc, tuyau) aux règles du kit : < 800 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôles de fermeture, densité UV et gabarit des colliders ; écrit Art/Models/Props/SM_Prop_*.fbx et Docs/props_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
@@ -109,6 +111,7 @@ Tests/{EditMode,PlayMode}.
 - `Art/Models/Test/SM_TestCube.fbx` — cube de test de l'export FBX (généré par make_test_cube.py)
 - `Art/Models/Kit/SM_KitWall_{Plain,Window,Door,Corner}.fbx` — kit de murs modulaire avec colliders COL_ (généré par gen_kit_walls.py)
 - `Art/Models/Kit/SM_KitGround_{Road,Sidewalk,Curb,Gutter,Step}.fbx` — kit de sol modulaire avec colliders COL_ (généré par gen_kit_ground.py)
+- `Art/Models/Props/SM_Prop_{StreetLamp,Bin,Crate,Barrel,Bench,Pipe}.fbx` — mobilier de rue avec colliders COL_ (généré par gen_props_street.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)

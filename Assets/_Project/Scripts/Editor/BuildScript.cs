@@ -27,6 +27,7 @@ namespace Harmont.Editor
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
         static readonly string[] Scenes =
         {
+            "Assets/_Project/Scenes/Dev_Look.unity",
             "Assets/_Project/Scenes/AnomalyField.unity",
             "Assets/_Project/Scenes/TestRoom.unity",
         };

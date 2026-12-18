@@ -20,16 +20,19 @@ namespace Harmont.Editor
         const string BuildsFolder = "Builds";
         const string BuildPrefix = "Harmont";
         const string DevSuffix = "_Dev";
-        const string DefaultSprint = "S04";
+        const string DefaultSprint = "S06";
         const string SprintArgument = "-sprint";
         const string DevelopmentArgument = "-development";
 
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
+        public static System.Collections.Generic.IReadOnlyList<string> SceneList => Scenes;
+
         static readonly string[] Scenes =
         {
-            "Assets/_Project/Scenes/Dev_Look.unity",
+            "Assets/_Project/Scenes/Harmont_Street.unity",
             "Assets/_Project/Scenes/AnomalyField.unity",
             "Assets/_Project/Scenes/TestRoom.unity",
+            "Assets/_Project/Scenes/Dev_Look.unity",
         };
 
         [MenuItem(MenuPath)]

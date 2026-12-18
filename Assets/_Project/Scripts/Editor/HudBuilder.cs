@@ -11,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -68,6 +68,11 @@ namespace Harmont.Editor
         const int RetryFontSize = 32;
         const string EventSystemName = "EventSystem";
         const string RetroResolutionName = "RetroResolution";
+        const string QualityPresetFolder = "Assets/_Project/ScriptableObjects/Rendering";
+        public const string LowPresetPath = QualityPresetFolder + "/QualityPreset_Low.asset";
+        public const string HighPresetPath = QualityPresetFolder + "/QualityPreset_High.asset";
+        const string LowPresetId = "Low";
+        const string HighPresetId = "High";
 
         const string DamageFeedbackName = "DamageFeedback";
         const string FeedbackConfigFolder = "Assets/_Project/ScriptableObjects/UI";
@@ -142,12 +147,50 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Pixellisation de la 3D (échelle de rendu, agrandissement au plus proche voisin) ; l'overlay reste net.</summary>
+        /// <summary>
+        /// Pixellisation de la 3D (échelle de rendu, agrandissement au plus proche voisin) ; l'overlay reste net.
+        /// GraphicsQuality y applique le préréglage Low ou High (créés si absents), High par défaut.
+        /// </summary>
         static void BuildRetroResolution(Transform parent)
         {
             var go = new GameObject(RetroResolutionName);
             go.transform.SetParent(parent, false);
-            go.AddComponent<RetroResolution>();
+            var retro = go.AddComponent<RetroResolution>();
+
+            QualityPreset low = LoadOrCreatePreset(LowPresetPath, LowPresetId, RetroScale.Half, 16, FogResolution.Quarter, 20f, 1, 1024, 512);
+            QualityPreset high = LoadOrCreatePreset(HighPresetPath, HighPresetId, RetroScale.TwoThirds, 32, FogResolution.Half, 40f, 2, 2048, 2048);
+
+            var quality = go.AddComponent<GraphicsQuality>();
+            var so = new SerializedObject(quality);
+            SerializedProperty list = so.FindProperty("presets");
+            list.arraySize = 2;
+            list.GetArrayElementAtIndex(0).objectReferenceValue = low;
+            list.GetArrayElementAtIndex(1).objectReferenceValue = high;
+            so.FindProperty("defaultPreset").intValue = 1;
+            so.FindProperty("retroResolution").objectReferenceValue = retro;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Charge le préréglage, ou le crée avec ces valeurs s'il est absent (les retouches ultérieures sont conservées).</summary>
+        static QualityPreset LoadOrCreatePreset(string path, string id, RetroScale scale, int fogSteps, FogResolution fogResolution,
+            float shadowDistance, int cascades, int mainShadowResolution, int additionalShadowResolution)
+        {
+            var preset = AssetDatabase.LoadAssetAtPath<QualityPreset>(path);
+            if (preset != null) return preset;
+
+            EnsureFolder(QualityPresetFolder);
+            preset = ScriptableObject.CreateInstance<QualityPreset>();
+            preset.id = id;
+            preset.renderScale = scale;
+            preset.fogSteps = fogSteps;
+            preset.fogResolution = fogResolution;
+            preset.shadowDistance = shadowDistance;
+            preset.shadowCascades = cascades;
+            preset.mainLightShadowResolution = mainShadowResolution;
+            preset.additionalLightsShadowResolution = additionalShadowResolution;
+            AssetDatabase.CreateAsset(preset, path);
+            Debug.Log($"[Harmont] Build HUD : {path} créé.");
+            return preset;
         }
 
         /// <summary>EventSystem du HUD : InputSystemUIInputModule (actions UI project-wide) pour les boutons.</summary>

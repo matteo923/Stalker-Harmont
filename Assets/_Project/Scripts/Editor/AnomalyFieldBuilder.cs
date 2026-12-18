@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Core;
 using Unity.Scripting.LifecycleManagement;
@@ -5,6 +6,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+#if HARMONT_URP
+using Harmont.Core.Rendering;
+using UnityEngine.Rendering;
+#endif
 
 namespace Harmont.Editor
 {
@@ -13,7 +18,10 @@ namespace Harmont.Editor
     /// est gardée par des anomalies (4 gravités, 3 gelées, 3 cheveux d'ange). Un chemin sûr (SafePath) de 1,5 m
     /// en zigzag relie le point de contrôle du départ à la sortie (LevelExit : temps, boulons utilisés, PV) ;
     /// il est vérifié au lancement avec AnomalyRegistry.IsDangerous. Réutilise les briques de TestRoomBuilder.
-    /// Réexécutable : écrase la scène ; configs et matériaux créés si absents.
+    /// Habillage : matériaux rétro M_* (terre, tôle, brique) aux UV en mètres, Volume de nuit, brouillard léger
+    /// (Volume_Harmont_FieldFog) qui laisse lire les indices, quelques objets et deux lampadaires ; un contrôle
+    /// refuse tout objet sur le chemin, sur la sortie ou près d'une anomalie (indice masqué).
+    /// Réexécutable : écrase la scène ; configs, matériaux et profil créés si absents.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class AnomalyFieldBuilder
@@ -83,6 +91,48 @@ namespace Harmont.Editor
         const float ExitMarkHeight = 0.02f;
         const float ExitPostWidth = 0.15f;
 
+        // Habillage : matériaux M_* de MaterialBuilder, UV recalculées pour une répétition tous les TileMeters.
+        const string PropsFolder = "Assets/_Project/Art/Models/Props";
+        const string FloorSurface = "Earth";
+        const string EnclosureSurface = "CorrugatedSheet";
+        const string BarrierSurface = "Brick";
+        const float TileMeters = 2f;
+        const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
+        const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_FieldFog.asset";
+        // Brouillard plus léger que celui de la rue (0,05) : filaments, flaques et distorsions restent lisibles.
+        const float FogDensity = 0.015f;
+        const float FogBaseHeight = 0f;
+        const float FogHeightFalloff = 0.25f;
+        const float FogNoiseStrength = 0.4f;
+        const float FogVolumePriority = 10f;
+
+        /// <summary>Objets : (pièce, matériau, position au sol, cap en degrés), loin du chemin et des anomalies.</summary>
+        static readonly (string piece, string surface, Vector3 position, float yaw)[] Props =
+        {
+            ("CarWreck", "RustedMetal", new Vector3(-14f, 0f, -15f), 30f),
+            ("Crate", "Wood", new Vector3(10f, 0f, -15f), 15f),
+            ("Crate", "Wood", new Vector3(10.9f, 0f, -14.3f), -10f),
+            ("Barrel", "RustedMetal", new Vector3(9.3f, 0f, -13.7f), 0f),
+            ("Barrel", "RustedMetal", new Vector3(-15f, 0f, -3f), 0f),
+            ("Barrel", "RustedMetal", new Vector3(-15.6f, 0f, -2.3f), 0f),
+            ("Pipe", "RustedMetal", new Vector3(16f, 0f, -5f), 90f),
+            ("Bin", "RustedMetal", new Vector3(-12f, 0f, 6f), 0f),
+            ("Crate", "Wood", new Vector3(-6f, 0f, 15f), 20f),
+            ("Bench", "Wood", new Vector3(-14f, 0f, 16f), 0f),
+            ("Barrel", "RustedMetal", new Vector3(17f, 0f, 4f), 0f),
+        };
+
+        /// <summary>Lampadaires (pied, cap) au départ et à la sortie ; cap -90° = tête vers -X.</summary>
+        static readonly (Vector3 position, float yaw)[] Lamps =
+        {
+            (new Vector3(2.5f, 0f, -17.5f), -90f),
+            (new Vector3(15.5f, 0f, 16f), -90f),
+        };
+
+        // Contrôle : dégagement autour du chemin (en plus de sa demi-largeur) et des volumes d'anomalies.
+        const float PathClearance = 0.5f;
+        const float AnomalyClearance = 1f;
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -107,7 +157,15 @@ namespace Harmont.Editor
                 return;
             }
 
+            if (!CheckDressing()) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(StreetLampBuilder.PrefabPath) == null) StreetLampBuilder.Run();
+            var lampPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StreetLampBuilder.PrefabPath);
+            if (lampPrefab == null)
+            {
+                Debug.LogError($"[Harmont] Build Field : {StreetLampBuilder.PrefabPath} introuvable.");
+                return;
+            }
             TestRoomBuilder.EnsureFolder(SceneFolder);
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -127,6 +185,9 @@ namespace Harmont.Editor
             BuildAnomalies(jellyShader);
             BuildSafePath();
             BuildExit();
+            BuildDressing(environment.transform, environmentLayer, lampPrefab);
+            if (!BuildVolumes()) return;
+            if (!CheckClearance(environment.transform)) return;
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -141,17 +202,18 @@ namespace Harmont.Editor
         /// <summary>Sol de 40 × 40 m et murs d'enceinte.</summary>
         static void BuildGround(Transform parent, int layer)
         {
-            TestRoomBuilder.CreateBlock("Floor", parent, layer, new Vector3(0f, -0.1f, 0f),
+            TiledBlock("Floor", parent, layer, Surface(FloorSurface), new Vector3(0f, -0.1f, 0f),
                 new Vector3(FieldSize, 0.2f, FieldSize));
 
             var walls = CreateGroup("Enclosure", parent, layer);
+            Material sheet = Surface(EnclosureSurface);
             float half = FieldSize * 0.5f + WallThickness * 0.5f;
             float outer = FieldSize + WallThickness * 2f;
             float y = WallHeight * 0.5f;
-            TestRoomBuilder.CreateBlock("Wall_North", walls, layer, new Vector3(0f, y, half), new Vector3(outer, WallHeight, WallThickness));
-            TestRoomBuilder.CreateBlock("Wall_South", walls, layer, new Vector3(0f, y, -half), new Vector3(outer, WallHeight, WallThickness));
-            TestRoomBuilder.CreateBlock("Wall_East", walls, layer, new Vector3(half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
-            TestRoomBuilder.CreateBlock("Wall_West", walls, layer, new Vector3(-half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+            TiledBlock("Wall_North", walls, layer, sheet, new Vector3(0f, y, half), new Vector3(outer, WallHeight, WallThickness));
+            TiledBlock("Wall_South", walls, layer, sheet, new Vector3(0f, y, -half), new Vector3(outer, WallHeight, WallThickness));
+            TiledBlock("Wall_East", walls, layer, sheet, new Vector3(half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+            TiledBlock("Wall_West", walls, layer, sheet, new Vector3(-half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
         }
 
         /// <summary>Murets d'un mur d'enceinte à l'autre, interrompus par leur brèche.</summary>
@@ -170,7 +232,7 @@ namespace Harmont.Editor
 
         static void CreateBarrierSegment(string name, Transform parent, int layer, float z, float xMin, float xMax)
         {
-            TestRoomBuilder.CreateBlock(name, parent, layer,
+            TiledBlock(name, parent, layer, Surface(BarrierSurface),
                 new Vector3((xMin + xMax) * 0.5f, BarrierHeight * 0.5f, z),
                 new Vector3(xMax - xMin, BarrierHeight, BarrierThickness));
         }
@@ -341,6 +403,200 @@ namespace Harmont.Editor
             cube.transform.localScale = size;
             cube.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
+
+        // --- Habillage -----------------------------------------------------------------------------
+
+        static Material Surface(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/M_{name}.mat");
+        static string PropPath(string piece) => $"{PropsFolder}/SM_Prop_{piece}.fbx";
+
+        /// <summary>Matériaux M_* (Tools/Harmont/Build Materials) et modèles des objets présents.</summary>
+        static bool CheckDressing()
+        {
+            var surfaces = new List<string> { FloorSurface, EnclosureSurface, BarrierSurface };
+            foreach (var prop in Props) surfaces.Add(prop.surface);
+            foreach (string surface in surfaces)
+            {
+                if (Surface(surface) != null) continue;
+                Debug.LogError($"[Harmont] Build Field : {MaterialFolder}/M_{surface}.mat introuvable (Tools/Harmont/Build Materials).");
+                return false;
+            }
+            foreach (var prop in Props)
+            {
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(PropPath(prop.piece)) != null) continue;
+                Debug.LogError($"[Harmont] Build Field : {PropPath(prop.piece)} introuvable (scripts Blender/Scripts/gen_*.py).");
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Bloc statique au matériau donné ; son cube reçoit des UV en mètres (une répétition tous les TileMeters)
+        /// pour que la texture garde la même densité quelle que soit la taille du bloc.
+        /// </summary>
+        static GameObject TiledBlock(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)
+        {
+            GameObject go = TestRoomBuilder.CreateBlock(name, parent, layer, position, size);
+            var filter = go.GetComponent<MeshFilter>();
+            Mesh mesh = Object.Instantiate(filter.sharedMesh);
+            mesh.name = $"{name}_Tiled";
+            Vector3[] vertices = mesh.vertices;
+            Vector3[] normals = mesh.normals;
+            var uvs = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 p = Vector3.Scale(vertices[i], size) / TileMeters;
+                Vector3 n = normals[i];
+                uvs[i] = Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z)
+                    : Mathf.Abs(n.x) > 0.5f ? new Vector2(p.z, p.y)
+                    : new Vector2(p.x, p.y);
+            }
+            mesh.uv = uvs;
+            filter.sharedMesh = mesh;
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        /// <summary>Objets épars et lampadaires du départ et de la sortie.</summary>
+        static void BuildDressing(Transform parent, int layer, GameObject lampPrefab)
+        {
+            var props = CreateGroup("Props", parent, layer);
+            for (int i = 0; i < Props.Length; i++)
+            {
+                var (piece, surface, position, yaw) = Props[i];
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(PropPath(piece));
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model, props);
+                go.name = $"{piece}_{i + 1}";
+                go.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                {
+                    t.gameObject.layer = layer;
+                    t.gameObject.isStatic = true;
+                }
+                Material material = Surface(surface);
+                foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>(true)) renderer.sharedMaterial = material;
+            }
+
+            var lamps = CreateGroup("StreetLamps", parent, layer);
+            for (int i = 0; i < Lamps.Length; i++)
+            {
+                var lamp = (GameObject)PrefabUtility.InstantiatePrefab(lampPrefab, lamps);
+                lamp.name = $"StreetLamp_{i + 1}";
+                lamp.transform.SetPositionAndRotation(Lamps[i].position, Quaternion.Euler(0f, Lamps[i].yaw, 0f));
+            }
+        }
+
+        /// <summary>
+        /// Aucun objet ne gêne le chemin sûr ni la sortie (colliders), ni ne masque un indice d'anomalie
+        /// (rendu à moins de AnomalyClearance d'un volume d'anomalie).
+        /// </summary>
+        static bool CheckClearance(Transform environment)
+        {
+            Physics.SyncTransforms();
+            bool ok = true;
+            float pathRadius = SafePathWidth * 0.5f + PathClearance;
+            var exit = new Bounds(ExitPosition + Vector3.up * (ExitSize.y * 0.5f), ExitSize);
+            var anomalies = new List<Bounds>();
+            foreach (var anomaly in Object.FindObjectsByType<AnomalyBase>())
+            {
+                Bounds b = anomaly.GetComponent<BoxCollider>().bounds;
+                b.Expand(AnomalyClearance * 2f);
+                anomalies.Add(b);
+            }
+
+            foreach (string group in new[] { "Props", "StreetLamps" })
+            {
+                foreach (Transform item in environment.Find(group))
+                {
+                    foreach (var collider in item.GetComponentsInChildren<Collider>(true))
+                    {
+                        if (collider.isTrigger) continue;
+                        Bounds b = collider.bounds;
+                        if (!b.Intersects(exit) && DistanceToPath(b) >= pathRadius) continue;
+                        Debug.LogError($"[Harmont] Build Field : {item.name} gêne le chemin sûr ou la sortie.");
+                        ok = false;
+                        break;
+                    }
+                    foreach (var renderer in item.GetComponentsInChildren<Renderer>(true))
+                    {
+                        Bounds r = renderer.bounds;
+                        if (!anomalies.Exists(a => a.Intersects(r))) continue;
+                        Debug.LogError($"[Harmont] Build Field : {item.name} masque une anomalie.");
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            return ok;
+        }
+
+        /// <summary>Distance horizontale entre une boîte et la ligne brisée du chemin sûr (échantillonnée tous les 10 cm).</summary>
+        static float DistanceToPath(Bounds b)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i + 1 < SafePathPoints.Length; i++)
+            {
+                Vector2 a = new(SafePathPoints[i].x, SafePathPoints[i].z);
+                Vector2 c = new(SafePathPoints[i + 1].x, SafePathPoints[i + 1].z);
+                int steps = Mathf.CeilToInt(Vector2.Distance(a, c) / 0.1f);
+                for (int s = 0; s <= steps; s++)
+                {
+                    Vector2 p = Vector2.Lerp(a, c, s / (float)steps);
+                    float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x);
+                    float dz = Mathf.Max(b.min.z - p.y, 0f, p.y - b.max.z);
+                    best = Mathf.Min(best, Mathf.Sqrt(dx * dx + dz * dz));
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Volume global de nuit et brouillard léger du champ (profils créés si absents).</summary>
+        static bool BuildVolumes()
+        {
+#if HARMONT_URP
+            var night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            if (night == null)
+            {
+                NightVolumeBuilder.Run();
+                night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            }
+            if (night == null)
+            {
+                Debug.LogError($"[Harmont] Build Field : {NightProfilePath} introuvable.");
+                return false;
+            }
+            var nightVolume = new GameObject("NightVolume").AddComponent<Volume>();
+            nightVolume.isGlobal = true;
+            nightVolume.sharedProfile = night;
+
+            var fogVolume = new GameObject("FieldFogVolume").AddComponent<Volume>();
+            fogVolume.isGlobal = true;
+            fogVolume.priority = FogVolumePriority;
+            fogVolume.sharedProfile = LoadOrCreateFogProfile();
+            return true;
+#else
+            Debug.LogError("[Harmont] Build Field : le package com.unity.render-pipelines.universal est absent. Arrêt.");
+            return false;
+#endif
+        }
+
+#if HARMONT_URP
+        static VolumeProfile LoadOrCreateFogProfile()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(FogProfilePath);
+            if (profile != null) return profile;
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, FogProfilePath);
+            var fog = profile.Add<VolumetricFogVolume>(true);
+            fog.name = nameof(VolumetricFogVolume);
+            fog.density.Override(FogDensity);
+            fog.baseHeight.Override(FogBaseHeight);
+            fog.heightFalloff.Override(FogHeightFalloff);
+            fog.noiseStrength.Override(FogNoiseStrength);
+            AssetDatabase.AddObjectToAsset(fog, profile);
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+#endif
 
         static Transform CreateGroup(string name, Transform parent, int layer)
         {

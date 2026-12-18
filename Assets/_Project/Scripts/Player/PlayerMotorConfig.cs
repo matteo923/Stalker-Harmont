@@ -46,6 +46,10 @@ namespace Harmont.Player
         [Tooltip("Degrés par seconde pour s'orienter vers la direction de déplacement.")]
         [Min(0f)] public float rotationSpeed = 540f;
 
+        [Header("Animation")]
+        [Tooltip("Amortissement en secondes des paramètres MoveX/MoveY de l'Animator (PlayerAnimator).")]
+        [Min(0f)] public float animationDampTime = 0.1f;
+
         [Header("Gravité")]
         public float gravity = -20f;
         [Tooltip("Vitesse verticale maintenue au sol pour rester collé aux pentes.")]

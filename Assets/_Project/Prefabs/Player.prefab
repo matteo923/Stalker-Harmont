@@ -172,6 +172,7 @@ GameObject:
   - component: {fileID: 5449952055588419155}
   - component: {fileID: 1440501669019391581}
   - component: {fileID: 852443046094675105}
+  - component: {fileID: 2537922839599745804}
   - component: {fileID: 4770709674468340311}
   - component: {fileID: 6292313745520296823}
   - component: {fileID: 5960268470813209055}
@@ -278,6 +279,21 @@ MonoBehaviour:
   config: {fileID: 11400000, guid: 767f4e0b05a944e4c9a988bdfc080e47, type: 2}
   viewReference: {fileID: 4506882472922230121}
   stamina: {fileID: 1440501669019391581}
+--- !u!114 &2537922839599745804
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4c4e7c2bfc40ea47982eb38a66e1356, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Player.PlayerAnimator
+  motor: {fileID: 852443046094675105}
+  config: {fileID: 11400000, guid: 767f4e0b05a944e4c9a988bdfc080e47, type: 2}
+  animator: {fileID: 6404597669250072764}
 --- !u!114 &4770709674468340311
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1288,6 +1304,10 @@ PrefabInstance:
       value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 2dcc4448704ec054c9243601c3f31c6d, type: 2}
+    - target: {fileID: 5866666021909216657, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
       objectReference: {fileID: 0}
@@ -1315,5 +1335,10 @@ PrefabInstance:
 --- !u!4 &1009263099885116102 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
+  m_PrefabInstance: {fileID: 687685202548538669}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &6404597669250072764 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
   m_PrefabInstance: {fileID: 687685202548538669}
   m_PrefabAsset: {fileID: 0}

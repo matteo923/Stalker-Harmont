@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
+    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid AC_Player piloté par PlayerAnimator, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -90,8 +90,9 @@ namespace Harmont.Editor
             controller.radius = motorConfig.radius;
             controller.center = new Vector3(0f, motorConfig.height * 0.5f, 0f);
 
-            // Visuel : modèle riggé SK_Stalker (Humanoid) à la place de la capsule.
-            if (!CreateModel(root.transform, playerLayer))
+            // Visuel : modèle riggé SK_Stalker (Humanoid) à la place de la capsule, animé par AC_Player.
+            Animator animator = CreateModel(root.transform, playerLayer);
+            if (animator == null)
             {
                 Object.DestroyImmediate(root);
                 return null;
@@ -130,6 +131,13 @@ namespace Harmont.Editor
                 ("config", motorConfig),
                 ("viewReference", cameraGo.transform),
                 ("stamina", stamina));
+
+            // Blend tree de locomotion piloté par la vitesse locale du moteur (sans root motion).
+            var playerAnimator = root.AddComponent<PlayerAnimator>();
+            SetReferences(playerAnimator,
+                ("motor", motor),
+                ("config", motorConfig),
+                ("animator", animator));
 
             var cameraController = root.AddComponent<PlayerCameraController>();
             SetReferences(cameraController,
@@ -255,15 +263,28 @@ namespace Harmont.Editor
             return (RectTransform)go.transform;
         }
 
-        /// <summary>Instancie SK_Stalker (prefab de modèle imbriqué) avec son Animator et son avatar Humanoid.</summary>
-        static bool CreateModel(Transform parent, int layer)
+        /// <summary>
+        /// Instancie SK_Stalker (prefab de modèle imbriqué) avec son Animator, son avatar Humanoid et AC_Player
+        /// (construit par Build Animator s'il manque). Null en cas d'échec.
+        /// </summary>
+        static Animator CreateModel(Transform parent, int layer)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(ModelPath);
             if (model == null || avatar == null || !avatar.isValid || !avatar.isHuman)
             {
                 Debug.LogError($"[Harmont] Build Player : {ModelPath} absent ou avatar Humanoid invalide (gen_stalker.py).");
-                return false;
+                return null;
+            }
+
+            var controller = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(
+                AnimatorBuilder.ControllerPath);
+            if (controller == null)
+                controller = AnimatorBuilder.Build();
+            if (controller == null)
+            {
+                Debug.LogError($"[Harmont] Build Player : {AnimatorBuilder.ControllerPath} absent (Tools/Harmont/Build Animator).");
+                return null;
             }
 
             var go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
@@ -276,9 +297,10 @@ namespace Harmont.Editor
             if (animator == null)
                 animator = go.AddComponent<Animator>();
             animator.avatar = avatar;
+            animator.runtimeAnimatorController = controller;
             animator.applyRootMotion = false; // déplacement par PlayerMotor
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
-            return true;
+            return animator;
         }
 
         static void SetReferences(Object target, params (string field, Object value)[] refs)

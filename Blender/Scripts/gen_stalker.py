@@ -5,8 +5,13 @@ veste, pantalon, bottes, gants, capuche épaisse (deux coques et un bord), masqu
 (plaque, deux oculaires, cartouche filtrante), sac à dos (corps, rabat, poches, couchage
 roulé, bretelles), ceinturon à poches et conteneurs.
 
-Squelette aux noms Humanoid de Unity (Hips, Spine, Chest, Neck, Head, Left/Right Shoulder,
-UpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot, Toes) ; poids lissés aux articulations.
+Rig Humanoid (S06-T07) : armature aux noms Humanoid de Unity (Hips, Spine, Chest, Neck, Head,
+Left/Right Shoulder, UpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot, Toes). Poids
+automatiques (diffusion de chaleur de Blender) sur les parties souples (veste, manches,
+poignets, pantalon, tiges de bottes, capuche), puis corrigés : os limités à ceux de la zone et
+à leurs voisins dans la hiérarchie, jamais du côté opposé ; poids dessinés en secours si la
+diffusion échoue et pour les pièces rigides (tête et masque, poches, mains, pieds, sac,
+ceinturon) ; 4 influences au plus, poids < 0,01 retirés, normalisation, symétrie gauche/droite.
 Origine au sol entre les pieds (le sac décale la boîte englobante vers +Y : l'origine reste
 celle du squelette, pas le centre de la boîte).
 
@@ -131,10 +136,13 @@ def newell(points):
 class Builder:
     def __init__(self):
         self.verts, self.weights, self.faces, self.uvs, self.smooth = [], [], [], [], []
+        self.soft = []  # sommet d'une partie souple : poids automatiques
+        self.auto = False
 
     def vert(self, p, w):
         self.verts.append(Vector(p))
         self.weights.append(norm_w(w))
+        self.soft.append(self.auto)
         return len(self.verts) - 1
 
     def face(self, idx, uv, smooth):
@@ -263,7 +271,7 @@ def build_torso(b):
         ((0, 0.01, 1.49), 0.062, 0.060, {"Neck": 1}),
     ]
     # Avant (-Y) en u = 0,75 de la cellule : fermeture éclair peinte à cet endroit.
-    tube(b, rings, (1, 0, 0), "jacket", 12)
+    soft(b, tube, rings, (1, 0, 0), "jacket", 12)
     for side in (1, -1):  # poches de poitrine
         sbox(b, side, 0.03, 0.10, -0.128, -0.10, 1.20, 1.31, {"Chest": 1}, "pads")
 
@@ -282,9 +290,9 @@ def build_arm(b, side):
         (at(0.60), 0.050, 0.050, {la: 1}),
         (at(0.69), 0.047, 0.047, {la: 1}),
     ]
-    tube(b, sleeve, (0, 0, 1), "sleeve", 10, start=None, end="flat")
-    tube(b, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.72), 0.050, 0.050, {la: 0.3, hand: 0.7})],
-         (0, 0, 1), "gloves", 8, start="flat", end=None)
+    soft(b, tube, sleeve, (0, 0, 1), "sleeve", 10, None, "flat")
+    soft(b, tube, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.72), 0.050, 0.050, {la: 0.3, hand: 0.7})],
+         (0, 0, 1), "gloves", 8, "flat", None)
     sbox(b, side, 0.44, 0.50, 0.035, 0.068, 1.38, 1.44, {ua: 0.5, la: 0.5}, "pads")  # coudière
     sbox(b, side, 0.715, 0.815, -0.045, 0.045, 1.39, 1.43, {hand: 1}, "gloves")   # paume
     sbox(b, side, 0.815, 0.90, -0.042, 0.040, 1.395, 1.425, {hand: 1}, "gloves")  # doigts
@@ -301,12 +309,12 @@ def build_leg(b, side):
         ((x, 0.008, 0.36), 0.060, 0.066, {ll: 1}),
         ((x, 0.012, 0.20), 0.050, 0.054, {ll: 1}),
     ]
-    tube(b, pants, (1, 0, 0), "pants", 10, start=None, end="flat")
+    soft(b, tube, pants, (1, 0, 0), "pants", 10, None, "flat")
     sbox(b, side, 0.055, 0.145, -0.08, -0.055, 0.46, 0.57, {ul: 0.5, ll: 0.5}, "pads")  # genouillère
     # Botte : tige (lacets peints à l'avant), pied, bout, semelle.
-    tube(b, [((x, 0.012, 0.27), 0.060, 0.066, {ll: 1}),
-             ((x, 0.015, 0.11), 0.058, 0.068, {foot: 0.6, ll: 0.4})],
-         (1, 0, 0), "boots", 10, start="flat", end=None)
+    soft(b, tube, [((x, 0.012, 0.27), 0.060, 0.066, {ll: 1}),
+                   ((x, 0.015, 0.11), 0.058, 0.068, {foot: 0.6, ll: 0.4})],
+         (1, 0, 0), "boots", 10, "flat", None)
     sbox(b, side, 0.044, 0.156, -0.10, 0.08, 0.02, 0.115, {foot: 1}, "leather")
     sbox(b, side, 0.048, 0.152, -0.205, -0.10, 0.02, 0.085, {toes: 1}, "leather")
     sbox(b, side, 0.04, 0.16, -0.215, 0.09, 0.0, 0.022,
@@ -418,6 +426,13 @@ def build_gear(b):
              (1, 0, 0), "metal", 8)
 
 
+def soft(b, fn, *args):
+    """Construit une partie souple (poids automatiques corrigés)."""
+    b.auto = True
+    fn(b, *args)
+    b.auto = False
+
+
 def build_body():
     b = Builder()
     build_torso(b)
@@ -425,7 +440,7 @@ def build_body():
         build_arm(b, side)
         build_leg(b, side)
     build_head(b)
-    build_hood(b)
+    soft(b, build_hood)
     build_gear(b)
     return b
 
@@ -612,21 +627,187 @@ def make_stalker():
     bpy.context.collection.objects.link(obj)
 
     rig = make_rig()
+    auto = auto_weights(obj, rig)
+    weights, stats = correct_weights(b, auto)
+    for g in list(obj.vertex_groups):
+        obj.vertex_groups.remove(g)
     groups = {name: obj.vertex_groups.new(name=name) for name, *_ in bone_list()}
-    for i, w in enumerate(b.weights):
+    for i, w in enumerate(weights):
         for bone, value in w.items():
             groups[bone].add([i], value, "REPLACE")
-    obj.parent = rig
-    mod = obj.modifiers.new("Armature", "ARMATURE")
-    mod.object = rig
     me.materials.append(make_material(make_texture()))
-    return obj, rig, b
+    return obj, rig, b, stats
+
+
+# --- Poids automatiques corrigés ---------------------------------------------------
+
+MAX_INFLUENCES = 4      # limite de Unity (Skin Weights : 4 Bones)
+MIN_WEIGHT = 0.01
+SIDE_X = 0.02           # au-delà, un sommet central appartient à un côté
+MIRROR_TOL = 1e-5
+FALLBACK_MAX = 0.10     # part maximale de sommets souples sans solution de diffusion
+
+
+def auto_weights(obj, rig):
+    """Parente le maillage à l'armature avec poids automatiques ; renvoie {os: poids} par sommet."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    if obj.parent != rig or not any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers):
+        raise AssertionError("parentage ARMATURE_AUTO non appliqué")
+    names = {g.index: g.name for g in obj.vertex_groups}
+    return [{names[g.group]: g.weight for g in v.groups if g.weight > 0} for v in obj.data.vertices]
+
+
+def bone_side(name):
+    return 1 if name.startswith("Left") else -1 if name.startswith("Right") else 0
+
+
+def mirror_bone(name):
+    side = bone_side(name)
+    if side == 0:
+        return name
+    return ("Right" + name[4:]) if side > 0 else ("Left" + name[5:])
+
+
+def bone_neighbours():
+    near = {name: {name} for name, *_ in bone_list()}
+    for name, parent, *_ in bone_list():
+        if parent:
+            near[name].add(parent)
+            near[parent].add(name)
+    return near
+
+
+def allowed_bones(designed, x, near):
+    """Os de la zone (poids dessinés) et leurs voisins directs, sans ceux du côté opposé."""
+    allowed = set().union(*(near[k] for k in designed))
+    sides = {bone_side(k) for k in designed} - {0}
+    if not sides and abs(x) > SIDE_X:
+        sides = {1 if x > 0 else -1}
+    if len(sides) == 1:
+        allowed = {k for k in allowed if bone_side(k) in (0, *sides)}
+    return allowed
+
+
+def finish_weights(w):
+    """Garde les 4 plus fortes influences, retire les poids < 0,01, normalise."""
+    top = sorted(w.items(), key=lambda kv: (-kv[1], kv[0]))[:MAX_INFLUENCES]
+    top = [(k, v) for k, v in top if v >= MIN_WEIGHT] or top[:1]
+    total = sum(v for _, v in top)
+    return {k: v / total for k, v in top}
+
+
+def finish_weights_centered(w):
+    """Comme finish_weights pour un sommet de l'axe : garde ou retire chaque paire gauche/droite entière."""
+    pairs = {}
+    for k, v in w.items():
+        pairs.setdefault(k.replace("Right", "Left"), []).append((k, v))
+    kept, count = {}, 0
+    for _, members in sorted(pairs.items(), key=lambda kv: (-kv[1][0][1], kv[0])):
+        if members[0][1] < MIN_WEIGHT or count + len(members) > MAX_INFLUENCES:
+            continue
+        kept.update(members)
+        count += len(members)
+    if not kept:
+        return finish_weights(w)
+    total = sum(kept.values())
+    return {k: v / total for k, v in kept.items()}
+
+
+def mirror_index(verts, soft):
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(verts))
+    for i, p in enumerate(verts):
+        tree.insert(p, i)
+    tree.balance()
+    mirror = {}
+    for i, p in enumerate(verts):
+        if not soft[i]:
+            continue
+        found = [(d, j) for _, j, d in tree.find_range(Vector((-p.x, p.y, p.z)), MIRROR_TOL) if soft[j]]
+        if found:
+            mirror[i] = min(found)[1]
+    return mirror
+
+
+def correct_weights(b, auto):
+    near = bone_neighbours()
+    stats = {"soft": 0, "fallback": 0, "trimmed": 0.0, "asym": 0.0, "unmirrored": 0}
+    raw = []
+    for i, designed in enumerate(b.weights):
+        if not b.soft[i]:
+            raw.append(finish_weights(designed))
+            continue
+        stats["soft"] += 1
+        allowed = allowed_bones(designed, b.verts[i].x, near)
+        heat = auto[i]
+        kept = {k: v for k, v in heat.items() if k in allowed}
+        stats["trimmed"] += sum(heat.values()) - sum(kept.values())
+        if sum(kept.values()) < 0.05:  # diffusion sans solution : poids dessinés
+            stats["fallback"] += 1
+            kept = designed
+        raw.append(finish_weights(kept))
+    # Symétrie : côté gauche (x ≥ 0) moyenné avec son miroir, côté droit recopié en miroir.
+    mirror = mirror_index(b.verts, b.soft)
+    out = list(raw)
+    for i in range(len(raw)):
+        if not b.soft[i]:
+            continue
+        j = mirror.get(i)
+        if j is None:
+            stats["unmirrored"] += 1
+            continue
+        mw = {mirror_bone(k): v for k, v in raw[j].items()}
+        keys = set(raw[i]) | set(mw)
+        stats["asym"] = max(stats["asym"], max(abs(raw[i].get(k, 0) - mw.get(k, 0)) for k in keys))
+        avg = {k: 0.5 * (raw[i].get(k, 0) + mw.get(k, 0)) for k in keys}
+        if abs(b.verts[i].x) <= MIRROR_TOL:
+            out[i] = finish_weights_centered(avg)
+        elif b.verts[i].x > 0:
+            out[i] = finish_weights(avg)
+    for i, j in mirror.items():
+        if b.verts[i].x < -MIRROR_TOL:
+            out[i] = {mirror_bone(k): v for k, v in out[j].items()}
+    return out, stats
 
 
 # --- Contrôles -------------------------------------------------------------------
 
 def tri_count(mesh):
     return sum(len(p.vertices) - 2 for p in mesh.polygons)
+
+
+def check_weights(obj, b, stats):
+    errors = []
+    names = {g.index: g.name for g in obj.vertex_groups}
+    final = [{names[g.group]: g.weight for g in v.groups} for v in obj.data.vertices]
+    over = sum(1 for w in final if len(w) > MAX_INFLUENCES)
+    if over:
+        errors.append(f"{over} sommets à plus de {MAX_INFLUENCES} influences")
+    if any(v < MIN_WEIGHT - 1e-6 for w in final for v in w.values()):
+        errors.append(f"poids < {MIN_WEIGHT} restants")
+    if stats["fallback"] > FALLBACK_MAX * stats["soft"]:
+        errors.append(f"diffusion sans solution sur {stats['fallback']}/{stats['soft']} sommets souples")
+    if stats["unmirrored"]:
+        errors.append(f"{stats['unmirrored']} sommets souples sans miroir")
+    asym = 0.0
+    for i, j in mirror_index(b.verts, b.soft).items():
+        mw = {mirror_bone(k): v for k, v in final[j].items()}
+        asym = max(asym, max(abs(final[i].get(k, 0) - mw.get(k, 0)) for k in set(final[i]) | set(mw)))
+    if asym > 1e-3:
+        errors.append(f"poids non symétriques (écart {asym:.4f})")
+    near = bone_neighbours()
+    leak = sum(1 for i, w in enumerate(final)
+               if not set(w) <= allowed_bones(b.weights[i], b.verts[i].x, near))
+    if leak:
+        errors.append(f"{leak} sommets influencés hors de leur zone")
+    print(f"GEN_STALKER: poids automatiques sur {stats['soft']} sommets souples, "
+          f"{stats['fallback']} en secours, {stats['trimmed']:.2f} de poids hors zone retirés, "
+          f"asymétrie brute {stats['asym']:.3f} -> {asym:.4f}")
+    return errors
 
 
 def check_stalker(obj, rig):
@@ -750,8 +931,8 @@ def render_preview(obj, rig):
 
 def main():
     hc.new_scene()
-    obj, rig, _ = make_stalker()
-    errors = check_stalker(obj, rig)
+    obj, rig, b, stats = make_stalker()
+    errors = check_stalker(obj, rig) + check_weights(obj, b, stats)
     if errors:
         raise AssertionError("gen_stalker : " + " ; ".join(errors))
     path = hc.export_fbx(os.path.join(OUT_DIR, f"{NAME}.fbx"), [obj, rig])

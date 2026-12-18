@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (capsule + repère avant, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
+    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -23,6 +23,8 @@ namespace Harmont.Editor
         const string CameraConfigPath = ConfigFolder + "/CameraConfig.asset";
         const string ItemsConfigFolder = "Assets/_Project/ScriptableObjects/Items";
         const string FlashlightConfigPath = ItemsConfigFolder + "/FlashlightConfig.asset";
+        const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
+        const string ModelName = "Model";
 
         const string PlayerLayer = "Player";
         const string EnvironmentLayer = "Environment";
@@ -58,6 +60,8 @@ namespace Harmont.Editor
             var flashlightConfig = LoadOrCreate<FlashlightConfig>(FlashlightConfigPath, null);
 
             GameObject root = BuildHierarchy(playerLayer, motorConfig, cameraConfig, flashlightConfig);
+            if (root == null)
+                return;
             try
             {
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
@@ -86,14 +90,12 @@ namespace Harmont.Editor
             controller.radius = motorConfig.radius;
             controller.center = new Vector3(0f, motorConfig.height * 0.5f, 0f);
 
-            // Visuel : capsule à la taille du CharacterController + repère avant (sans colliders).
-            float diameter = motorConfig.radius * 2f;
-            CreateVisual(PrimitiveType.Capsule, "Body", root.transform, playerLayer,
-                new Vector3(0f, motorConfig.height * 0.5f, 0f),
-                new Vector3(diameter, motorConfig.height * 0.5f, diameter));
-            CreateVisual(PrimitiveType.Cube, "ForwardMarker", root.transform, playerLayer,
-                new Vector3(0f, ShoulderHeight, motorConfig.radius),
-                new Vector3(0.15f, 0.1f, 0.2f));
+            // Visuel : modèle riggé SK_Stalker (Humanoid) à la place de la capsule.
+            if (!CreateModel(root.transform, playerLayer))
+            {
+                Object.DestroyImmediate(root);
+                return null;
+            }
 
             var cameraTarget = new GameObject("CameraTarget").transform;
             cameraTarget.SetParent(root.transform, false);
@@ -253,16 +255,30 @@ namespace Harmont.Editor
             return (RectTransform)go.transform;
         }
 
-        static void CreateVisual(PrimitiveType type, string name, Transform parent, int layer,
-            Vector3 localPosition, Vector3 localScale)
+        /// <summary>Instancie SK_Stalker (prefab de modèle imbriqué) avec son Animator et son avatar Humanoid.</summary>
+        static bool CreateModel(Transform parent, int layer)
         {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            go.layer = layer;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPosition;
-            go.transform.localScale = localScale;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(ModelPath);
+            if (model == null || avatar == null || !avatar.isValid || !avatar.isHuman)
+            {
+                Debug.LogError($"[Harmont] Build Player : {ModelPath} absent ou avatar Humanoid invalide (gen_stalker.py).");
+                return false;
+            }
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
+            go.name = ModelName;
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = layer;
+
+            var animator = go.GetComponent<Animator>();
+            if (animator == null)
+                animator = go.AddComponent<Animator>();
+            animator.avatar = avatar;
+            animator.applyRootMotion = false; // déplacement par PlayerMotor
+            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            return true;
         }
 
         static void SetReferences(Object target, params (string field, Object value)[] refs)

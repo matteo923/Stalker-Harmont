@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -8,7 +9,8 @@ namespace Harmont.Editor
     /// Réglages d'import imposés aux assets du projet.
     /// Textures de Art/Textures : filtre Point, mipmaps, aniso 1, sans compression,
     /// 512 max (256 si le nom finit par _256), Repeat.
-    /// Modèles de Art/Models : SM_ sans animation ni matériaux importés ; SK_ en Humanoid ;
+    /// Modèles de Art/Models : SM_ sans animation ni matériaux importés ; SK_ en Humanoid (mappage par nom
+    /// des os HumanBodyBones et pose en T enregistrés dans le .meta) ;
     /// objets COL_ convertis en MeshCollider (rendu retiré) ; clips de locomotion bouclés, root motion figé.
     /// </summary>
     public class HarmontAssetPostprocessor : AssetPostprocessor
@@ -28,7 +30,7 @@ namespace Harmont.Editor
             { "Idle", "Walk", "Run", "Sprint", "Jog", "Strafe", "Crouch", "Locomotion" };
 
         /// <summary>À incrémenter quand les règles changent : Unity réimporte les assets concernés.</summary>
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         public static bool IsProjectTexture(string assetPath) =>
             assetPath.Replace('\\', '/').StartsWith(TexturesFolder, System.StringComparison.OrdinalIgnoreCase);
@@ -80,6 +82,86 @@ namespace Harmont.Editor
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             }
         }
+
+        // ---------- Avatar Humanoid (SK_) ----------
+
+        const float SkeletonTolerance = 1e-4f;
+
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved,
+            string[] movedFrom)
+        {
+            foreach (string path in imported)
+                if (IsProjectModel(path) && IsSkinnedMesh(path))
+                    EnsureHumanoidMapping(path);
+        }
+
+        /// <summary>
+        /// Mappage Humanoid explicite, enregistré dans le .meta : chaque os nommé comme un HumanBodyBones
+        /// (Hips, Chest, LeftUpperArm…) est associé à cet os humain (le mappage automatique peut en omettre,
+        /// ex. Chest) ; pose en T recopiée de la hiérarchie importée. Réimporte une fois si le mappage ou
+        /// la pose diffèrent de l'import courant, rien sinon.
+        /// </summary>
+        public static void EnsureHumanoidMapping(string path)
+        {
+            if (!(AssetImporter.GetAtPath(path) is ModelImporter importer)
+                || importer.animationType != ModelImporterAnimationType.Human)
+                return;
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (root == null)
+                return;
+
+            HumanDescription description = importer.humanDescription;
+            var skeleton = new List<SkeletonBone>(description.skeleton);
+            var human = new List<HumanBone>();
+            bool changed = false;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == root.transform)
+                    continue;
+                var bone = new SkeletonBone
+                {
+                    name = t.name, position = t.localPosition, rotation = t.localRotation, scale = t.localScale,
+                };
+                int index = skeleton.FindIndex(b => b.name == t.name);
+                if (index < 0)
+                {
+                    skeleton.Add(bone);
+                    changed = true;
+                }
+                else if (!SamePose(skeleton[index], bone))
+                {
+                    skeleton[index] = bone;
+                    changed = true;
+                }
+
+                if (System.Enum.TryParse(t.name, out HumanBodyBones body) && body != HumanBodyBones.LastBone)
+                {
+                    var humanBone = new HumanBone { boneName = t.name, humanName = HumanTrait.BoneName[(int)body] };
+                    humanBone.limit.useDefaultValues = true;
+                    human.Add(humanBone);
+                }
+            }
+
+            if (human.Count == 0)
+                return;
+            var current = new HashSet<string>();
+            foreach (HumanBone b in description.human)
+                current.Add(b.humanName + ">" + b.boneName);
+            if (current.Count != human.Count || !human.TrueForAll(b => current.Contains(b.humanName + ">" + b.boneName)))
+                changed = true;
+            if (!changed)
+                return;
+
+            description.human = human.ToArray();
+            description.skeleton = skeleton.ToArray();
+            importer.humanDescription = description;
+            importer.SaveAndReimport();
+        }
+
+        static bool SamePose(SkeletonBone a, SkeletonBone b) =>
+            Vector3.Distance(a.position, b.position) < SkeletonTolerance
+            && Quaternion.Angle(a.rotation, b.rotation) < 0.01f
+            && Vector3.Distance(a.scale, b.scale) < SkeletonTolerance;
 
         private void OnPreprocessAnimation()
         {

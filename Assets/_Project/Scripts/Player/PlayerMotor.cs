@@ -6,8 +6,14 @@ namespace Harmont.Player
 {
     /// <summary>
     /// Déplacement au sol via CharacterController, relatif à la caméra (pas de saut).
-    /// Course tant que Run est maintenu, que le joueur se déplace (toutes directions, il pivote vers sa course) et que l'endurance le permet ; publie alors NoiseEmitted à intervalle fixe.
-    /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra.
+    /// Hors visée, le personnage avance toujours droit devant lui : il pivote vers la direction voulue et garde sa
+    /// vitesse dans les virages (un demi-tour en courant est une courbe serrée, pas un arrêt) ; tant qu'il tourne
+    /// le dos à la direction voulue, il n'accélère pas (demi-tour sur place à l'arrêt). Une direction relâchée moins
+    /// de moveInputGrace secondes (changement de touche au clavier) est conservée.
+    /// Course tant que Run est maintenu, que le joueur se déplace et que l'endurance le permet ; publie alors
+    /// NoiseEmitted à intervalle fixe.
+    /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra et se
+    /// déplace dans toutes les directions (pas chassés, recul).
     /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -26,6 +32,8 @@ namespace Harmont.Player
         float _verticalVelocity;
         float _speedMultiplier = 1f;
         float _noiseTimer;
+        Vector3 _lastWishDir;
+        float _wishGraceTimer;
 
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity;
         public float HorizontalSpeed => _horizontalVelocity.magnitude;
@@ -77,26 +85,13 @@ namespace Harmont.Player
         void Update()
         {
             float dt = Time.deltaTime;
-            Vector2 move = input.Move;
-            Vector3 wishDir = CameraRelative(move);
+            Vector3 wishDir = HeldWishDirection(CameraRelative(input.Move), dt);
             IsAiming = input.IsAiming;
             bool wantsRun = !IsAiming && input.IsRunning
-                && move.sqrMagnitude > config.runInputThreshold * config.runInputThreshold;
+                && wishDir.sqrMagnitude > config.runInputThreshold * config.runInputThreshold;
             bool hasStamina = stamina != null;
             IsRunning = wantsRun && (!hasStamina || stamina.CanRun);
             if (hasStamina) stamina.Tick(IsRunning, dt);
-
-            Vector3 targetVelocity = wishDir * CurrentMaxSpeed;
-            float rate = wishDir.sqrMagnitude > 0f ? config.acceleration : config.deceleration;
-            _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, targetVelocity, rate * dt);
-
-            if (_controller.isGrounded && _verticalVelocity < 0f)
-                _verticalVelocity = config.groundedForce;
-            else
-                _verticalVelocity += config.gravity * dt;
-
-            _controller.Move((_horizontalVelocity + Vector3.up * _verticalVelocity) * dt);
-            UpdateRunNoise(dt);
 
             // En visée, le personnage fait face à la caméra ; sinon à sa direction de déplacement.
             Vector3 faceDir = IsAiming ? ViewForward() : wishDir;
@@ -105,6 +100,62 @@ namespace Harmont.Player
                 Quaternion target = Quaternion.LookRotation(faceDir, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, target, config.rotationSpeed * dt);
             }
+
+            if (IsAiming)
+                UpdateStrafeVelocity(wishDir, dt);
+            else
+                UpdateForwardVelocity(wishDir, dt);
+
+            if (_controller.isGrounded && _verticalVelocity < 0f)
+                _verticalVelocity = config.groundedForce;
+            else
+                _verticalVelocity += config.gravity * dt;
+
+            _controller.Move((_horizontalVelocity + Vector3.up * _verticalVelocity) * dt);
+            UpdateRunNoise(dt);
+        }
+
+        /// <summary>Direction voulue ; une direction relâchée depuis moins de moveInputGrace secondes est conservée.</summary>
+        Vector3 HeldWishDirection(Vector3 wishDir, float dt)
+        {
+            if (wishDir.sqrMagnitude > 0f)
+            {
+                _lastWishDir = wishDir;
+                _wishGraceTimer = config.moveInputGrace;
+                return wishDir;
+            }
+            _wishGraceTimer -= dt;
+            return _wishGraceTimer > 0f ? _lastWishDir : Vector3.zero;
+        }
+
+        /// <summary>Visée : vitesse dans toutes les directions, sans pivoter vers le déplacement.</summary>
+        void UpdateStrafeVelocity(Vector3 wishDir, float dt)
+        {
+            Vector3 targetVelocity = wishDir * CurrentMaxSpeed;
+            float rate = wishDir.sqrMagnitude > 0f ? config.acceleration : config.deceleration;
+            _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, targetVelocity, rate * dt);
+        }
+
+        /// <summary>
+        /// Exploration : vitesse portée par l'avant du personnage ; elle se conserve dans les virages et n'augmente
+        /// pas tant que le personnage tourne le dos à la direction voulue.
+        /// </summary>
+        void UpdateForwardVelocity(Vector3 wishDir, float dt)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            float speed = _horizontalVelocity.magnitude;
+            float target = wishDir.magnitude * CurrentMaxSpeed;
+            if (target > speed)
+            {
+                bool facing = wishDir.sqrMagnitude <= 0f
+                    || Vector3.Dot(forward, wishDir.normalized) >= config.accelerateFacingDot;
+                if (facing) speed = Mathf.MoveTowards(speed, target, config.acceleration * dt);
+            }
+            else
+            {
+                speed = Mathf.MoveTowards(speed, target, config.deceleration * dt);
+            }
+            _horizontalVelocity = forward * speed;
         }
 
         /// <summary>Publie NoiseEmitted dès le début de la course puis toutes les runNoiseInterval secondes.</summary>

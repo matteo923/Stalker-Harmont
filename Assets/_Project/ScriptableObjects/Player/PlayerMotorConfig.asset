@@ -15,8 +15,27 @@ MonoBehaviour:
   height: 1.8
   radius: 0.3
   walkSpeed: 1.6
-  acceleration: 8
+  acceleration: 10
   deceleration: 12
+  accelerateFacingDot: 0
+  moveInputGrace: 0.1
+  runSpeed: 3.6
+  runInputThreshold: 0.1
+  runNoiseRadius: 8
+  runNoiseInterval: 0.4
+  aimSpeed: 1
+  staminaRunDuration: 5
+  staminaRechargeDuration: 8
+  staminaExhaustedThreshold: 0.2
   rotationSpeed: 540
+  animationDampTime: 0.1
+  animationMinCadence: 0.5
+  animationMaxCadence: 1.2
+  upperBodyBlendTime: 0.15
+  lookAtWeight: 1
+  lookAtBodyWeight: 0.6
+  lookAtHeadWeight: 0.9
+  lookAtClamp: 0.5
+  hitMinInterval: 1
   gravity: -20
   groundedForce: -2

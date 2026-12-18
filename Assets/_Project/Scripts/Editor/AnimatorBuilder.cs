@@ -59,8 +59,10 @@ namespace Harmont.Editor
         public const float ReleaseTime = 0.26f;
 
         // Muscles Humanoid modifiés par rapport à la première image de l'idle (valeurs −1 à 1), réglés sur SK_Stalker
-        // (main droite mesurée, repère du joueur) : Arm Front-Back 0 = bras devant, 1 = bras en arrière ;
-        // Spine/Chest Twist positif = épaule droite en arrière.
+        // (main droite mesurée, repère du joueur) : Arm Front-Back négatif = bras vers l'avant, positif = en arrière ;
+        // Arm Twist In-Out positif = rotation externe (avant-bras plié vers le haut) ; Forearm Stretch négatif = coude
+        // plié ; Spine/Chest Twist positif = épaule droite en arrière. Lancer par-dessus l'épaule à amplitude humaine :
+        // coude à hauteur d'épaule, jamais plus de 0,7 en arrière, l'avant-bras se lève par la rotation du bras.
 
         /// <summary>Visée : deux mains devant la poitrine (main droite ≈ (0,17 ; 1,22 ; 0,39) m).</summary>
         static readonly (string muscle, float value)[] AimPose =
@@ -70,39 +72,43 @@ namespace Harmont.Editor
             ("Left Arm Down-Up", -0.5f), ("Left Arm Front-Back", -0.1f), ("Left Forearm Stretch", 0f),
         };
 
-        /// <summary>Charge : bras droit armé au-dessus et en arrière de l'épaule, bras gauche tendu vers la cible.</summary>
+        /// <summary>
+        /// Charge : bras droit levé sur le côté, coude à hauteur d'épaule un peu en arrière, avant-bras dressé, main
+        /// au-dessus et derrière l'épaule ; buste tourné (épaule droite en arrière), bras gauche tendu vers la cible.
+        /// </summary>
         static readonly (string muscle, float value)[] WindUpPose =
         {
-            ("Spine Twist Left-Right", 0.6f), ("Chest Twist Left-Right", 0.6f), ("Spine Front-Back", -0.2f),
-            ("Right Shoulder Down-Up", 0.5f), ("Right Arm Down-Up", 0.9f), ("Right Arm Front-Back", 1f),
-            ("Right Forearm Stretch", -0.4f),
-            ("Left Arm Down-Up", 0.2f), ("Left Arm Front-Back", 0f), ("Left Forearm Stretch", 0f),
+            ("Spine Twist Left-Right", 0.45f), ("Chest Twist Left-Right", 0.45f), ("Spine Front-Back", -0.1f),
+            ("Right Shoulder Down-Up", 0.3f), ("Right Arm Down-Up", 0.4f), ("Right Arm Front-Back", 0.65f),
+            ("Right Arm Twist In-Out", 0.7f), ("Right Forearm Stretch", -0.45f),
+            ("Left Arm Down-Up", 0.15f), ("Left Arm Front-Back", -0.6f), ("Left Forearm Stretch", 0.6f),
         };
 
+        /// <summary>Armé : la même pose poussée un peu plus loin juste avant le départ du bras.</summary>
         static readonly (string muscle, float value)[] CockedPose =
         {
-            ("Spine Twist Left-Right", 0.7f), ("Chest Twist Left-Right", 0.7f), ("Spine Front-Back", -0.25f),
-            ("Right Shoulder Down-Up", 0.6f), ("Right Arm Down-Up", 0.9f), ("Right Arm Front-Back", 1f),
-            ("Right Forearm Stretch", -0.7f),
-            ("Left Arm Down-Up", 0.2f), ("Left Arm Front-Back", 0f), ("Left Forearm Stretch", 0f),
+            ("Spine Twist Left-Right", 0.5f), ("Chest Twist Left-Right", 0.5f), ("Spine Front-Back", -0.12f),
+            ("Right Shoulder Down-Up", 0.3f), ("Right Arm Down-Up", 0.42f), ("Right Arm Front-Back", 0.7f),
+            ("Right Arm Twist In-Out", 0.8f), ("Right Forearm Stretch", -0.55f),
+            ("Left Arm Down-Up", 0.1f), ("Left Arm Front-Back", -0.55f), ("Left Forearm Stretch", 0.6f),
         };
 
-        /// <summary>Lâcher : main droite devant l'épaule, au point de départ des boulons (≈ (0,27 ; 1,44 ; 0,45) m).</summary>
+        /// <summary>Lâcher : bras droit lancé devant l'épaule, coude presque tendu, au point de départ des boulons (≈ (0,27 ; 1,44 ; 0,45) m).</summary>
         static readonly (string muscle, float value)[] ReleasePose =
         {
-            ("Spine Twist Left-Right", -0.3f), ("Chest Twist Left-Right", -0.3f), ("Spine Front-Back", 0.25f),
-            ("Right Shoulder Down-Up", 0.4f), ("Right Arm Down-Up", 0.3f), ("Right Arm Front-Back", 0f),
-            ("Right Forearm Stretch", 0f),
-            ("Left Arm Down-Up", -0.6f), ("Left Arm Front-Back", 0.3f), ("Left Forearm Stretch", 0.2f),
+            ("Spine Twist Left-Right", -0.1f), ("Chest Twist Left-Right", -0.1f), ("Spine Front-Back", 0.15f),
+            ("Right Shoulder Down-Up", 0.3f), ("Right Arm Down-Up", 0.25f), ("Right Arm Front-Back", -0.3f),
+            ("Right Arm Twist In-Out", 0.2f), ("Right Forearm Stretch", 0.6f),
+            ("Left Arm Down-Up", -0.4f), ("Left Arm Front-Back", 0.1f), ("Left Forearm Stretch", 0.3f),
         };
 
-        /// <summary>Accompagnement : bras droit descendu devant le corps, en travers.</summary>
+        /// <summary>Accompagnement : bras droit descendu devant le corps vers la hanche gauche, buste penché.</summary>
         static readonly (string muscle, float value)[] FollowThroughPose =
         {
-            ("Spine Twist Left-Right", -0.6f), ("Chest Twist Left-Right", -0.5f), ("Spine Front-Back", 0.4f),
-            ("Right Shoulder Down-Up", 0f), ("Right Arm Down-Up", -0.6f), ("Right Arm Front-Back", -0.3f),
-            ("Right Forearm Stretch", 0.6f),
-            ("Left Arm Down-Up", -0.6f), ("Left Arm Front-Back", 0.6f), ("Left Forearm Stretch", 0.2f),
+            ("Spine Twist Left-Right", -0.35f), ("Chest Twist Left-Right", -0.3f), ("Spine Front-Back", 0.3f),
+            ("Right Shoulder Down-Up", 0f), ("Right Arm Down-Up", -0.55f), ("Right Arm Front-Back", -0.6f),
+            ("Right Arm Twist In-Out", 0f), ("Right Forearm Stretch", 0.8f),
+            ("Left Arm Down-Up", -0.6f), ("Left Arm Front-Back", 0.25f), ("Left Forearm Stretch", 0.3f),
         };
 
         /// <summary>Images clés du clip Throw : armé, armé plus loin, lâcher, accompagnement, retour.</summary>

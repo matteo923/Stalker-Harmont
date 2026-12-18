@@ -138,6 +138,7 @@ class Builder:
         self.verts, self.weights, self.faces, self.uvs, self.smooth = [], [], [], [], []
         self.soft = []  # sommet d'une partie souple : poids automatiques
         self.auto = False
+        self.follow = {}  # sommet d'une protection -> sommet du tissu dont il recopie les poids finaux
 
     def vert(self, p, w):
         self.verts.append(Vector(p))
@@ -209,6 +210,61 @@ def tube(b, rings, axis, cell, n, start="flat", end="flat", smooth=True, phase=0
 
     cap(start, 0, True)
     cap(end, m - 1, False)
+    return ids, centers
+
+
+def pad_shell(b, ids, centers, rows, direction, count, thickness, cell):
+    """Protection souple (genouillère, coudière) posée sur un tube : coque de `count` colonnes du tube, les plus
+    tournées vers `direction`, sur les anneaux `rows` ; épaisseur `thickness` vers l'extérieur. Chaque sommet
+    recopie ensuite les poids finaux du sommet du tissu sous lui (Builder.follow) : la protection plie avec
+    l'articulation au lieu de rester rigide."""
+    rect = cell_rect(cell)
+    n = len(ids[0])
+    r0 = rows[len(rows) // 2]
+    dots = [(b.verts[ids[r0][j]] - centers[r0]).normalized().dot(direction) for j in range(n)]
+    best = max(range(n), key=lambda j: dots[j])
+    # Fenêtre de `count` colonnes consécutives (circulaire) de plus grand alignement total.
+    first = max(range(best - count + 1, best + 1),
+                key=lambda s: sum(dots[(s + k) % n] for k in range(count)))
+    cols = [(first + k) % n for k in range(count)]
+    outer, inner = [], []
+    for r in rows:
+        orow, irow = [], []
+        for j in cols:
+            src = ids[r][j]
+            p = b.verts[src]
+            out = (p - centers[r]).normalized()
+            for shell, offset in ((orow, thickness), (irow, -0.004)):
+                v = b.vert(p + out * offset, b.weights[src])
+                b.follow[v] = src
+                shell.append(v)
+        outer.append(orow)
+        inner.append(irow)
+    nr, nc = len(rows), len(cols)
+
+    def uv(r, c):
+        return cuv(rect, c / (nc - 1), r / (nr - 1))
+
+    def quad_dir(idx):
+        return sum((b.verts[k] for k in idx), Vector()) / len(idx)
+
+    for r in range(nr - 1):
+        for c in range(nc - 1):
+            mid_center = (centers[rows[r]] + centers[rows[r + 1]]) / 2
+            for shell, sign in ((outer, 1.0), (inner, -1.0)):
+                idx = [shell[r][c], shell[r][c + 1], shell[r + 1][c + 1], shell[r + 1][c]]
+                b.face_toward(idx, [uv(r, c), uv(r, c + 1), uv(r + 1, c + 1), uv(r + 1, c)], False,
+                              (quad_dir(idx) - mid_center) * sign)
+    along = (centers[rows[0]] - centers[rows[-1]]).normalized()
+    edge_uv = [cuv(rect, 0, 0), cuv(rect, 1, 0), cuv(rect, 1, 0.1), cuv(rect, 0, 0.1)]
+    for r, sign in ((0, 1.0), (nr - 1, -1.0)):  # bords haut et bas
+        for c in range(nc - 1):
+            b.face_toward([outer[r][c], outer[r][c + 1], inner[r][c + 1], inner[r][c]], edge_uv, False,
+                          along * sign)
+    for c, c_in in ((0, 1), (nc - 1, nc - 2)):  # bords latéraux
+        for r in range(nr - 1):
+            side = b.verts[outer[r][c]] - b.verts[outer[r][c_in]]
+            b.face_toward([outer[r][c], outer[r + 1][c], inner[r + 1][c], inner[r][c]], edge_uv, False, side)
 
 
 BOX_FACES = [(0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6)]
@@ -282,18 +338,23 @@ def build_arm(b, side):
     def at(x):
         return (side * x, 0.005, 1.41)
 
+    # Manche fermée qui part du cœur du buste (pôle) : bras baissé, son haut ne s'ouvre jamais sur le vide.
+    # Anneau à l'articulation de l'épaule (moitié épaule, moitié bras) et trois anneaux autour du coude.
     sleeve = [
-        (at(0.12), 0.072, 0.078, {"Chest": 0.3, sh: 0.7}),
-        (at(0.20), 0.068, 0.072, {ua: 0.8, sh: 0.2}),
+        (at(0.09), 0.064, 0.068, {"Chest": 0.5, sh: 0.5}),
+        (at(0.17), 0.074, 0.079, {sh: 0.5, ua: 0.5}),
+        (at(0.25), 0.067, 0.071, {ua: 0.9, sh: 0.1}),
         (at(0.33), 0.060, 0.062, {ua: 1}),
+        (at(0.40), 0.056, 0.058, {ua: 0.85, la: 0.15}),
         (at(0.46), 0.054, 0.056, {ua: 0.5, la: 0.5}),
+        (at(0.52), 0.052, 0.053, {ua: 0.15, la: 0.85}),
         (at(0.60), 0.050, 0.050, {la: 1}),
         (at(0.69), 0.047, 0.047, {la: 1}),
     ]
-    soft(b, tube, sleeve, (0, 0, 1), "sleeve", 10, None, "flat")
+    ids, centers = soft(b, tube, sleeve, (0, 0, 1), "sleeve", 10, at(0.02), "flat")
+    pad_shell(b, ids, centers, (4, 5, 6), Vector((0, 1, 0)), 4, 0.012, "pads")  # coudière
     soft(b, tube, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.72), 0.050, 0.050, {la: 0.3, hand: 0.7})],
          (0, 0, 1), "gloves", 8, "flat", None)
-    sbox(b, side, 0.44, 0.50, 0.035, 0.068, 1.38, 1.44, {ua: 0.5, la: 0.5}, "pads")  # coudière
     sbox(b, side, 0.715, 0.815, -0.045, 0.045, 1.39, 1.43, {hand: 1}, "gloves")   # paume
     sbox(b, side, 0.815, 0.90, -0.042, 0.040, 1.395, 1.425, {hand: 1}, "gloves")  # doigts
     sbox(b, side, 0.73, 0.79, -0.085, -0.045, 1.395, 1.42, {hand: 1}, "gloves")   # pouce
@@ -302,15 +363,18 @@ def build_arm(b, side):
 def build_leg(b, side):
     ul, ll, foot, toes = (side_name(side, k) for k in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
     x = side * 0.10
+    # Jambe fermée en haut (pôle dans le bassin) ; trois anneaux autour du genou (articulation à 0,50 m).
     pants = [
         ((x, 0.0, 0.95), 0.092, 0.096, {"Hips": 0.6, ul: 0.4}),
         ((x, 0.0, 0.74), 0.080, 0.084, {ul: 1}),
-        ((x, 0.003, 0.52), 0.064, 0.068, {ul: 0.5, ll: 0.5}),
-        ((x, 0.008, 0.36), 0.060, 0.066, {ll: 1}),
+        ((x, 0.002, 0.57), 0.068, 0.072, {ul: 0.85, ll: 0.15}),
+        ((x, 0.004, 0.50), 0.064, 0.068, {ul: 0.5, ll: 0.5}),
+        ((x, 0.006, 0.43), 0.062, 0.067, {ul: 0.15, ll: 0.85}),
+        ((x, 0.008, 0.33), 0.059, 0.065, {ll: 1}),
         ((x, 0.012, 0.20), 0.050, 0.054, {ll: 1}),
     ]
-    soft(b, tube, pants, (1, 0, 0), "pants", 10, None, "flat")
-    sbox(b, side, 0.055, 0.145, -0.08, -0.055, 0.46, 0.57, {ul: 0.5, ll: 0.5}, "pads")  # genouillère
+    ids, centers = soft(b, tube, pants, (1, 0, 0), "pants", 10, (x, 0.0, 1.02), "flat")
+    pad_shell(b, ids, centers, (2, 3, 4), Vector((0, -1, 0)), 4, 0.014, "pads")  # genouillère
     # Botte : tige (lacets peints à l'avant), pied, bout, semelle.
     soft(b, tube, [((x, 0.012, 0.27), 0.060, 0.066, {ll: 1}),
                    ((x, 0.015, 0.11), 0.058, 0.068, {foot: 0.6, ll: 0.4})],
@@ -429,8 +493,9 @@ def build_gear(b):
 def soft(b, fn, *args):
     """Construit une partie souple (poids automatiques corrigés)."""
     b.auto = True
-    fn(b, *args)
+    result = fn(b, *args)
     b.auto = False
+    return result
 
 
 def build_body():
@@ -629,6 +694,8 @@ def make_stalker():
     rig = make_rig()
     auto = auto_weights(obj, rig)
     weights, stats = correct_weights(b, auto)
+    for i, src in b.follow.items():  # protections : poids finaux du tissu dessous
+        weights[i] = dict(weights[src])
     for g in list(obj.vertex_groups):
         obj.vertex_groups.remove(g)
     groups = {name: obj.vertex_groups.new(name=name) for name, *_ in bone_list()}

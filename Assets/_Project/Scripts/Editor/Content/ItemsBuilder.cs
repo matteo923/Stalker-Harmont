@@ -1,0 +1,355 @@
+using System;
+using System.Collections.Generic;
+using Harmont.Items;
+using UnityEditor;
+using UnityEngine;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Tools/Harmont/Build Items : crée ou met à jour les premiers objets (ItemData) dans ScriptableObjects/Items,
+    /// leurs icônes générées par code (texture + sprite en sous-assets), et les inscrit dans ItemDatabase.
+    /// Réexécutable : les assets existants gardent leur GUID.
+    /// </summary>
+    public static class ItemsBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Items";
+        const string ItemsFolder = "Assets/_Project/ScriptableObjects/Items";
+        const string DatabasePath = ItemsFolder + "/ItemDatabase.asset";
+        const int IconSize = 64;
+
+        sealed class ItemSpec
+        {
+            public string File;
+            public string Id;
+            public string Name;
+            public string Description;
+            public float WeightKg;
+            public int Size;
+            public int MaxStack;
+            public ItemCategory Category;
+            public int SellValue;
+            public Action<Color32[]> DrawIcon;
+        }
+
+        static readonly ItemSpec[] Specs =
+        {
+            new ItemSpec
+            {
+                File = "Item_Medkit", Id = "medkit", Name = "Trousse de soin",
+                Description = "Trousse militaire : pansements compressifs, antidouleur, hémostatique. Soigne une bonne partie des blessures.",
+                WeightKg = 0.5f, Size = 1, MaxStack = 3, Category = ItemCategory.Soin, SellValue = 300,
+                DrawIcon = DrawMedkit
+            },
+            new ItemSpec
+            {
+                File = "Item_Bandage", Id = "bandage", Name = "Bandage",
+                Description = "Rouleau de gaze. Arrête un saignement, soigne peu.",
+                WeightKg = 0.1f, Size = 1, MaxStack = 5, Category = ItemCategory.Soin, SellValue = 60,
+                DrawIcon = DrawBandage
+            },
+            new ItemSpec
+            {
+                File = "Item_PistolAmmo", Id = "ammo_9x18", Name = "Munitions de pistolet 9x18",
+                Description = "Cartouches de pistolet 9x18 mm, courantes dans la Zone.",
+                WeightKg = 0.01f, Size = 1, MaxStack = 50, Category = ItemCategory.Munition, SellValue = 2,
+                DrawIcon = DrawPistolAmmo
+            },
+            new ItemSpec
+            {
+                File = "Item_ShotgunShells", Id = "ammo_12ga", Name = "Cartouches cal. 12",
+                Description = "Cartouches de chevrotine calibre 12 pour fusil de chasse.",
+                WeightKg = 0.05f, Size = 1, MaxStack = 20, Category = ItemCategory.Munition, SellValue = 5,
+                DrawIcon = DrawShotgunShells
+            },
+            new ItemSpec
+            {
+                File = "Item_Scrap", Id = "scrap", Name = "Ferraille",
+                Description = "Tôles, écrous et morceaux de tuyau. Lourd, mais un marchand en donne quelque chose.",
+                WeightKg = 1.0f, Size = 2, MaxStack = 5, Category = ItemCategory.Divers, SellValue = 15,
+                DrawIcon = DrawScrap
+            },
+        };
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            EnsureFolder(ItemsFolder);
+
+            var items = new List<ItemData>(Specs.Length);
+            foreach (var spec in Specs) items.Add(BuildItem(spec));
+
+            var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(DatabasePath);
+            if (database == null)
+            {
+                database = ScriptableObject.CreateInstance<ItemDatabase>();
+                AssetDatabase.CreateAsset(database, DatabasePath);
+            }
+            int added = Register(database, items);
+
+            AssetDatabase.SaveAssets();
+            var duplicates = database.FindDuplicateIds();
+            if (duplicates.Count > 0)
+                Debug.LogError($"[Harmont] Build Items : ids en double dans {DatabasePath} : {string.Join(", ", duplicates)}.");
+            Debug.Log($"[Harmont] Build Items : {items.Count} objets à jour, {added} ajoutés à {DatabasePath} ({database.Count} au total).");
+        }
+
+        static ItemData BuildItem(ItemSpec spec)
+        {
+            string path = $"{ItemsFolder}/{spec.File}.asset";
+            var item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
+            if (item == null)
+            {
+                item = ScriptableObject.CreateInstance<ItemData>();
+                AssetDatabase.CreateAsset(item, path);
+            }
+
+            Sprite icon = BuildIcon(path, spec);
+
+            var so = new SerializedObject(item);
+            so.FindProperty("id").stringValue = spec.Id;
+            so.FindProperty("displayName").stringValue = spec.Name;
+            so.FindProperty("description").stringValue = spec.Description;
+            so.FindProperty("icon").objectReferenceValue = icon;
+            so.FindProperty("weightKg").floatValue = spec.WeightKg;
+            so.FindProperty("size").intValue = spec.Size;
+            so.FindProperty("maxStack").intValue = spec.MaxStack;
+            so.FindProperty("category").enumValueIndex = (int)spec.Category;
+            so.FindProperty("sellValue").intValue = spec.SellValue;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(item);
+            return item;
+        }
+
+        /// <summary>Texture et sprite de l'icône en sous-assets de l'objet ; la texture garde son identité, le sprite est recréé.</summary>
+        static Sprite BuildIcon(string assetPath, ItemSpec spec)
+        {
+            Texture2D texture = null;
+            foreach (var sub in AssetDatabase.LoadAllAssetRepresentationsAtPath(assetPath))
+            {
+                if (sub is Texture2D t && texture == null) texture = t;
+                else if (sub is Sprite || sub is Texture2D)
+                {
+                    AssetDatabase.RemoveObjectFromAsset(sub);
+                    UnityEngine.Object.DestroyImmediate(sub, true);
+                }
+            }
+
+            if (texture == null)
+            {
+                texture = new Texture2D(IconSize, IconSize, TextureFormat.RGBA32, false);
+                AssetDatabase.AddObjectToAsset(texture, assetPath);
+            }
+            else if (texture.width != IconSize || texture.height != IconSize)
+            {
+                texture.Reinitialize(IconSize, IconSize, TextureFormat.RGBA32, false);
+            }
+
+            texture.name = $"T_Icon_{spec.Id}";
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+
+            var pixels = new Color32[IconSize * IconSize];
+            spec.DrawIcon(pixels);
+            AddOutline(pixels, new Color32(18, 16, 14, 255));
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+
+            var sprite = Sprite.Create(texture, new Rect(0, 0, IconSize, IconSize), new Vector2(0.5f, 0.5f), IconSize);
+            sprite.name = $"Icon_{spec.Id}";
+            AssetDatabase.AddObjectToAsset(sprite, assetPath);
+            return sprite;
+        }
+
+        /// <summary>Ajoute les objets absents (par id) à la base ; renvoie le nombre d'ajouts.</summary>
+        static int Register(ItemDatabase database, List<ItemData> items)
+        {
+            var so = new SerializedObject(database);
+            var list = so.FindProperty("items");
+            int added = 0;
+            foreach (var item in items)
+            {
+                bool present = false;
+                for (int i = 0; i < list.arraySize; i++)
+                {
+                    var existing = list.GetArrayElementAtIndex(i).objectReferenceValue as ItemData;
+                    if (existing == item || (existing != null && existing.Id == item.Id)) { present = true; break; }
+                }
+                if (present) continue;
+                list.arraySize++;
+                list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = item;
+                added++;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            database.Rebuild();
+            EditorUtility.SetDirty(database);
+            return added;
+        }
+
+        // ---------- Icônes (64 × 64, origine en bas à gauche, fond transparent) ----------
+
+        static void DrawMedkit(Color32[] p)
+        {
+            var body = new Color32(150, 34, 30, 255);
+            var shade = new Color32(105, 22, 20, 255);
+            var light = new Color32(196, 70, 60, 255);
+            var cross = new Color32(232, 228, 214, 255);
+            var metal = new Color32(120, 118, 110, 255);
+
+            FillRect(p, 22, 46, 42, 52, metal);       // poignée
+            FillRect(p, 26, 46, 38, 49, Clear);
+            FillRect(p, 8, 10, 56, 46, body);
+            FillRect(p, 8, 10, 56, 14, shade);
+            FillRect(p, 8, 42, 56, 46, light);
+            FillRect(p, 8, 40, 56, 41, shade);        // couvercle
+            FillRect(p, 27, 16, 37, 38, cross);
+            FillRect(p, 21, 22, 43, 32, cross);
+        }
+
+        static void DrawBandage(Color32[] p)
+        {
+            var gauze = new Color32(226, 218, 196, 255);
+            var shade = new Color32(184, 174, 150, 255);
+            var core = new Color32(140, 128, 104, 255);
+
+            FillRect(p, 30, 10, 58, 22, gauze);       // bande déroulée
+            for (int x = 34; x < 58; x += 6) FillRect(p, x, 10, x + 1, 22, shade);
+            FillCircle(p, 26, 34, 20, gauze);
+            Ring(p, 26, 34, 15, 16, shade);
+            Ring(p, 26, 34, 10, 11, shade);
+            FillCircle(p, 26, 34, 6, core);
+            FillCircle(p, 26, 34, 3, Clear);
+        }
+
+        static void DrawPistolAmmo(Color32[] p)
+        {
+            var brass = new Color32(196, 156, 64, 255);
+            var brassDark = new Color32(146, 110, 40, 255);
+            var copper = new Color32(178, 98, 58, 255);
+            var copperLight = new Color32(214, 134, 88, 255);
+
+            for (int i = 0; i < 3; i++)
+            {
+                int x = 12 + i * 15;
+                FillRect(p, x, 10, x + 10, 34, brass);         // douille
+                FillRect(p, x, 10, x + 10, 13, brassDark);      // culot
+                FillRect(p, x + 7, 14, x + 10, 34, brassDark);
+                FillRect(p, x + 1, 34, x + 9, 42, copper);      // ogive
+                FillRect(p, x + 2, 42, x + 8, 46, copper);
+                FillRect(p, x + 3, 46, x + 7, 48, copper);
+                FillRect(p, x + 2, 35, x + 4, 45, copperLight);
+            }
+        }
+
+        static void DrawShotgunShells(Color32[] p)
+        {
+            var hull = new Color32(170, 36, 32, 255);
+            var hullDark = new Color32(118, 24, 22, 255);
+            var brass = new Color32(196, 156, 64, 255);
+            var brassDark = new Color32(146, 110, 40, 255);
+            var crimp = new Color32(136, 28, 26, 255);
+
+            for (int i = 0; i < 2; i++)
+            {
+                int x = 14 + i * 22;
+                int y = 8 + i * 4;
+                FillRect(p, x - 1, y, x + 15, y + 3, brassDark); // bourrelet
+                FillRect(p, x, y + 3, x + 14, y + 14, brass);    // culot laiton
+                FillRect(p, x + 10, y + 3, x + 14, y + 14, brassDark);
+                FillRect(p, x, y + 14, x + 14, y + 48, hull);    // tube plastique
+                FillRect(p, x + 10, y + 14, x + 14, y + 48, hullDark);
+                FillRect(p, x + 2, y + 46, x + 12, y + 50, crimp); // sertissage
+                FillRect(p, x + 2, y + 16, x + 4, y + 44, new Color32(206, 72, 64, 255));
+            }
+        }
+
+        static void DrawScrap(Color32[] p)
+        {
+            var steel = new Color32(128, 130, 128, 255);
+            var steelDark = new Color32(86, 88, 88, 255);
+            var rust = new Color32(140, 74, 38, 255);
+            var rustLight = new Color32(176, 102, 54, 255);
+
+            // Tôle tordue.
+            for (int y = 12; y < 36; y++)
+            {
+                int left = 6 + (y - 12) / 3;
+                int right = 44 - (y - 12) / 5;
+                FillRect(p, left, y, right, y + 1, steel);
+            }
+            FillRect(p, 14, 14, 22, 20, rust);
+            FillRect(p, 30, 26, 36, 32, rustLight);
+            FillRect(p, 8, 12, 42, 14, steelDark);
+
+            // Bout de tuyau.
+            FillRect(p, 30, 36, 58, 46, rust);
+            FillRect(p, 30, 36, 58, 38, new Color32(104, 54, 28, 255));
+            FillRect(p, 30, 44, 58, 46, rustLight);
+            FillCircle(p, 57, 41, 5, rust);
+            FillCircle(p, 57, 41, 2, new Color32(40, 22, 14, 255));
+
+            // Écrou hexagonal.
+            FillCircle(p, 18, 46, 9, steelDark);
+            FillRect(p, 9, 44, 27, 48, steelDark);
+            FillCircle(p, 18, 46, 4, Clear);
+            Ring(p, 18, 46, 7, 7, steel);
+        }
+
+        // ---------- Primitives de dessin ----------
+
+        static readonly Color32 Clear = new Color32(0, 0, 0, 0);
+
+        /// <summary>Remplit [xMin, xMax[ × [yMin, yMax[.</summary>
+        static void FillRect(Color32[] p, int xMin, int yMin, int xMax, int yMax, Color32 c)
+        {
+            for (int y = Mathf.Max(0, yMin); y < Mathf.Min(IconSize, yMax); y++)
+            for (int x = Mathf.Max(0, xMin); x < Mathf.Min(IconSize, xMax); x++)
+                p[y * IconSize + x] = c;
+        }
+
+        static void FillCircle(Color32[] p, int cx, int cy, int r, Color32 c) => Ring(p, cx, cy, 0, r, c);
+
+        /// <summary>Anneau entre les rayons rMin et rMax (bornes comprises).</summary>
+        static void Ring(Color32[] p, int cx, int cy, int rMin, int rMax, Color32 c)
+        {
+            float inner = (rMin - 0.5f) * (rMin - 0.5f);
+            float outer = (rMax + 0.5f) * (rMax + 0.5f);
+            for (int y = cy - rMax; y <= cy + rMax; y++)
+            for (int x = cx - rMax; x <= cx + rMax; x++)
+            {
+                if (x < 0 || y < 0 || x >= IconSize || y >= IconSize) continue;
+                float d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                if (d <= outer && (rMin <= 0 || d >= inner)) p[y * IconSize + x] = c;
+            }
+        }
+
+        /// <summary>Contour d'un pixel autour des formes, pour la lisibilité sur le fond de l'inventaire.</summary>
+        static void AddOutline(Color32[] p, Color32 c)
+        {
+            var source = (Color32[])p.Clone();
+            for (int y = 0; y < IconSize; y++)
+            for (int x = 0; x < IconSize; x++)
+            {
+                if (source[y * IconSize + x].a != 0) continue;
+                bool edge = false;
+                for (int dy = -1; dy <= 1 && !edge; dy++)
+                for (int dx = -1; dx <= 1 && !edge; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= IconSize || ny >= IconSize) continue;
+                    edge = source[ny * IconSize + nx].a != 0;
+                }
+                if (edge) p[y * IconSize + x] = c;
+            }
+        }
+
+        static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+            int slash = folder.LastIndexOf('/');
+            string parent = folder.Substring(0, slash);
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, folder.Substring(slash + 1));
+        }
+    }
+}

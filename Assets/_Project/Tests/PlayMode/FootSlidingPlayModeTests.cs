@@ -15,7 +15,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Glissement des pieds du prefab Player animé par AC_Player (PlayerAnimator) : pendant l'appui (pied à moins
     /// de 3 cm de son point le plus bas), la vitesse horizontale médiane du pied rapportée à celle du joueur
-    /// reste sous 20 % à la marche et à la course. Entrées simulées.
+    /// reste sous 20 % à la marche, à la course et en visée (avant, arrière, côtés). Entrées simulées.
     /// </summary>
     public sealed class FootSlidingPlayModeTests
     {
@@ -94,6 +94,18 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator Run_FeetBarelySlide() => Measure(new KeyboardState(Key.W, Key.LeftShift), aim: false);
 
+        [UnityTest]
+        public IEnumerator AimForward_FeetBarelySlide() => Measure(new KeyboardState(Key.W), aim: true);
+
+        [UnityTest]
+        public IEnumerator AimBackward_FeetBarelySlide() => Measure(new KeyboardState(Key.S), aim: true);
+
+        [UnityTest]
+        public IEnumerator AimLeft_FeetBarelySlide() => Measure(new KeyboardState(Key.A), aim: true);
+
+        [UnityTest]
+        public IEnumerator AimRight_FeetBarelySlide() => Measure(new KeyboardState(Key.D), aim: true);
+
 
 
 
@@ -132,6 +144,7 @@ namespace Harmont.Tests
             Assert.Greater(speed, 0.5f, "le joueur n'avance pas");
 
             var slides = new List<float>();
+            var along = new List<float>(); // composante du glissement dans le sens du déplacement
             for (int f = 0; f < 2; f++)
             {
                 List<Vector3> p = recorder.positions[f];
@@ -145,12 +158,15 @@ namespace Harmont.Tests
                     Vector3 d = p[i + 1] - p[i];
                     d.y = 0f;
                     slides.Add(d.magnitude / dt);
+                    along.Add(Vector3.Dot(d, travel.normalized) / dt);
                 }
             }
             Assert.Greater(slides.Count, 4, "aucun appui détecté");
             slides.Sort();
             float ratio = slides[slides.Count / 2] / speed;
-            Debug.Log($"[FootSliding] vitesse {speed:0.00} m/s, glissement médian à l'appui {ratio:P0}");
+            along.Sort();
+            Debug.Log($"[FootSliding] vitesse {speed:0.00} m/s, glissement médian à l'appui {ratio:P0} "
+                + $"(dans le sens du déplacement : {along[along.Count / 2]:+0.00;-0.00} m/s)");
             Assert.Less(ratio, MaxSlideRatio, $"les pieds glissent de {ratio:P0} de la vitesse ({speed:0.00} m/s)");
         }
     }

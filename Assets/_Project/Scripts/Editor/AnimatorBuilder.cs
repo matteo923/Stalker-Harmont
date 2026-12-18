@@ -25,6 +25,7 @@ namespace Harmont.Editor
         public const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
         public const string MoveXParameter = "MoveX";
         public const string MoveYParameter = "MoveY";
+        public const string MoveSpeedParameter = "MoveSpeed"; // multiplicateur de cadence de Locomotion
         public const string LocomotionState = "Locomotion";
         public const string IdleState = "Idle";
         public const string IdleClip = "Idle";
@@ -332,6 +333,10 @@ namespace Harmont.Editor
 
             controller.AddParameter(MoveXParameter, AnimatorControllerParameterType.Float);
             controller.AddParameter(MoveYParameter, AnimatorControllerParameterType.Float);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = MoveSpeedParameter, type = AnimatorControllerParameterType.Float, defaultFloat = 1f,
+            });
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
             // Arrêt : l'idle à sa vraie cadence (cycle long), hors du blend tree.
@@ -356,6 +361,8 @@ namespace Harmont.Editor
                 tree.AddChild(clips[name], positions[name]);
             locomotion.writeDefaultValues = true;
             locomotion.iKOnFeet = false;
+            locomotion.speedParameter = MoveSpeedParameter; // PlayerAnimator ralentit la marche sous sa vitesse
+            locomotion.speedParameterActive = true;
             machine.defaultState = idle;
 
             // Départ dès qu'une composante dépasse le seuil (une transition par sens = OU) ;
@@ -378,6 +385,33 @@ namespace Harmont.Editor
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveXParameter);
             stop.AddCondition(AnimatorConditionMode.Less, MoveThreshold, MoveYParameter);
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveYParameter);
+        }
+
+        /// <summary>
+        /// Vitesses naturelles (m/s) des marches et des courses lues dans le blend tree de
+        /// <paramref name="controller"/> : x = droite, y = gauche, z = avant, w = arrière.
+        /// Faux si le controller n'a pas la structure attendue.
+        /// </summary>
+        public static bool TryReadNaturalSpeeds(AnimatorController controller, out Vector4 walk, out Vector4 run)
+        {
+            walk = run = Vector4.zero;
+            AnimatorState state = controller.layers.Length == 0 ? null : controller.layers[0].stateMachine.states
+                .Select(s => s.state).FirstOrDefault(s => s.name == LocomotionState);
+            if (!(state?.motion is BlendTree tree))
+                return false;
+            float Speed(string clip)
+            {
+                ChildMotion child = tree.children.FirstOrDefault(c => c.motion != null && c.motion.name == clip);
+                return child.motion != null ? child.position.magnitude : 0f;
+            }
+            Vector4 Read(string prefix) => new Vector4(Speed(prefix + "_Right"), Speed(prefix + "_Left"),
+                Speed(prefix + "_Forward"), Speed(prefix + "_Backward"));
+            walk = Read("Walk");
+            run = Read("Run");
+            for (int i = 0; i < 4; i++)
+                if (walk[i] <= 0f || run[i] <= walk[i])
+                    return false;
+            return true;
         }
 
         static void ConfigureTransition(AnimatorStateTransition transition, float duration)

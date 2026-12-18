@@ -49,6 +49,10 @@ namespace Harmont.Player
         [Header("Animation")]
         [Tooltip("Amortissement en secondes des paramètres MoveX/MoveY de l'Animator (PlayerAnimator).")]
         [Min(0f)] public float animationDampTime = 0.1f;
+        [Tooltip("Cadence minimale de la marche ralentie sous sa vitesse naturelle (PlayerAnimator) ; en dessous, mélange avec la pose d'idle.")]
+        [Range(0.1f, 1f)] public float animationMinCadence = 0.5f;
+        [Tooltip("Cadence maximale de la marche accélérée au-dessus de sa vitesse naturelle (PlayerAnimator) ; au-delà, retour progressif à la cadence normale jusqu'à la course.")]
+        [Range(1f, 3f)] public float animationMaxCadence = 2f;
 
         [Header("Gravité")]
         public float gravity = -20f;

@@ -294,6 +294,8 @@ MonoBehaviour:
   motor: {fileID: 852443046094675105}
   config: {fileID: 11400000, guid: 767f4e0b05a944e4c9a988bdfc080e47, type: 2}
   animator: {fileID: 6404597669250072764}
+  walkSpeeds: {x: 1.6992395, y: 1.6931376, z: 1.7204301, w: 1.1000702}
+  runSpeeds: {x: 4.288549, y: 4.373889, z: 3.3471997, w: 3.1367967}
 --- !u!114 &4770709674468340311
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -138,6 +138,18 @@ namespace Harmont.Editor
                 ("motor", motor),
                 ("config", motorConfig),
                 ("animator", animator));
+            if (!AnimatorBuilder.TryReadNaturalSpeeds(
+                    (UnityEditor.Animations.AnimatorController)animator.runtimeAnimatorController,
+                    out Vector4 walkSpeeds, out Vector4 runSpeeds))
+            {
+                Debug.LogError("[Harmont] Build Player : vitesses naturelles illisibles dans AC_Player (Tools/Harmont/Build Animator).");
+                Object.DestroyImmediate(root);
+                return null;
+            }
+            var animatorSo = new SerializedObject(playerAnimator);
+            animatorSo.FindProperty("walkSpeeds").vector4Value = walkSpeeds;
+            animatorSo.FindProperty("runSpeeds").vector4Value = runSpeeds;
+            animatorSo.ApplyModifiedPropertiesWithoutUndo();
 
             var cameraController = root.AddComponent<PlayerCameraController>();
             SetReferences(cameraController,

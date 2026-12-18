@@ -8,15 +8,17 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `.claude/settings.json` — permissions (lectures interdites : Library, Temp, Builds)
 - `Docs/INDEX.md` — cet index
 - `Docs/textures_preview.png` — planche des textures générées, chacune répétée 3 × 3 (gen_textures.py)
+- `Docs/kit_walls_preview.png` — planche du kit de murs : les 4 pièces en ombrage ambiant seul et une pièce 4 × 4 m assemblée et texturée (gen_kit_walls.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
 
 ## Blender/
-- `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_ et contrôle des noms, export_fbx (Unity : rotation 0, échelle 1, avant -Y Blender → +Z)
+- `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_/COL_ et contrôle des noms, export_fbx (Unity : rotation 0, échelle 1, avant -Y Blender → +Z)
 - `Blender/Scripts/make_test_cube.py` — cube de test 1 m + flèche avant, exporté en Art/Models/Test/SM_TestCube.fbx
 - `Blender/Scripts/test_harmont_common.py` — test sans interface de harmont_common (code de sortie 0 = OK)
 - `Blender/Scripts/gen_textures.py` — 8 textures raccordables 256 × 256 (T_Concrete, T_Brick, T_Wood, T_RustedMetal, T_Asphalt, T_Plaster, T_Earth, T_CorrugatedSheet), 32 couleurs, tramage Bayer 4 × 4, graine fixe, contrôle des raccords ; écrit Art/Textures/T_*.png et Docs/textures_preview.png
+- `Blender/Scripts/gen_kit_walls.py` — kit modulaire de murs sur grille de 1 m (plein, fenêtre, porte, angle ; 2 × 3 × 0,2 m), < 800 triangles par pièce, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage sans jour ; écrit Art/Models/Kit/SM_KitWall_*.fbx et Docs/kit_walls_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
@@ -103,6 +105,7 @@ Tests/{EditMode,PlayMode}.
 - `Art/Materials/StreetLampBulb.mat` — tête de lampadaire émissive (créé par Build Dev Look si absent)
 - `ScriptableObjects/Anomalies/AnomalyConfig_{Gravity,WitchJelly,AngelHair}.asset` — volumes des anomalies du champ (créés par Build Field si absents)
 - `Art/Models/Test/SM_TestCube.fbx` — cube de test de l'export FBX (généré par make_test_cube.py)
+- `Art/Models/Kit/SM_KitWall_{Plain,Window,Door,Corner}.fbx` — kit de murs modulaire avec colliders COL_ (généré par gen_kit_walls.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)

@@ -4,7 +4,8 @@ Conventions imposées à tout asset destiné à Unity :
 - unités en mètres (échelle 1, longueur METERS) ;
 - transformations appliquées (rotation et échelle à l'identité) ;
 - origine au sol : centre de la base de la boîte englobante ;
-- noms préfixés : SM_ (mesh statique), SK_ (mesh skinné), T_ (texture), M_ (matériau).
+- noms préfixés : SM_ (mesh statique), SK_ (mesh skinné), T_ (texture), M_ (matériau),
+  COL_ (mesh de collision, enfant d'un SM_, converti en MeshCollider à l'import Unity).
 
 Exécution sans interface :
     blender --background --factory-startup --python-exit-code 1 --python <script.py>
@@ -22,6 +23,7 @@ PREFIXES = {
     "skeletal_mesh": "SK_",
     "texture": "T_",
     "material": "M_",
+    "collider": "COL_",
 }
 
 
@@ -70,7 +72,7 @@ def check_names():
     """Liste les objets mesh, matériaux et images dont le préfixe ne respecte pas la convention."""
     errors = []
     for obj in bpy.data.objects:
-        if obj.type != "MESH":
+        if obj.type != "MESH" or obj.name.startswith(PREFIXES["collider"]):
             continue
         skinned = obj.find_armature() is not None
         expected = PREFIXES["skeletal_mesh" if skinned else "static_mesh"]

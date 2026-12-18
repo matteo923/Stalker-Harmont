@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid AC_Player piloté par PlayerAnimator, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
+    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid AC_Player piloté par PlayerAnimator, haut du corps relayé par AnimatorEventRelay, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -210,7 +210,16 @@ namespace Harmont.Editor
                 ("viewCamera", cameraGo.GetComponent<Camera>()));
             var throwerSo = new SerializedObject(thrower);
             throwerSo.FindProperty("aimMask").intValue = ~(1 << playerLayer);
+            throwerSo.FindProperty("releaseOnAnimationEvent").boolValue = true; // geste Throw de AC_Player
             throwerSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Haut du corps : visée, charge et geste de lancer (couche UpperBody), Animation Event et
+            // OnAnimatorIK relayés depuis l'objet de l'Animator.
+            var relay = animator.gameObject.AddComponent<AnimatorEventRelay>();
+            SetReferences(playerAnimator,
+                ("input", input),
+                ("thrower", thrower),
+                ("relay", relay));
 
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();

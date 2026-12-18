@@ -63,6 +63,9 @@ namespace Harmont.Items
         [Min(1f)] public float aimDistance = 100f;
         [Tooltip("Rotation aléatoire initiale maximale d'un lancer, en rad/s.")]
         [Min(0f)] public float throwSpin = 10f;
+        [Tooltip("Lancer animé : délai maximal entre le relâchement et l'Animation Event du geste ; passé ce délai, "
+            + "le boulon part quand même (Animator coupé), en s.")]
+        [Min(0.05f)] public float throwReleaseTimeout = 1f;
 
         [Header("Ramassage au contact")]
         [Tooltip("Marge ajoutée au rayon de la capsule du joueur pour ramasser un boulon immobile en marchant dessus, en m.")]

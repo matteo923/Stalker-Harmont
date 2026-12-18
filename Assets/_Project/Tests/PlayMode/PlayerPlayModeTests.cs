@@ -205,6 +205,8 @@ namespace Harmont.Tests
                 InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
                 yield return null;
                 yield return null;
+                yield return WaitForThrow(() => pouch.Count == expected);
+                yield return null; // relâchement du geste avant le prochain appui
 
                 Assert.AreEqual(expected, pouch.Count, "Chaque lancer doit consommer un boulon.");
                 AssertCountShown(label, expected);
@@ -514,8 +516,7 @@ namespace Harmont.Tests
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
             yield return new WaitForSeconds(holdSeconds);
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
-            yield return null;
-            yield return null;
+            yield return WaitForThrow(() => bolt != null);
             thrower.Thrown -= OnThrown;
             Assert.IsNotNull(bolt, "Relâcher ThrowBolt doit lancer un boulon.");
 
@@ -530,6 +531,17 @@ namespace Harmont.Tests
             Vector3 delta = bolt.transform.position - start;
             delta.y = 0f;
             result(speed, delta.magnitude);
+        }
+
+        /// <summary>Le boulon part au geste (Animation Event), quelques dixièmes de seconde après le relâchement.</summary>
+        static IEnumerator WaitForThrow(System.Func<bool> thrown)
+        {
+            float elapsed = 0f;
+            while (!thrown() && elapsed < 1.5f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
         }
 
         void CreateBoltPool()

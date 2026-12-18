@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Harmont.Player;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -14,6 +15,8 @@ namespace Harmont.Editor
     /// Humanoid (avatar propre, bouclés, avancée retirée de la pose : « In Place » ou non) ; chaque clip est
     /// placé à sa vitesse naturelle,
     /// mesurée sur SK_Stalker (vitesse du pied d'appui), pour limiter le glissement des pieds.
+    /// Couche « UpperBody » (AvatarMask du haut du corps, passe IK) : poses de visée et de charge, geste Throw dont
+    /// l'Animation Event ReleaseBolt lâche le boulon ; clips générés en courbes de muscles Humanoid.
     /// Réexécutable : le controller est vidé puis reconstruit sans changer de GUID.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -33,6 +36,78 @@ namespace Harmont.Editor
         const float MoveThreshold = 0.05f; // m/s, sur MoveX/MoveY amortis
         const float StartBlend = 0.15f;
         const float StopBlend = 0.25f;
+
+        // ---------- Haut du corps (visée, lancer) ----------
+        public const string UpperBodyLayer = PlayerAnimator.UpperBodyLayer;
+        public const string AimParameter = "Aim";
+        public const string ChargeParameter = "Charge";
+        public const string ThrowParameter = "Throw";
+        public const string AimState = "Aim";
+        public const string WindUpState = "WindUp";
+        public const string ThrowState = PlayerAnimator.ThrowState;
+        public const string ThrowClip = "Throw";
+        public const string ReleaseBoltEvent = nameof(AnimatorEventRelay.ReleaseBolt);
+        const string AimClip = "Aim_Pose";
+        const string WindUpClip = "WindUp_Pose";
+        const float PoseLength = 1f;
+        const float UpperBlend = 0.12f;
+        public const float ThrowLength = 0.75f;
+        /// <summary>Instant du lâcher dans le clip Throw (bras passé devant l'épaule), en s.</summary>
+        public const float ReleaseTime = 0.26f;
+
+        // Muscles Humanoid modifiés par rapport à la première image de l'idle (valeurs −1 à 1), réglés sur SK_Stalker
+        // (main droite mesurée, repère du joueur) : Arm Front-Back 0 = bras devant, 1 = bras en arrière ;
+        // Spine/Chest Twist positif = épaule droite en arrière.
+
+        /// <summary>Visée : deux mains devant la poitrine (main droite ≈ (0,17 ; 1,22 ; 0,39) m).</summary>
+        static readonly (string muscle, float value)[] AimPose =
+        {
+            ("Right Shoulder Down-Up", 0f), ("Right Arm Down-Up", -0.1f), ("Right Arm Front-Back", -0.1f),
+            ("Right Forearm Stretch", 0f),
+            ("Left Arm Down-Up", -0.5f), ("Left Arm Front-Back", -0.1f), ("Left Forearm Stretch", 0f),
+        };
+
+        /// <summary>Charge : bras droit armé au-dessus et en arrière de l'épaule, bras gauche tendu vers la cible.</summary>
+        static readonly (string muscle, float value)[] WindUpPose =
+        {
+            ("Spine Twist Left-Right", 0.6f), ("Chest Twist Left-Right", 0.6f), ("Spine Front-Back", -0.2f),
+            ("Right Shoulder Down-Up", 0.5f), ("Right Arm Down-Up", 0.9f), ("Right Arm Front-Back", 1f),
+            ("Right Forearm Stretch", -0.4f),
+            ("Left Arm Down-Up", 0.2f), ("Left Arm Front-Back", 0f), ("Left Forearm Stretch", 0f),
+        };
+
+        static readonly (string muscle, float value)[] CockedPose =
+        {
+            ("Spine Twist Left-Right", 0.7f), ("Chest Twist Left-Right", 0.7f), ("Spine Front-Back", -0.25f),
+            ("Right Shoulder Down-Up", 0.6f), ("Right Arm Down-Up", 0.9f), ("Right Arm Front-Back", 1f),
+            ("Right Forearm Stretch", -0.7f),
+            ("Left Arm Down-Up", 0.2f), ("Left Arm Front-Back", 0f), ("Left Forearm Stretch", 0f),
+        };
+
+        /// <summary>Lâcher : main droite devant l'épaule, au point de départ des boulons (≈ (0,27 ; 1,44 ; 0,45) m).</summary>
+        static readonly (string muscle, float value)[] ReleasePose =
+        {
+            ("Spine Twist Left-Right", -0.3f), ("Chest Twist Left-Right", -0.3f), ("Spine Front-Back", 0.25f),
+            ("Right Shoulder Down-Up", 0.4f), ("Right Arm Down-Up", 0.3f), ("Right Arm Front-Back", 0f),
+            ("Right Forearm Stretch", 0f),
+            ("Left Arm Down-Up", -0.6f), ("Left Arm Front-Back", 0.3f), ("Left Forearm Stretch", 0.2f),
+        };
+
+        /// <summary>Accompagnement : bras droit descendu devant le corps, en travers.</summary>
+        static readonly (string muscle, float value)[] FollowThroughPose =
+        {
+            ("Spine Twist Left-Right", -0.6f), ("Chest Twist Left-Right", -0.5f), ("Spine Front-Back", 0.4f),
+            ("Right Shoulder Down-Up", 0f), ("Right Arm Down-Up", -0.6f), ("Right Arm Front-Back", -0.3f),
+            ("Right Forearm Stretch", 0.6f),
+            ("Left Arm Down-Up", -0.6f), ("Left Arm Front-Back", 0.6f), ("Left Forearm Stretch", 0.2f),
+        };
+
+        /// <summary>Images clés du clip Throw : armé, armé plus loin, lâcher, accompagnement, retour.</summary>
+        static readonly (float time, (string muscle, float value)[] pose)[] ThrowKeys =
+        {
+            (0f, WindUpPose), (0.12f, CockedPose), (ReleaseTime, ReleasePose), (0.45f, FollowThroughPose),
+            (ThrowLength, AimPose),
+        };
 
         /// <summary>Clips de déplacement attendus et leur direction locale (x = droite, y = avant).</summary>
         public static readonly (string name, Vector2 direction)[] MoveClips =
@@ -103,6 +178,15 @@ namespace Harmont.Editor
                     return null;
                 }
                 positions[name] = direction * speed;
+            }
+
+            var curves = new HashSet<string>(AnimationUtility.GetCurveBindings(clips[IdleClip]).Select(b => b.propertyName));
+            var missingMuscles = ThrowKeys.SelectMany(k => k.pose).Concat(AimPose).Select(m => m.muscle)
+                .Where(m => !curves.Contains(m)).Distinct().ToList();
+            if (missingMuscles.Count > 0)
+            {
+                Debug.LogError($"[Harmont] Build Animator : muscles absents de {IdleClip} : {string.Join(", ", missingMuscles)}.");
+                return null;
             }
 
             AnimatorController controller = LoadOrCreateController();
@@ -385,6 +469,117 @@ namespace Harmont.Editor
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveXParameter);
             stop.AddCondition(AnimatorConditionMode.Less, MoveThreshold, MoveYParameter);
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveYParameter);
+
+            AddUpperBodyLayer(controller, clips[IdleClip]);
+        }
+
+        /// <summary>
+        /// Couche « UpperBody » (Override, poids piloté par PlayerAnimator, passe IK pour l'orientation du buste) :
+        /// masque bras, buste et tête ; états Aim (pose de visée, par défaut), WindUp (bras armé pendant la charge)
+        /// et Throw (geste, depuis n'importe quel état sur le trigger Throw) dont l'Animation Event ReleaseBolt
+        /// lâche le boulon. Les poses sont des courbes de muscles Humanoid générées sur la première image de l'idle.
+        /// </summary>
+        static void AddUpperBodyLayer(AnimatorController controller, AnimationClip idle)
+        {
+            controller.AddParameter(AimParameter, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(ChargeParameter, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(ThrowParameter, AnimatorControllerParameterType.Trigger);
+
+            AvatarMask mask = CreateUpperBodyMask();
+            AssetDatabase.AddObjectToAsset(mask, controller);
+
+            AnimationClip aimClip = CreateMuscleClip(idle, AimClip, new[] { (0f, AimPose), (PoseLength, AimPose) }, true);
+            AnimationClip windUpClip = CreateMuscleClip(idle, WindUpClip,
+                new[] { (0f, WindUpPose), (PoseLength, WindUpPose) }, true);
+            AnimationClip throwClip = CreateMuscleClip(idle, ThrowClip, ThrowKeys, false);
+            AnimationUtility.SetAnimationEvents(throwClip, new[]
+            {
+                new AnimationEvent { functionName = ReleaseBoltEvent, time = ReleaseTime },
+            });
+            foreach (AnimationClip clip in new[] { aimClip, windUpClip, throwClip })
+                AssetDatabase.AddObjectToAsset(clip, controller);
+
+            var machine = new AnimatorStateMachine { name = UpperBodyLayer, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(machine, controller);
+            controller.AddLayer(new AnimatorControllerLayer
+            {
+                name = UpperBodyLayer, stateMachine = machine, avatarMask = mask,
+                blendingMode = AnimatorLayerBlendingMode.Override, defaultWeight = 0f, iKPass = true,
+            });
+
+            AnimatorState aim = machine.AddState(AimState);
+            aim.motion = aimClip;
+            AnimatorState windUp = machine.AddState(WindUpState);
+            windUp.motion = windUpClip;
+            AnimatorState throwState = machine.AddState(ThrowState);
+            throwState.motion = throwClip;
+            foreach (AnimatorState state in new[] { aim, windUp, throwState })
+            {
+                state.writeDefaultValues = true;
+                state.iKOnFeet = false;
+            }
+            machine.defaultState = aim;
+
+            AnimatorStateTransition toWindUp = aim.AddTransition(windUp);
+            ConfigureTransition(toWindUp, UpperBlend);
+            toWindUp.AddCondition(AnimatorConditionMode.If, 0f, ChargeParameter);
+            AnimatorStateTransition cancel = windUp.AddTransition(aim);
+            ConfigureTransition(cancel, UpperBlend);
+            cancel.AddCondition(AnimatorConditionMode.IfNot, 0f, ChargeParameter);
+
+            // Any State est évalué avant les transitions de l'état courant : le relâchement (Charge faux et
+            // Throw dans la même image) part en geste, pas en retour à la visée.
+            AnimatorStateTransition throwIn = machine.AddAnyStateTransition(throwState);
+            ConfigureTransition(throwIn, 0.05f);
+            throwIn.canTransitionToSelf = false;
+            throwIn.AddCondition(AnimatorConditionMode.If, 0f, ThrowParameter);
+            AnimatorStateTransition throwOut = throwState.AddTransition(aim);
+            throwOut.hasExitTime = true;
+            throwOut.exitTime = 1f;
+            throwOut.hasFixedDuration = true;
+            throwOut.duration = UpperBlend;
+        }
+
+        /// <summary>Masque Humanoid du haut du corps : buste, tête, bras et doigts ; jambes et racine exclues.</summary>
+        static AvatarMask CreateUpperBodyMask()
+        {
+            var mask = new AvatarMask { name = "AM_UpperBody" };
+            for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                bool upper = part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head
+                    || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                    || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers
+                    || part == AvatarMaskBodyPart.LeftHandIK || part == AvatarMaskBodyPart.RightHandIK;
+                mask.SetHumanoidBodyPartActive(part, upper);
+            }
+            return mask;
+        }
+
+        /// <summary>
+        /// Clip Humanoid à images clés : chaque courbe de <paramref name="source"/> prend sa valeur de la première
+        /// image, sauf les muscles listés par la pose de chaque clé. Tangentes lissées.
+        /// </summary>
+        static AnimationClip CreateMuscleClip(AnimationClip source, string name,
+            (float time, (string muscle, float value)[] pose)[] keys, bool loop)
+        {
+            var clip = new AnimationClip { name = name, frameRate = source.frameRate };
+            EditorCurveBinding[] bindings = AnimationUtility.GetCurveBindings(source); // muscles vérifiés par Build
+            foreach (EditorCurveBinding binding in bindings)
+            {
+                float rest = AnimationUtility.GetEditorCurve(source, binding).Evaluate(0f);
+                var curve = new AnimationCurve(keys.Select(k =>
+                {
+                    int i = System.Array.FindIndex(k.pose, m => m.muscle == binding.propertyName);
+                    return new Keyframe(k.time, i >= 0 ? k.pose[i].value : rest);
+                }).ToArray());
+                for (int i = 0; i < curve.length; i++)
+                    curve.SmoothTangents(i, 0f);
+                AnimationUtility.SetEditorCurve(clip, binding, curve);
+            }
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = loop;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+            return clip;
         }
 
         /// <summary>

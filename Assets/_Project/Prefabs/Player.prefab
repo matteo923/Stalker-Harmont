@@ -294,6 +294,9 @@ MonoBehaviour:
   motor: {fileID: 852443046094675105}
   config: {fileID: 11400000, guid: 767f4e0b05a944e4c9a988bdfc080e47, type: 2}
   animator: {fileID: 6404597669250072764}
+  input: {fileID: 5449952055588419155}
+  thrower: {fileID: 5609615362554742961}
+  relay: {fileID: 4511810540331347826}
   walkSpeeds: {x: 1.6992395, y: 1.6931376, z: 1.7204301, w: 1.1000702}
   runSpeeds: {x: 4.288549, y: 4.373889, z: 3.3471997, w: 3.1367967}
 --- !u!114 &4770709674468340311
@@ -403,6 +406,7 @@ MonoBehaviour:
   aimMask:
     serializedVersion: 2
     m_Bits: 4294967039
+  releaseOnAnimationEvent: 1
 --- !u!114 &5142569890844805740
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1332,8 +1336,28 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4511810540331347826}
   m_SourcePrefab: {fileID: 100100000, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
+--- !u!1 &381204932079878268 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}
+  m_PrefabInstance: {fileID: 687685202548538669}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4511810540331347826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 381204932079878268}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55681796a207272409bb8d4d77c160a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Player.AnimatorEventRelay
 --- !u!4 &1009263099885116102 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 6f97c1cb070795b4f875020624ce745b, type: 3}

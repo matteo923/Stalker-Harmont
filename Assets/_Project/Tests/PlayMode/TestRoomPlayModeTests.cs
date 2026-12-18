@@ -195,8 +195,13 @@ namespace Harmont.Tests
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.G));
             yield return new WaitForSeconds(holdSeconds);
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
-            yield return null;
-            yield return null;
+            // Le boulon part au geste (Animation Event), quelques dixièmes de seconde après le relâchement.
+            float elapsed = 0f;
+            while (bolt == null && elapsed < 1.5f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
             _thrower.Thrown -= OnThrown;
             result(bolt);
         }

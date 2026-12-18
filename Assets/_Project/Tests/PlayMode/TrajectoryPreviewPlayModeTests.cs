@@ -106,12 +106,9 @@ namespace Harmont.Tests
             ImpactRecorder recorder = null;
             bool predicted = false;
             Vector3 predictedPoint = default;
-            // Thrown arrive avant l'Update de la frame : l'aperçu est encore celui calculé avec la même charge.
             void OnThrown(BoltProjectile b, float _)
             {
                 bolt = b;
-                predicted = preview.HasImpact;
-                predictedPoint = preview.ImpactPoint;
                 recorder = b.gameObject.AddComponent<ImpactRecorder>();
             }
             thrower.Thrown += OnThrown;
@@ -122,15 +119,25 @@ namespace Harmont.Tests
             Assert.IsTrue(thrower.IsCharging, "Maintenir ThrowBolt doit charger.");
             Assert.IsTrue(preview.IsVisible, "L'aperçu doit être tracé pendant la charge.");
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
-            yield return null;
-            yield return null;
+            // Le boulon part au geste (Animation Event) : la prévision retenue est la dernière tracée pendant la charge.
+            float elapsed = 0f;
+            while (bolt == null && elapsed < 1.5f)
+            {
+                if (preview.IsVisible)
+                {
+                    predicted = preview.HasImpact;
+                    predictedPoint = preview.ImpactPoint;
+                }
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
             thrower.Thrown -= OnThrown;
 
             Assert.IsNotNull(bolt, "Relâcher ThrowBolt doit lancer un boulon.");
             Assert.IsTrue(predicted, "L'aperçu doit prévoir un impact sur le mur.");
             Assert.IsFalse(preview.IsVisible, "L'aperçu doit disparaître après le lancer.");
 
-            float elapsed = 0f;
+            elapsed = 0f;
             while (!recorder.HasImpact && elapsed < 3f)
             {
                 yield return new WaitForFixedUpdate();

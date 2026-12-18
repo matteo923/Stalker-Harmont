@@ -54,6 +54,18 @@ namespace Harmont.Player
         [Tooltip("Cadence maximale de la marche accélérée au-dessus de sa vitesse naturelle (PlayerAnimator) ; au-delà, retour progressif à la cadence normale jusqu'à la course.")]
         [Range(1f, 3f)] public float animationMaxCadence = 2f;
 
+        [Header("Haut du corps (visée, lancer)")]
+        [Tooltip("Durée en secondes de l'apparition et de la disparition de la couche UpperBody (PlayerAnimator).")]
+        [Min(0.01f)] public float upperBodyBlendTime = 0.15f;
+        [Tooltip("Poids global de l'orientation vers la cible (OnAnimatorIK) quand la couche UpperBody est pleine.")]
+        [Range(0f, 1f)] public float lookAtWeight = 1f;
+        [Tooltip("Part du buste dans l'orientation vers la cible.")]
+        [Range(0f, 1f)] public float lookAtBodyWeight = 0.6f;
+        [Tooltip("Part de la tête dans l'orientation vers la cible.")]
+        [Range(0f, 1f)] public float lookAtHeadWeight = 0.9f;
+        [Tooltip("Limite de rotation (0 = libre, 1 = aucune) de l'orientation vers la cible.")]
+        [Range(0f, 1f)] public float lookAtClamp = 0.5f;
+
         [Header("Gravité")]
         public float gravity = -20f;
         [Tooltip("Vitesse verticale maintenue au sol pour rester collé aux pentes.")]

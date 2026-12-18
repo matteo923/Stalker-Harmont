@@ -11,6 +11,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/kit_walls_preview.png` — planche du kit de murs : les 4 pièces en ombrage ambiant seul et une pièce 4 × 4 m assemblée et texturée (gen_kit_walls.py)
 - `Docs/kit_ground_preview.png` — planche du kit de sol : les 5 pièces en ombrage ambiant seul et une rue de 4 m assemblée et texturée (gen_kit_ground.py)
 - `Docs/props_preview.png` — planche du mobilier de rue : les 6 pièces en ombrage ambiant seul puis texturées, repère de 1,8 m (gen_props_street.py)
+- `Docs/car_wreck_preview.png` — planche de l'épave de voiture : ombrage ambiant seul, texturée 3/4 avant et 3/4 arrière, repère de 1,8 m (gen_car_wreck.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -23,6 +24,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/gen_kit_walls.py` — kit modulaire de murs sur grille de 1 m (plein, fenêtre, porte, angle ; 2 × 3 × 0,2 m), < 800 triangles par pièce, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage sans jour ; écrit Art/Models/Kit/SM_KitWall_*.fbx et Docs/kit_walls_preview.png
 - `Blender/Scripts/gen_kit_ground.py` — kit modulaire de sol sur la même grille (chaussée 2 × 2, trottoir 2 × 2, bordure, caniveau, marche 2 × 1 ; sommets sur sous-grille de 0,25 m), < 800 triangles, UV 64 px/m, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôle d'assemblage d'une rue sans superposition ni jour ; écrit Art/Models/Kit/SM_KitGround_*.fbx et Docs/kit_ground_preview.png
 - `Blender/Scripts/gen_props_street.py` — mobilier de rue (lampadaire, poubelle, caisse, tonneau, banc, tuyau) aux règles du kit : < 800 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôles de fermeture, densité UV et gabarit des colliders ; écrit Art/Models/Props/SM_Prop_*.fbx et Docs/props_preview.png
+- `Blender/Scripts/gen_car_wreck.py` — épave de berline soviétique générique des années 70-80 (trois volumes, double optique ronde, sans marque ; vitres absentes, capot entrouvert, roue avant gauche absente, caisse inclinée sur le tambour) aux règles du kit : < 1 500 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, collider COL_ de 2 volumes ; écrit Art/Models/Props/SM_Prop_CarWreck.fbx et Docs/car_wreck_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
@@ -112,6 +114,7 @@ Tests/{EditMode,PlayMode}.
 - `Art/Models/Kit/SM_KitWall_{Plain,Window,Door,Corner}.fbx` — kit de murs modulaire avec colliders COL_ (généré par gen_kit_walls.py)
 - `Art/Models/Kit/SM_KitGround_{Road,Sidewalk,Curb,Gutter,Step}.fbx` — kit de sol modulaire avec colliders COL_ (généré par gen_kit_ground.py)
 - `Art/Models/Props/SM_Prop_{StreetLamp,Bin,Crate,Barrel,Bench,Pipe}.fbx` — mobilier de rue avec colliders COL_ (généré par gen_props_street.py)
+- `Art/Models/Props/SM_Prop_CarWreck.fbx` — épave de voiture avec collider COL_ (généré par gen_car_wreck.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)

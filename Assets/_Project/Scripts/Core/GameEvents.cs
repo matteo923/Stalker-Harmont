@@ -33,6 +33,11 @@ namespace Harmont.Core
     {
     }
 
+    /// <summary>Fin de l'animation de mort du joueur (PlayerAnimator) : l'écran de mort peut s'afficher.</summary>
+    public readonly struct PlayerDeathAnimationEnded
+    {
+    }
+
     /// <summary>Le joueur demande à reprendre après sa mort (bouton « Reprendre » de l'écran de mort).</summary>
     public readonly struct RetryRequested
     {

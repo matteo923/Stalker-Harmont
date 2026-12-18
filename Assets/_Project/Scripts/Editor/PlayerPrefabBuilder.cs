@@ -196,7 +196,9 @@ namespace Harmont.Editor
             var pouch = root.AddComponent<BoltPouch>();
 
             // Points de vie (100, sans régénération).
-            root.AddComponent<PlayerHealth>();
+            // PlayerAnimator la suit : la reprise après la mort remet le personnage debout.
+            var health = root.AddComponent<PlayerHealth>();
+            SetReferences(playerAnimator, ("health", health));
 
             // Lancer chargé depuis la main droite ; le BoltPool est cherché dans la scène.
             var hand = new GameObject("ThrowHand") { layer = playerLayer }.transform;

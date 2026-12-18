@@ -17,6 +17,9 @@ namespace Harmont.Editor
     /// mesurée sur SK_Stalker (vitesse du pied d'appui), pour limiter le glissement des pieds.
     /// Couche « UpperBody » (AvatarMask du haut du corps, passe IK) : poses de visée et de charge, geste Throw dont
     /// l'Animation Event ReleaseBolt lâche le boulon ; clips générés en courbes de muscles Humanoid.
+    /// Coup reçu : état « Hit » de la couche UpperBody (trigger Hit, depuis n'importe quel état). Mort : état « Die »
+    /// de la couche de base (booléen Dead, depuis n'importe quel état ; Dead faux ramène à l'idle), chute
+    /// (effondrement à genoux puis face au sol) générée en muscles et en position du corps (RootT/RootQ) cuites dans la pose.
     /// Réexécutable : le controller est vidé puis reconstruit sans changer de GUID.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -109,6 +112,62 @@ namespace Harmont.Editor
             (ThrowLength, AimPose),
         };
 
+        // ---------- Coup reçu et mort ----------
+        public const string HitParameter = "Hit";
+        public const string DeadParameter = "Dead";
+        public const string HitState = PlayerAnimator.HitState;
+        public const string DieState = PlayerAnimator.DieState;
+        public const string HitClip = "Hit";
+        public const string DieClip = "Die";
+        public const float HitLength = 0.45f;
+        const float HitPeak = 0.08f;
+        /// <summary>Chute : effondrement à genoux (0 → KneelTime), bascule en avant (→ LandTime), tassement, maintien.</summary>
+        const float KneelTime = 0.35f, LandTime = 0.95f, SettleTime = 1.1f;
+        public const float DieLength = 1.4f;
+        const float DieSampleStep = 0.05f;
+        const float KneelHeight = 0.55f;    // m, centre du corps à genoux
+        const float KneeHeight = 0.1f;      // m, genoux au sol : pivot de la bascule
+        const float LyingHeight = 0.26f;    // m, centre du corps allongé face au sol (masque compris)
+        const float FallAngle = 90f;        // degrés, bascule en avant autour des genoux
+        const float FallLift = 0.08f;       // m, remontée du pivot en fin de bascule
+
+        /// <summary>Coup reçu : buste et tête rejetés en arrière, épaules remontées, avant-bras pliés.</summary>
+        static readonly (string muscle, float value)[] HitPose =
+        {
+            ("Spine Front-Back", -0.4f), ("Chest Front-Back", -0.35f), ("Spine Twist Left-Right", 0.2f),
+            ("Head Nod Down-Up", -0.4f), ("Neck Nod Down-Up", -0.3f),
+            ("Left Shoulder Down-Up", 0.4f), ("Right Shoulder Down-Up", 0.4f),
+            ("Left Arm Down-Up", -0.4f), ("Right Arm Down-Up", -0.4f),
+            ("Left Forearm Stretch", 0.3f), ("Right Forearm Stretch", 0.3f),
+        };
+
+        /// <summary>À genoux : cuisses droites, jambes repliées sous le corps, buste et tête tombés en avant.</summary>
+        static readonly (string muscle, float value)[] KneelPose =
+        {
+            ("Left Upper Leg Front-Back", 0.65f), ("Right Upper Leg Front-Back", 0.65f),
+            ("Left Lower Leg Stretch", -1f), ("Right Lower Leg Stretch", -1f),
+            ("Left Foot Up-Down", -1f), ("Right Foot Up-Down", -1f),
+            ("Spine Front-Back", 0.3f), ("Chest Front-Back", 0.2f), ("Head Nod Down-Up", 0.4f),
+            ("Left Arm Down-Up", -0.7f), ("Right Arm Down-Up", -0.7f),
+            ("Left Forearm Stretch", 0.6f), ("Right Forearm Stretch", 0.6f),
+        };
+
+        /// <summary>Allongé face au sol : jambes presque tendues, bras écartés, tête relevée et tournée sur le côté.</summary>
+        static readonly (string muscle, float value)[] LyingPose =
+        {
+            ("Left Upper Leg Front-Back", 0.42f), ("Right Upper Leg Front-Back", 0.45f),
+            ("Left Upper Leg In-Out", 0.2f), ("Right Upper Leg In-Out", 0.15f),
+            ("Left Lower Leg Stretch", 0.9f), ("Right Lower Leg Stretch", 0.8f),
+            ("Left Foot Up-Down", -1f), ("Right Foot Up-Down", -1f),
+            ("Spine Front-Back", 0f), ("Chest Front-Back", 0f), ("Head Nod Down-Up", -0.4f),
+            ("Head Turn Left-Right", 0.7f),
+            ("Left Arm Down-Up", -0.1f), ("Right Arm Down-Up", 0.1f),
+            ("Left Arm Front-Back", 0.3f), ("Right Arm Front-Back", 0.5f),
+            ("Left Forearm Stretch", 0.5f), ("Right Forearm Stretch", 0.2f),
+        };
+
+        static readonly string[] RootCurves = { "RootT.x", "RootT.y", "RootT.z", "RootQ.x", "RootQ.y", "RootQ.z", "RootQ.w" };
+
         /// <summary>Clips de déplacement attendus et leur direction locale (x = droite, y = avant).</summary>
         public static readonly (string name, Vector2 direction)[] MoveClips =
         {
@@ -181,7 +240,8 @@ namespace Harmont.Editor
             }
 
             var curves = new HashSet<string>(AnimationUtility.GetCurveBindings(clips[IdleClip]).Select(b => b.propertyName));
-            var missingMuscles = ThrowKeys.SelectMany(k => k.pose).Concat(AimPose).Select(m => m.muscle)
+            var missingMuscles = ThrowKeys.SelectMany(k => k.pose).Concat(AimPose).Concat(HitPose).Concat(KneelPose)
+                .Concat(LyingPose).Select(m => m.muscle).Concat(RootCurves)
                 .Where(m => !curves.Contains(m)).Distinct().ToList();
             if (missingMuscles.Count > 0)
             {
@@ -190,7 +250,7 @@ namespace Harmont.Editor
             }
 
             AnimatorController controller = LoadOrCreateController();
-            Rebuild(controller, clips, positions);
+            Rebuild(controller, clips, positions, HumanScale(model, avatar));
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
 
@@ -403,8 +463,27 @@ namespace Harmont.Editor
             return controller != null ? controller : AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
         }
 
+        /// <summary>Échelle humaine de l'avatar sur le modèle : RootT est exprimé dans cette unité.</summary>
+        static float HumanScale(GameObject model, Avatar avatar)
+        {
+            var go = Object.Instantiate(model);
+            go.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var animator = go.GetComponent<Animator>();
+                if (animator == null)
+                    animator = go.AddComponent<Animator>();
+                animator.avatar = avatar;
+                return Mathf.Max(animator.humanScale, 1e-3f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
         static void Rebuild(AnimatorController controller, Dictionary<string, AnimationClip> clips,
-            Dictionary<string, Vector2> positions)
+            Dictionary<string, Vector2> positions, float humanScale)
         {
             // Vide le controller (paramètres, couches, blend trees et machines à états en sous-assets).
             foreach (AnimatorControllerParameter p in controller.parameters)
@@ -470,7 +549,119 @@ namespace Harmont.Editor
             stop.AddCondition(AnimatorConditionMode.Less, MoveThreshold, MoveYParameter);
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveYParameter);
 
+            AddDieState(controller, machine, idle, clips[IdleClip], humanScale);
             AddUpperBodyLayer(controller, clips[IdleClip]);
+        }
+
+        /// <summary>
+        /// État « Die » de la couche de base : depuis n'importe quel état quand Dead devient vrai (sans se relancer),
+        /// retour à l'idle quand Dead redevient faux (PlayerAnimator remet aussi l'idle d'un coup à la reprise).
+        /// </summary>
+        static void AddDieState(AnimatorController controller, AnimatorStateMachine machine, AnimatorState idle,
+            AnimationClip idleClip, float humanScale)
+        {
+            controller.AddParameter(DeadParameter, AnimatorControllerParameterType.Bool);
+            AnimationClip dieClip = CreateDieClip(idleClip, humanScale);
+            AssetDatabase.AddObjectToAsset(dieClip, controller);
+
+            AnimatorState die = machine.AddState(DieState);
+            die.motion = dieClip;
+            die.writeDefaultValues = true;
+            die.iKOnFeet = false;
+
+            AnimatorStateTransition dieIn = machine.AddAnyStateTransition(die);
+            ConfigureTransition(dieIn, 0.1f);
+            dieIn.canTransitionToSelf = false;
+            dieIn.AddCondition(AnimatorConditionMode.If, 0f, DeadParameter);
+            AnimatorStateTransition standUp = die.AddTransition(idle);
+            ConfigureTransition(standUp, StopBlend);
+            standUp.AddCondition(AnimatorConditionMode.IfNot, 0f, DeadParameter);
+        }
+
+        /// <summary>
+        /// Chute : effondrement à genoux, bascule en avant autour des genoux (angle en t², comme une chute), tassement
+        /// au sol puis maintien. Muscles interpolés entre les poses Kneel et Lying ; RootT/RootQ (centre et
+        /// orientation du corps, en unités humaines) cuits dans la pose, le root motion étant coupé.
+        /// </summary>
+        static AnimationClip CreateDieClip(AnimationClip source, float humanScale)
+        {
+            var clip = new AnimationClip { name = DieClip, frameRate = source.frameRate };
+            var times = new List<float>();
+            for (int i = 0; i * DieSampleStep < DieLength - 1e-4f; i++)
+                times.Add(i * DieSampleStep);
+            times.Add(DieLength);
+
+            EditorCurveBinding[] bindings = AnimationUtility.GetCurveBindings(source); // courbes vérifiées par Build
+            float restHeight = AnimationUtility.GetEditorCurve(source, bindings.First(b => b.propertyName == "RootT.y"))
+                .Evaluate(0f) * humanScale;
+            float radius = KneelHeight - KneeHeight; // du pivot (genoux) au centre du corps
+
+            foreach (EditorCurveBinding binding in bindings)
+            {
+                float rest = AnimationUtility.GetEditorCurve(source, binding).Evaluate(0f);
+                string property = binding.propertyName;
+                float Muscle((string muscle, float value)[] pose)
+                {
+                    int i = System.Array.FindIndex(pose, m => m.muscle == property);
+                    return i >= 0 ? pose[i].value : rest;
+                }
+                float kneel = Muscle(KneelPose), lying = Muscle(LyingPose);
+
+                var curve = new AnimationCurve(times.Select(t =>
+                {
+                    // Corps : hauteur et avancée (m), bascule en avant (degrés) autour des genoux ; la chute
+                    // s'accélère (angle en s²), le corps se pose puis se tasse de 5 cm.
+                    float angle = 0f, height, forward = 0f;
+                    if (t <= KneelTime)
+                        height = Mathf.Lerp(restHeight, KneelHeight, t / KneelTime * (t / KneelTime));
+                    else
+                    {
+                        float s = Mathf.Clamp01((t - KneelTime) / (LandTime - KneelTime));
+                        float settle = Mathf.Clamp01((t - LandTime) / (SettleTime - LandTime));
+                        angle = FallAngle * s * s;
+                        float a = angle * Mathf.Deg2Rad;
+                        // Les jambes se déplient en fin de bascule : le pivot remonte pour garder les pieds hors du sol.
+                        height = Mathf.Max(KneeHeight + FallLift * s + radius * Mathf.Cos(a), LyingHeight + 0.05f * (1f - settle));
+                        forward = radius * Mathf.Sin(a);
+                    }
+                    Quaternion q = Quaternion.Euler(angle, 0f, 0f);
+
+                    float value;
+                    switch (property)
+                    {
+                        case "RootT.y": value = height / humanScale; break;
+                        case "RootT.z": value = rest + forward / humanScale; break;
+                        case "RootQ.x": value = q.x; break;
+                        case "RootQ.y": value = q.y; break;
+                        case "RootQ.z": value = q.z; break;
+                        case "RootQ.w": value = q.w; break;
+                        default:
+                            value = t <= KneelTime
+                                ? Mathf.Lerp(rest, kneel, Mathf.SmoothStep(0f, 1f, t / KneelTime))
+                                : Mathf.Lerp(kneel, lying, Mathf.SmoothStep(0f, 1f, (t - KneelTime) / (SettleTime - KneelTime)));
+                            break;
+                    }
+                    return new Keyframe(t, value);
+                }).ToArray());
+                for (int i = 0; i < curve.length; i++)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(curve, i, AnimationUtility.TangentMode.Linear);
+                    AnimationUtility.SetKeyRightTangentMode(curve, i, AnimationUtility.TangentMode.Linear);
+                }
+                AnimationUtility.SetEditorCurve(clip, binding, curve);
+            }
+
+            // Pas de boucle ; orientation et position du corps cuites dans la pose, à leurs valeurs du clip.
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = false;
+            settings.loopBlendOrientation = true;
+            settings.loopBlendPositionY = true;
+            settings.loopBlendPositionXZ = true;
+            settings.keepOriginalOrientation = true;
+            settings.keepOriginalPositionY = true;
+            settings.keepOriginalPositionXZ = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+            return clip;
         }
 
         /// <summary>
@@ -484,6 +675,7 @@ namespace Harmont.Editor
             controller.AddParameter(AimParameter, AnimatorControllerParameterType.Bool);
             controller.AddParameter(ChargeParameter, AnimatorControllerParameterType.Bool);
             controller.AddParameter(ThrowParameter, AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(HitParameter, AnimatorControllerParameterType.Trigger);
 
             AvatarMask mask = CreateUpperBodyMask();
             AssetDatabase.AddObjectToAsset(mask, controller);
@@ -496,7 +688,10 @@ namespace Harmont.Editor
             {
                 new AnimationEvent { functionName = ReleaseBoltEvent, time = ReleaseTime },
             });
-            foreach (AnimationClip clip in new[] { aimClip, windUpClip, throwClip })
+            var rest = System.Array.Empty<(string, float)>();
+            AnimationClip hitClip = CreateMuscleClip(idle, HitClip,
+                new[] { (0f, rest), (HitPeak, HitPose), (HitLength, rest) }, false);
+            foreach (AnimationClip clip in new[] { aimClip, windUpClip, throwClip, hitClip })
                 AssetDatabase.AddObjectToAsset(clip, controller);
 
             var machine = new AnimatorStateMachine { name = UpperBodyLayer, hideFlags = HideFlags.HideInHierarchy };
@@ -513,7 +708,9 @@ namespace Harmont.Editor
             windUp.motion = windUpClip;
             AnimatorState throwState = machine.AddState(ThrowState);
             throwState.motion = throwClip;
-            foreach (AnimatorState state in new[] { aim, windUp, throwState })
+            AnimatorState hit = machine.AddState(HitState);
+            hit.motion = hitClip;
+            foreach (AnimatorState state in new[] { aim, windUp, throwState, hit })
             {
                 state.writeDefaultValues = true;
                 state.iKOnFeet = false;
@@ -538,6 +735,18 @@ namespace Harmont.Editor
             throwOut.exitTime = 1f;
             throwOut.hasFixedDuration = true;
             throwOut.duration = UpperBlend;
+
+            // Coup reçu : sursaut du haut du corps depuis n'importe quel état (PlayerAnimator limite la cadence et
+            // n'interrompt pas un geste de lancer), puis retour à la visée.
+            AnimatorStateTransition hitIn = machine.AddAnyStateTransition(hit);
+            ConfigureTransition(hitIn, 0.05f);
+            hitIn.canTransitionToSelf = false;
+            hitIn.AddCondition(AnimatorConditionMode.If, 0f, HitParameter);
+            AnimatorStateTransition hitOut = hit.AddTransition(aim);
+            hitOut.hasExitTime = true;
+            hitOut.exitTime = 1f;
+            hitOut.hasFixedDuration = true;
+            hitOut.duration = UpperBlend;
         }
 
         /// <summary>Masque Humanoid du haut du corps : buste, tête, bras et doigts ; jambes et racine exclues.</summary>

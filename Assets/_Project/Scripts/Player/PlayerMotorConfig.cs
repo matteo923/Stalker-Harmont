@@ -65,6 +65,8 @@ namespace Harmont.Player
         [Range(0f, 1f)] public float lookAtHeadWeight = 0.9f;
         [Tooltip("Limite de rotation (0 = libre, 1 = aucune) de l'orientation vers la cible.")]
         [Range(0f, 1f)] public float lookAtClamp = 0.5f;
+        [Tooltip("Intervalle minimal en secondes entre deux animations de coup reçu (état Hit).")]
+        [Min(0f)] public float hitMinInterval = 1f;
 
         [Header("Gravité")]
         public float gravity = -20f;

@@ -1,3 +1,4 @@
+using Harmont.Core;
 using Harmont.Items;
 using UnityEngine;
 
@@ -21,12 +22,22 @@ namespace Harmont.Player
     /// boulon (AnimatorEventRelay → BoltThrower.ReleaseBolt). Le poids de la couche monte pendant la visée, la charge
     /// et le geste ; il règle aussi l'orientation du buste et de la tête vers le point visé (OnAnimatorIK).
     /// </para>
+    /// <para>
+    /// Coup reçu (DamageTaken) : trigger Hit de la couche UpperBody, au plus un par PlayerMotorConfig.hitMinInterval,
+    /// jamais pendant un geste de lancer. Mort (PlayerDied) : Dead vrai, état Die de la couche de base joué en temps
+    /// réel (le jeu est figé) ; sa fin publie PlayerDeathAnimationEnded. Reprise (PV rendus par PlayerHealth) : Dead
+    /// faux et retour immédiat à l'idle, debout.
+    /// </para>
     /// </summary>
     [DefaultExecutionOrder(100)] // après PlayerMotor
     public sealed class PlayerAnimator : MonoBehaviour
     {
         public const string UpperBodyLayer = "UpperBody";
         public const string ThrowState = "Throw";
+        public const string HitState = "Hit";
+        public const string DieState = "Die";
+        const string IdleState = "Idle";
+        const string AimState = "Aim";
 
         static readonly int MoveX = Animator.StringToHash("MoveX");
         static readonly int MoveY = Animator.StringToHash("MoveY");
@@ -35,6 +46,10 @@ namespace Harmont.Player
         static readonly int ChargeParam = Animator.StringToHash("Charge");
         static readonly int ThrowParam = Animator.StringToHash("Throw");
         static readonly int ThrowStateHash = Animator.StringToHash(ThrowState);
+        static readonly int HitParam = Animator.StringToHash("Hit");
+        static readonly int DeadParam = Animator.StringToHash("Dead");
+        static readonly int HitStateHash = Animator.StringToHash(HitState);
+        static readonly int DieStateHash = Animator.StringToHash(DieState);
 
         [SerializeField] PlayerMotor motor;
         [SerializeField] PlayerMotorConfig config;
@@ -48,13 +63,24 @@ namespace Harmont.Player
         [SerializeField] Vector4 walkSpeeds = Vector4.one;
         [Tooltip("Vitesses naturelles des clips de course (m/s), même ordre. Écrites par Build Player depuis AC_Player.")]
         [SerializeField] Vector4 runSpeeds = Vector4.one * 3f;
+        [Header("Coup reçu et mort")]
+        [Tooltip("PV du joueur : la reprise (PV rendus après la mort) remet le personnage debout.")]
+        [SerializeField] PlayerHealth health;
 
         Vector2 _smoothed, _smoothVelocity;
         int _upperLayer = -1;
         float _upperWeight;
+        float _lastHitTime = float.NegativeInfinity;
+        bool _dead, _deathAnimationEnded;
+        AnimatorUpdateMode _updateMode;
+        AnimatorCullingMode _cullingMode;
 
         /// <summary>Poids courant de la couche UpperBody (0 sans visée, charge ni geste).</summary>
         public float UpperBodyWeight => _upperWeight;
+        /// <summary>Vrai de PlayerDied à la reprise.</summary>
+        public bool IsDead => _dead;
+        /// <summary>Vrai une fois l'état Die joué jusqu'au bout.</summary>
+        public bool DeathAnimationEnded => _deathAnimationEnded;
 
         void Awake()
         {
@@ -72,10 +98,15 @@ namespace Harmont.Player
                     + "BoltThrower et AnimatorEventRelay requis.", this);
                 _upperLayer = -1;
             }
+            if (health == null)
+                Debug.LogError("[PlayerAnimator] PlayerHealth manquant : la reprise ne remettra pas le personnage debout.", this);
         }
 
         void OnEnable()
         {
+            EventBus.Subscribe<DamageTaken>(OnDamageTaken);
+            EventBus.Subscribe<PlayerDied>(OnPlayerDied);
+            if (health != null) health.Changed += OnHealthChanged;
             if (_upperLayer < 0) return;
             thrower.ThrowStarted += OnThrowStarted;
             relay.BoltReleased += thrower.ReleaseBolt;
@@ -84,6 +115,9 @@ namespace Harmont.Player
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<DamageTaken>(OnDamageTaken);
+            EventBus.Unsubscribe<PlayerDied>(OnPlayerDied);
+            if (health != null) health.Changed -= OnHealthChanged;
             if (_upperLayer < 0) return;
             thrower.ThrowStarted -= OnThrowStarted;
             relay.BoltReleased -= thrower.ReleaseBolt;
@@ -94,10 +128,83 @@ namespace Harmont.Player
 
         void Update()
         {
+            if (_dead)
+            {
+                UpdateDeath();
+                return;
+            }
             UpdateLocomotion();
             if (_upperLayer >= 0)
                 UpdateUpperBody();
         }
+
+        // ---------- Coup reçu et mort ----------
+
+        void OnDamageTaken(DamageTaken _)
+        {
+            if (_dead || _upperLayer < 0 || IsThrowing()) return;
+            if (Time.time - _lastHitTime < config.hitMinInterval) return;
+            _lastHitTime = Time.time;
+            animator.SetTrigger(HitParam);
+        }
+
+        // Le jeu est figé à la mort (timeScale 0) : l'Animator passe en temps réel et anime même hors caméra.
+        void OnPlayerDied(PlayerDied _)
+        {
+            if (_dead) return;
+            _dead = true;
+            _deathAnimationEnded = false;
+            _updateMode = animator.updateMode;
+            _cullingMode = animator.cullingMode;
+            animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.ResetTrigger(HitParam);
+            animator.SetBool(DeadParam, true);
+            if (_upperLayer >= 0)
+            {
+                _upperWeight = 0f;
+                animator.SetLayerWeight(_upperLayer, 0f);
+            }
+        }
+
+        void UpdateDeath()
+        {
+            if (_deathAnimationEnded || animator.IsInTransition(0)) return;
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            if (state.shortNameHash != DieStateHash || state.normalizedTime < 1f) return;
+            _deathAnimationEnded = true;
+            EventBus.Publish(new PlayerDeathAnimationEnded());
+        }
+
+        void OnHealthChanged(float value)
+        {
+            if (_dead && value > 0f) StandUp();
+        }
+
+        /// <summary>Reprise : Dead faux, idle et visée remis d'un coup (le joueur réapparaît au point de contrôle).</summary>
+        void StandUp()
+        {
+            _dead = false;
+            _deathAnimationEnded = false;
+            animator.updateMode = _updateMode;
+            animator.cullingMode = _cullingMode;
+            animator.SetBool(DeadParam, false);
+            animator.ResetTrigger(HitParam);
+            animator.ResetTrigger(ThrowParam);
+            animator.Play(IdleState, 0, 0f);
+            if (_upperLayer >= 0) animator.Play(AimState, _upperLayer, 0f);
+            animator.Update(0f);
+            _smoothed = _smoothVelocity = Vector2.zero;
+            _lastHitTime = float.NegativeInfinity;
+        }
+
+        bool IsThrowing() => thrower.IsThrowPending
+            || animator.GetCurrentAnimatorStateInfo(_upperLayer).shortNameHash == ThrowStateHash
+            || animator.GetNextAnimatorStateInfo(_upperLayer).shortNameHash == ThrowStateHash;
+
+        bool IsHit() => animator.GetBool(HitParam)
+            || animator.GetCurrentAnimatorStateInfo(_upperLayer).shortNameHash == HitStateHash
+            || animator.GetNextAnimatorStateInfo(_upperLayer).shortNameHash == HitStateHash;
 
         void UpdateUpperBody()
         {
@@ -106,10 +213,7 @@ namespace Harmont.Player
             animator.SetBool(AimParam, aiming);
             animator.SetBool(ChargeParam, charging);
 
-            bool throwing = thrower.IsThrowPending
-                || animator.GetCurrentAnimatorStateInfo(_upperLayer).shortNameHash == ThrowStateHash
-                || animator.GetNextAnimatorStateInfo(_upperLayer).shortNameHash == ThrowStateHash;
-            float target = aiming || charging || throwing ? 1f : 0f;
+            float target = aiming || charging || IsThrowing() || IsHit() ? 1f : 0f;
             _upperWeight = Mathf.MoveTowards(_upperWeight, target, Time.deltaTime / config.upperBodyBlendTime);
             animator.SetLayerWeight(_upperLayer, _upperWeight);
         }
@@ -118,6 +222,11 @@ namespace Harmont.Player
         void OnAnimatorIK(int layerIndex)
         {
             if (layerIndex != _upperLayer) return;
+            if (_dead)
+            {
+                animator.SetLookAtWeight(0f);
+                return;
+            }
             float weight = _upperWeight * config.lookAtWeight;
             if (weight <= 0f || !thrower.TryGetAimPoint(out Vector3 target))
             {

@@ -299,6 +299,7 @@ MonoBehaviour:
   relay: {fileID: 4511810540331347826}
   walkSpeeds: {x: 1.6992395, y: 1.6931376, z: 1.7204301, w: 1.1000702}
   runSpeeds: {x: 4.288549, y: 4.373889, z: 3.3471997, w: 3.1367967}
+  health: {fileID: 2423092563476524196}
 --- !u!114 &4770709674468340311
 MonoBehaviour:
   m_ObjectHideFlags: 0

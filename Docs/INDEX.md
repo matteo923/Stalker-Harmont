@@ -13,6 +13,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/props_preview.png` — planche du mobilier de rue : les 6 pièces en ombrage ambiant seul puis texturées, repère de 1,8 m (gen_props_street.py)
 - `Docs/car_wreck_preview.png` — planche de l'épave de voiture : ombrage ambiant seul, texturée 3/4 avant et 3/4 arrière, repère de 1,8 m (gen_car_wreck.py)
 - `Docs/bar_facade_preview.png` — planche de la façade du bar assemblée au kit (pièce 8 × 4 m), de nuit, support d'enseigne et néon de démonstration (gen_bar_facade.py)
+- `Docs/stalker_preview.png` — planche du Stalker provisoire : face, profil, dos en projection orthographique (gen_stalker.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -27,6 +28,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/gen_props_street.py` — mobilier de rue (lampadaire, poubelle, caisse, tonneau, banc, tuyau) aux règles du kit : < 800 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, colliders COL_ ; contrôles de fermeture, densité UV et gabarit des colliders ; écrit Art/Models/Props/SM_Prop_*.fbx et Docs/props_preview.png
 - `Blender/Scripts/gen_car_wreck.py` — épave de berline soviétique générique des années 70-80 (trois volumes, double optique ronde, sans marque ; vitres absentes, capot entrouvert, roue avant gauche absente, caisse inclinée sur le tambour) aux règles du kit : < 1 500 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, collider COL_ de 2 volumes ; écrit Art/Models/Props/SM_Prop_CarWreck.fbx et Docs/car_wreck_preview.png
 - `Blender/Scripts/gen_bar_facade.py` — façade du bar de 6 m sur la grille du kit (importe gen_kit_walls : mêmes cellules et coupures) : porte centrale, deux vitrines, enfants SM_BarFacade_Joinery (menuiseries), _Glass (vitres UV 0-1), _Awning (auvent de tôle ondulée, lambrequin, consoles), collider COL_ d'une boîte ; support d'enseigne de toit SM_Prop_SignBracket (cadre en treillis 5 × 1,2 m, panneau de tôle, jambes de force, transformateur) ; contrôle d'assemblage d'une pièce 8 × 4 m (70 faces de contact, aucune arête ouverte, teinte des raccords) ; écrit Art/Models/Facades/SM_BarFacade.fbx, Art/Models/Props/SM_Prop_SignBracket.fbx et Docs/bar_facade_preview.png
+- `Blender/Scripts/gen_stalker.py` — Stalker provisoire (modèle définitif au sprint d'art) : humanoïde low-poly en pose en T, 1 500 à 2 500 triangles (capuche épaisse, masque à gaz, sac à dos, ceinturon), squelette aux noms Humanoid de Unity, poids lissés aux articulations, atlas 512 généré (tramage Bayer, graine fixe) ; contrôles (triangles, poids, symétrie, pose en T, sol) ; écrit Art/Models/Characters/SK_Stalker.fbx, Art/Textures/T_Stalker.png et Docs/stalker_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
@@ -129,6 +131,8 @@ Tests/{EditMode,PlayMode}.
 - `Art/Models/Props/SM_Prop_CarWreck.fbx` — épave de voiture avec collider COL_ (généré par gen_car_wreck.py)
 - `Art/Models/Facades/SM_BarFacade.fbx` — façade du bar (6 m, grille du kit) avec menuiseries, vitres, auvent et collider COL_ (généré par gen_bar_facade.py)
 - `Art/Models/Props/SM_Prop_SignBracket.fbx` — support d'enseigne de toit avec collider COL_ (généré par gen_bar_facade.py)
+- `Art/Models/Characters/SK_Stalker.fbx` — Stalker provisoire skinné (21 os), importé en Humanoid, avatar valide (généré par gen_stalker.py)
+- `Art/Textures/T_Stalker.png` — atlas 512 du Stalker (généré par gen_stalker.py)
 - `Art/Materials/WitchJelly.mat`, `Art/Materials/WitchJellySmoke.mat`, `Art/Materials/Exit.mat` — flaque de gelée, fumée de dissolution (URP Particles/Unlit, garde le shader dans le build) et marquage de sortie (créés par Build Field si absents)
 - `ScriptableObjects/Player/PlayerMotorConfig.asset` — réglages de déplacement (créé par Build Player si absent)
 - `ScriptableObjects/Player/CameraConfig.asset` — réglages caméra d'exploration, obstacles = Environment (créé par Build Player si absent)

@@ -11,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, fenêtre d'inventaire (masquée), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -60,6 +60,19 @@ namespace Harmont.Editor
         const int NoteBodyFontSize = 28;
         const int NoteHintFontSize = 22;
         const string NoteHint = "E / Échap — Fermer";
+
+        const string InventoryPanelName = "InventoryPanel";
+        static readonly Color InventoryWindowColor = new Color(0.08f, 0.08f, 0.07f, 0.95f);
+        static readonly Vector2 InventoryWindowSize = new Vector2(760f, 560f);
+        const float InventoryPadding = 30f;
+        const float InventoryTitleHeight = 50f;
+        const float InventoryDetailsHeight = 90f;
+        const float InventoryHintHeight = 30f;
+        const int InventoryTitleFontSize = 36;
+        const int InventoryTextFontSize = 24;
+        const int InventoryHintFontSize = 20;
+        const string InventoryTitle = "Inventaire";
+        const string InventoryHint = "Tab / Échap — Fermer";
 
         const string DeathScreenName = "DeathScreen";
         const string RetryLabel = "Reprendre";
@@ -117,6 +130,7 @@ namespace Harmont.Editor
             BuildBatteryGauge(root.transform);
             BuildBoltCounter(root.transform);
             BuildInteractionPrompt(root.transform);
+            BuildInventoryPanel(root.transform);
             BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
@@ -301,6 +315,91 @@ namespace Harmont.Editor
             so.FindProperty("title").objectReferenceValue = title;
             so.FindProperty("body").objectReferenceValue = body;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Fenêtre d'inventaire masquée : voile sombre, fenêtre centrée (titre, poids, grille remplie à l'exécution,
+        /// détail de la case, rappel des touches), pilotée par InventoryUI.
+        /// </summary>
+        static void BuildInventoryPanel(Transform parent)
+        {
+            var go = new GameObject(InventoryPanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)content.transform);
+            var overlay = content.AddComponent<Image>();
+            overlay.color = NoteOverlayColor;
+
+            var window = new GameObject("Window", typeof(RectTransform));
+            window.transform.SetParent(content.transform, false);
+            var windowRect = (RectTransform)window.transform;
+            windowRect.anchorMin = windowRect.anchorMax = windowRect.pivot = new Vector2(0.5f, 0.5f);
+            windowRect.sizeDelta = InventoryWindowSize;
+            var windowImage = window.AddComponent<Image>();
+            windowImage.color = InventoryWindowColor;
+            windowImage.raycastTarget = false;
+
+            Text title = CreateInventoryText("Title", window.transform, InventoryTitleFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            title.text = InventoryTitle;
+            AnchorTop((RectTransform)title.transform, InventoryPadding, InventoryTitleHeight);
+
+            Text weight = CreateInventoryText("Weight", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
+            AnchorTop((RectTransform)weight.transform, InventoryPadding, InventoryTitleHeight);
+
+            var gridGo = new GameObject("Grid", typeof(RectTransform));
+            gridGo.transform.SetParent(window.transform, false);
+            var gridRect = (RectTransform)gridGo.transform;
+            // Grille centrée horizontalement sous le titre ; InventoryUI la dimensionne d'après les cases.
+            gridRect.anchorMin = gridRect.anchorMax = new Vector2(0.5f, 1f);
+            gridRect.pivot = new Vector2(0.5f, 1f);
+            gridRect.anchoredPosition = new Vector2(0f, -InventoryPadding - InventoryTitleHeight - InventoryPadding * 0.5f);
+
+            Text details = CreateInventoryText("Details", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
+            details.supportRichText = true;
+            var detailsRect = (RectTransform)details.transform;
+            detailsRect.anchorMin = Vector2.zero;
+            detailsRect.anchorMax = new Vector2(1f, 0f);
+            detailsRect.pivot = new Vector2(0.5f, 0f);
+            detailsRect.offsetMin = new Vector2(InventoryPadding, InventoryPadding + InventoryHintHeight);
+            detailsRect.offsetMax = new Vector2(-InventoryPadding, InventoryPadding + InventoryHintHeight + InventoryDetailsHeight);
+
+            Text hint = CreateInventoryText("Hint", window.transform, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = InventoryHint;
+            var hintRect = (RectTransform)hint.transform;
+            hintRect.anchorMin = Vector2.zero;
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.offsetMin = new Vector2(InventoryPadding, InventoryPadding * 0.5f);
+            hintRect.offsetMax = new Vector2(-InventoryPadding, InventoryPadding * 0.5f + InventoryHintHeight);
+
+            content.SetActive(false);
+
+            var ui = go.AddComponent<InventoryUI>();
+            var so = new SerializedObject(ui);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("grid").objectReferenceValue = gridRect;
+            so.FindProperty("weightLabel").objectReferenceValue = weight;
+            so.FindProperty("detailsLabel").objectReferenceValue = details;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void AnchorTop(RectTransform rect, float padding, float height)
+        {
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.offsetMin = new Vector2(padding, -padding - height);
+            rect.offsetMax = new Vector2(-padding, -padding);
+        }
+
+        static Text CreateInventoryText(string name, Transform parent, int fontSize, FontStyle style, TextAnchor alignment)
+        {
+            Text text = CreateNoteText(name, parent, fontSize, style, alignment);
+            text.color = Color.white;
+            return text;
         }
 
         static Text CreateNoteText(string name, Transform parent, int fontSize, FontStyle style, TextAnchor alignment)

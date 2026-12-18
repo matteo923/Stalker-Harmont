@@ -28,7 +28,7 @@ namespace Harmont.Core
 
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
-    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture. Pause, Lecture et mort figent le jeu.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture ; l'action Inventory reste active dans l'inventaire. Pause, Lecture et mort figent le jeu.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
     {
@@ -36,13 +36,14 @@ namespace Harmont.Core
         const string UIMapName = "UI";
         const string PauseActionName = "Pause";
         const string InteractActionName = "Interact";
+        const string InventoryActionName = "Inventory";
 
         [SerializeField] PlayerInputReader input;
         [Tooltip("Objet affiché uniquement en pause (texte « Pause »).")]
         [SerializeField] GameObject pauseLabel;
 
         InputActionMap _playerMap, _uiMap;
-        InputAction _pauseAction, _interactAction;
+        InputAction _pauseAction, _interactAction, _inventoryAction;
 
         public GameState Current { get; private set; } = GameState.Playing;
 
@@ -57,6 +58,7 @@ namespace Harmont.Core
                 _uiMap = asset.FindActionMap(UIMapName, true);
                 _pauseAction = _playerMap.FindAction(PauseActionName, true);
                 _interactAction = _playerMap.FindAction(InteractActionName, true);
+                _inventoryAction = _playerMap.FindAction(InventoryActionName, true);
             }
             else
             {
@@ -143,6 +145,8 @@ namespace Harmont.Core
                     if (state != GameState.Dead) _pauseAction.Enable();
                     // En lecture, E (Interact) referme la note.
                     if (state == GameState.Reading) _interactAction.Enable();
+                    // Dans l'inventaire, l'action Inventory le referme.
+                    if (state == GameState.Inventory) _inventoryAction.Enable();
                 }
             }
 

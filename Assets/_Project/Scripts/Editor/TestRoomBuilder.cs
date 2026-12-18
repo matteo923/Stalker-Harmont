@@ -108,6 +108,20 @@ namespace Harmont.Editor
         const string TestNoteTitle = "Note de test";
         const string TestNoteText = "Si tu lis ceci, la lecture fonctionne.\n\nLe jeu est figé tant que la note est ouverte.\nE ou Échap pour la refermer.";
 
+        // Inventaire du joueur et objets au sol devant le spawn (le tas de ferraille dépasse 25 kg : refus « Trop lourd »).
+        const string InventoryConfigPath = ItemsConfigFolder + "/InventoryConfig.asset";
+        const string WorldItemMaterialPath = MaterialFolder + "/WorldItem.mat";
+        static readonly Color WorldItemColor = new Color(0.35f, 0.55f, 0.3f);
+        const float WorldItemSize = 0.3f;
+        static readonly (string asset, int amount, Vector3 position)[] WorldItems =
+        {
+            ("Item_Medkit", 1, new Vector3(-3f, 0f, -8f)),
+            ("Item_Bandage", 3, new Vector3(-1.8f, 0f, -8f)),
+            ("Item_PistolAmmo", 20, new Vector3(1.8f, 0f, -8f)),
+            ("Item_ShotgunShells", 10, new Vector3(3f, 0f, -8f)),
+            ("Item_Scrap", 30, new Vector3(4.5f, 0f, -8f)),
+        };
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -146,6 +160,7 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
 
+            AddInventory(player);
             CheckpointSystem checkpoints = BuildGameState(player);
             BuildTestInteractable();
             BuildDoor();
@@ -155,6 +170,7 @@ namespace Harmont.Editor
             BuildCheckpoint(checkpoints, "Checkpoint_DamageZone", DamageCheckpointPosition);
             BuildDamageZone();
             BuildThrowingTargets();
+            BuildWorldItems();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -369,6 +385,56 @@ namespace Harmont.Editor
             var so = new SerializedObject(pool);
             so.FindProperty("config").objectReferenceValue = config;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>InventoryManager sur l'instance du joueur, relié à InventoryConfig (créé si absent).</summary>
+        static void AddInventory(GameObject player)
+        {
+            EnsureFolder(ItemsConfigFolder);
+            var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(InventoryConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<InventoryConfig>();
+                AssetDatabase.CreateAsset(config, InventoryConfigPath);
+            }
+
+            var inventory = player.GetComponent<InventoryManager>();
+            if (inventory == null) inventory = player.AddComponent<InventoryManager>();
+            var so = new SerializedObject(inventory);
+            so.FindProperty("config").objectReferenceValue = config;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Objets au sol (WorldItem, layer Interactable) : caisse dont la largeur suit la taille en cases.</summary>
+        static void BuildWorldItems()
+        {
+            var root = new GameObject("WorldItems");
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            Material material = LoadOrCreateMaterial(WorldItemMaterialPath, WorldItemColor, emissive: false);
+
+            foreach (var (asset, amount, position) in WorldItems)
+            {
+                string path = $"{ItemsConfigFolder}/{asset}.asset";
+                var data = AssetDatabase.LoadAssetAtPath<ItemData>(path);
+                if (data == null)
+                {
+                    Debug.LogWarning($"[Harmont] Build Test Room : {path} introuvable (Tools/Harmont/Build Items).");
+                    continue;
+                }
+
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = $"WorldItem_{data.Id}";
+                if (layer >= 0) go.layer = layer;
+                go.transform.SetParent(root.transform, false);
+                go.transform.position = position + Vector3.up * (WorldItemSize * 0.5f);
+                go.transform.localScale = new Vector3(WorldItemSize * Mathf.Max(1, data.Size), WorldItemSize, WorldItemSize);
+                go.GetComponent<MeshRenderer>().sharedMaterial = material;
+                var worldItem = go.AddComponent<WorldItem>();
+                var so = new SerializedObject(worldItem);
+                so.FindProperty("item").objectReferenceValue = data;
+                so.FindProperty("amount").intValue = amount;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         /// <summary>Cube de test (layer Interactable) qui affiche un prompt et réagit à Interact.</summary>

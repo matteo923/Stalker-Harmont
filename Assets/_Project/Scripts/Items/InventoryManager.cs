@@ -8,7 +8,7 @@ namespace Harmont.Items
     public sealed class InventoryStack
     {
         public ItemData Item { get; }
-        public int Slot { get; }
+        public int Slot { get; internal set; }
         public int Amount { get; internal set; }
         public float WeightKg => Item.WeightKg * Amount;
 
@@ -23,7 +23,7 @@ namespace Harmont.Items
     /// <summary>
     /// Cœur de l'inventaire, sans UI : cases (<see cref="InventoryConfig.slotCount"/>), objets de 1 ou 2 cases
     /// contiguës sur une même rangée, piles bornées par <see cref="ItemData.MaxStack"/>, poids plafonné.
-    /// <see cref="TryAdd"/> et <see cref="Remove"/> sont tout-ou-rien ; <see cref="OnChanged"/> est levé après chaque modification.
+    /// <see cref="TryAdd"/>, <see cref="Remove"/> et <see cref="TryMove"/> sont tout-ou-rien ; <see cref="OnChanged"/> est levé après chaque modification.
     /// </summary>
     public class InventoryManager : MonoBehaviour
     {
@@ -133,6 +133,38 @@ namespace Harmont.Items
             }
 
             RecomputeWeight();
+            OnChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Vrai si la pile occupant <paramref name="fromSlot"/> peut commencer en <paramref name="toSlot"/> :
+        /// cases libres (ou occupées par elle-même) et sur une même rangée.
+        /// </summary>
+        public bool CanMove(int fromSlot, int toSlot)
+        {
+            InventoryStack stack = GetStackAt(fromSlot);
+            if (stack == null || toSlot < 0 || toSlot >= occupancy.Length) return false;
+            if (toSlot == stack.Slot) return true;
+            var taken = new bool[occupancy.Length];
+            for (int i = 0; i < occupancy.Length; i++) taken[i] = occupancy[i] != null && occupancy[i] != stack;
+            return Fits(taken, toSlot, SizeOf(stack.Item), Mathf.Clamp(config.slotsPerRow, 1, occupancy.Length));
+        }
+
+        /// <summary>
+        /// Déplace la pile occupant <paramref name="fromSlot"/> pour qu'elle commence en <paramref name="toSlot"/>,
+        /// sans rien changer à son contenu ; refusé (faux, rien ne bouge) si la place manque.
+        /// </summary>
+        public bool TryMove(int fromSlot, int toSlot)
+        {
+            if (!CanMove(fromSlot, toSlot)) return false;
+            InventoryStack stack = GetStackAt(fromSlot);
+            if (toSlot == stack.Slot) return true;
+
+            int size = SizeOf(stack.Item);
+            for (int k = 0; k < size; k++) occupancy[stack.Slot + k] = null;
+            stack.Slot = toSlot;
+            for (int k = 0; k < size; k++) occupancy[toSlot + k] = stack;
             OnChanged?.Invoke();
             return true;
         }

@@ -7,6 +7,7 @@ using Harmont.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -110,6 +111,99 @@ namespace Harmont.Tests
             inventory.Remove(bandage, 3);
             yield return null;
             Assert.AreEqual(1, ui.DisplayedStackCount);
+        }
+
+        GameObject Cell(int slot) =>
+            ui.transform.GetComponentsInChildren<RectTransform>(true).FirstOrDefaultByName($"Slot{slot}").gameObject;
+
+        void AssertNothingLost(ItemData bandage, ItemData rifle)
+        {
+            Assert.AreEqual(3, inventory.Count(bandage));
+            Assert.AreEqual(1, inventory.Count(rifle));
+            Assert.AreEqual(2, inventory.Stacks.Count);
+            Assert.AreEqual(3.3f, inventory.TotalWeightKg, 1e-4f);
+            Assert.AreEqual(2, ui.DisplayedStackCount);
+        }
+
+        [UnityTest]
+        public IEnumerator SubmitThenChoose_MovesToFreeSlot_RefusesWithoutRoom()
+        {
+            var bandage = MakeItem("Bandage", 0.1f, maxStack: 5);
+            var rifle = MakeItem("Fusil", 3f, size: 2);
+            Assert.IsTrue(inventory.TryAdd(bandage, 3));   // case 0
+            Assert.IsTrue(inventory.TryAdd(rifle));        // cases 1-2
+            yield return null;
+
+            // Valider (Submit / clic) l'objet puis une case occupée : refus, le mode déplacement reste.
+            Cell(0).GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(ui.IsMoving);
+            Cell(2).GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(ui.IsMoving);
+            StringAssert.Contains("Pas assez de place", ui.DetailsText);
+            Assert.AreEqual(0, inventory.GetStackAt(0).Slot);
+
+            // Puis une case libre : déplacé.
+            ui.SubmitSlot(3);
+            Assert.IsFalse(ui.IsMoving);
+            Assert.IsNull(inventory.GetStackAt(0));
+            Assert.AreEqual(bandage, inventory.GetStackAt(3).Item);
+            AssertNothingLost(bandage, rifle);
+
+            // Objet de 2 cases : la case 5 déborderait de la rangée, la case 4 convient.
+            ui.SubmitSlot(2);
+            ui.SubmitSlot(5);
+            Assert.IsTrue(ui.IsMoving);
+            Assert.AreEqual(1, inventory.GetStackAt(1).Slot);
+            ui.SubmitSlot(4);
+            Assert.IsFalse(ui.IsMoving);
+            Assert.AreEqual(rifle, inventory.GetStackAt(4).Item);
+            Assert.AreEqual(rifle, inventory.GetStackAt(5).Item);
+            Assert.IsNull(inventory.GetStackAt(1));
+
+            // Valider l'objet lui-même annule sans rien changer.
+            ui.SubmitSlot(3);
+            ui.SubmitSlot(3);
+            Assert.IsFalse(ui.IsMoving);
+            Assert.AreEqual(3, inventory.GetStackAt(3).Slot);
+            yield return null;
+            AssertNothingLost(bandage, rifle);
+        }
+
+        [UnityTest]
+        public IEnumerator DragAndDrop_MovesToFreeSlot_RefusesWithoutRoom()
+        {
+            var bandage = MakeItem("Bandage", 0.1f, maxStack: 5);
+            var rifle = MakeItem("Fusil", 3f, size: 2);
+            Assert.IsTrue(inventory.TryAdd(bandage, 3));   // case 0
+            Assert.IsTrue(inventory.TryAdd(rifle));        // cases 1-2
+            content.SetActive(true);                       // fenêtre ouverte : les cases reçoivent les événements
+            yield return null;
+
+            void Drag(int from, int to)
+            {
+                var data = new PointerEventData(EventSystem.current);
+                ExecuteEvents.Execute(Cell(from), data, ExecuteEvents.beginDragHandler);
+                ExecuteEvents.Execute(Cell(from), data, ExecuteEvents.dragHandler);
+                ExecuteEvents.Execute(Cell(to), data, ExecuteEvents.dropHandler);
+                ExecuteEvents.Execute(Cell(from), data, ExecuteEvents.endDragHandler);
+            }
+
+            // Fusil saisi par sa 2e case (2) et lâché sur 5 : il commence en 4.
+            Drag(2, 5);
+            Assert.AreEqual(rifle, inventory.GetStackAt(4).Item);
+            Assert.IsNull(inventory.GetStackAt(1));
+            Assert.IsFalse(ui.IsMoving);
+
+            // Bandage lâché sur le fusil : refus, il reste en 0.
+            Drag(0, 4);
+            Assert.AreEqual(bandage, inventory.GetStackAt(0).Item);
+            StringAssert.Contains("Pas assez de place", ui.DetailsText);
+
+            Drag(0, 2);
+            Assert.AreEqual(bandage, inventory.GetStackAt(2).Item);
+            Assert.IsNull(inventory.GetStackAt(0));
+            yield return null;
+            AssertNothingLost(bandage, rifle);
         }
 
         [UnityTest]

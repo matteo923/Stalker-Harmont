@@ -13,6 +13,8 @@ namespace Harmont.UI
     /// Grille de cases construite à l'exécution d'après l'InventoryManager du joueur, icônes et quantités par pile
     /// (un objet de 2 cases couvre deux cases), poids actuel/maximal et détail de la case survolée (souris)
     /// ou sélectionnée (manette, navigation de la map UI). Rafraîchie à chaque <see cref="InventoryManager.OnChanged"/>.
+    /// Déplacement d'un objet vers des cases libres : glisser-déposer à la souris, ou valider (Submit / clic) sur l'objet
+    /// puis sur la case de destination ; refusé avec un message si la place manque, l'objet reste alors où il était.
     /// </summary>
     public sealed class InventoryUI : MonoBehaviour
     {
@@ -37,19 +39,35 @@ namespace Harmont.UI
         [SerializeField] Color itemBackgroundColor = new Color(0.3f, 0.28f, 0.22f, 0.9f);
         [SerializeField] Color overweightColor = new Color(0.9f, 0.3f, 0.25f, 1f);
         [SerializeField] int amountFontSize = 22;
+        [Tooltip("Fond de l'objet en cours de déplacement.")]
+        [SerializeField] Color movingItemColor = new Color(0.6f, 0.5f, 0.2f, 0.7f);
+        [Tooltip("Durée d'affichage du refus de déplacement (s, temps réel).")]
+        [SerializeField] float refusalDuration = 2f;
 
         readonly List<Button> _cells = new List<Button>();
         readonly List<GameObject> _itemViews = new List<GameObject>();
+        readonly List<InventoryStack> _viewStacks = new List<InventoryStack>();
         RectTransform _itemLayer;
         GameObject _lastSelected;
         Color _weightColor;
         bool _subscribed;
+
+        InventoryStack _moving;       // pile en cours de déplacement (souris ou manette)
+        int _grabOffset;              // case saisie dans la pile (0 ou 1 pour un objet de 2 cases)
+        bool _dragging;
+        RectTransform _dragView;
+        Vector2 _dragPointerOffset;
+        string _refusal;
+        float _refusalUntil;
 
         public bool IsOpen => content != null && content.activeSelf;
         /// <summary>Nombre de piles affichées dans la grille.</summary>
         public int DisplayedStackCount => _itemViews.Count;
         public string WeightText => weightLabel != null ? weightLabel.text : string.Empty;
         public InventoryManager Inventory => inventory;
+        /// <summary>Vrai entre le choix d'un objet à déplacer et le choix de sa destination.</summary>
+        public bool IsMoving => _moving != null;
+        public string DetailsText => detailsLabel != null ? detailsLabel.text : string.Empty;
 
         void Awake()
         {
@@ -73,6 +91,7 @@ namespace Harmont.UI
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             if (input != null) input.InventoryPressed -= OnInventoryPressed;
             Unbind();
+            CancelMove();
         }
 
         void Start() => Rebuild();
@@ -81,6 +100,7 @@ namespace Harmont.UI
         public void SetInventory(InventoryManager target)
         {
             Unbind();
+            CancelMove();
             inventory = target;
             if (isActiveAndEnabled) Bind(target);
             Rebuild();
@@ -113,6 +133,8 @@ namespace Harmont.UI
             if (open == IsOpen) return;
 
             content.SetActive(open);
+            CancelMove();
+            _refusalUntil = 0f;
             if (open)
             {
                 Refresh();
@@ -131,6 +153,94 @@ namespace Harmont.UI
             // La souris peut désélectionner en cliquant à côté : la manette doit retrouver une case.
             if (selected == null && _lastSelected != null) Select(_lastSelected);
             else if (selected != _lastSelected && IsCell(selected)) ShowDetails(selected);
+
+            // Fin du message de refus.
+            if (_refusal != null && Time.unscaledTime >= _refusalUntil)
+            {
+                _refusal = null;
+                ShowDetails(_lastSelected);
+            }
+        }
+
+        /// <summary>
+        /// Validation d'une case (Submit manette ou clic) : choisit l'objet à déplacer, puis sa case de destination
+        /// (case de départ de l'objet). Valider la case d'origine annule ; un refus garde le mode déplacement.
+        /// </summary>
+        public void SubmitSlot(int slot)
+        {
+            if (_dragging || inventory == null) return;
+            if (_moving == null)
+            {
+                InventoryStack stack = inventory.GetStackAt(slot);
+                if (stack == null) return;
+                _moving = stack;
+                _grabOffset = 0;
+                Refresh();
+                return;
+            }
+            if (TryMoveTo(slot)) CancelMove();
+        }
+
+        /// <summary>Déplace la pile en cours pour qu'elle commence en <paramref name="slot"/> moins la case saisie.</summary>
+        bool TryMoveTo(int slot)
+        {
+            if (_moving == null || inventory == null) return false;
+            int target = slot - _grabOffset;
+            if (inventory.TryMove(_moving.Slot, target)) return true;
+            _refusal = "Pas assez de place";
+            _refusalUntil = Time.unscaledTime + refusalDuration;
+            ShowDetails(_lastSelected);
+            return false;
+        }
+
+        void CancelMove()
+        {
+            bool wasMoving = _moving != null;
+            _moving = null;
+            _dragging = false;
+            _dragView = null;
+            if (wasMoving && isActiveAndEnabled) Refresh();
+        }
+
+        void OnBeginDrag(int slot, BaseEventData data)
+        {
+            if (inventory == null || _itemLayer == null || data is not PointerEventData pointer) return;
+            InventoryStack stack = inventory.GetStackAt(slot);
+            if (stack == null) return;
+
+            CancelMove();
+            _moving = stack;
+            _grabOffset = slot - stack.Slot;
+            _dragging = true;
+            int index = _viewStacks.IndexOf(stack);
+            _dragView = index >= 0 ? (RectTransform)_itemViews[index].transform : null;
+            if (_dragView == null) return;
+            _dragView.SetAsLastSibling();
+            if (_dragView.TryGetComponent(out Image background)) background.color = movingItemColor;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_itemLayer, pointer.position, pointer.pressEventCamera, out Vector2 local);
+            _dragPointerOffset = local - _dragView.anchoredPosition;
+        }
+
+        void OnDrag(BaseEventData data)
+        {
+            if (!_dragging || _dragView == null || data is not PointerEventData pointer) return;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_itemLayer, pointer.position, pointer.pressEventCamera, out Vector2 local))
+                _dragView.anchoredPosition = local - _dragPointerOffset;
+        }
+
+        void OnDrop(int slot)
+        {
+            if (_dragging) TryMoveTo(slot);
+        }
+
+        /// <summary>Lâché n'importe où : la grille est redessinée, l'objet revient à sa place s'il n'a pas bougé.</summary>
+        void OnEndDrag()
+        {
+            if (!_dragging) return;
+            _dragging = false;
+            _dragView = null;
+            _moving = null;
+            Refresh();
         }
 
         /// <summary>Recrée les cases (nombre et rangées de l'InventoryConfig) puis les piles.</summary>
@@ -142,6 +252,7 @@ namespace Harmont.UI
             if (_itemLayer != null) Destroy(_itemLayer.gameObject);
             _itemLayer = null;
             _itemViews.Clear();
+            _viewStacks.Clear();
             _lastSelected = null;
             if (inventory == null)
             {
@@ -177,9 +288,23 @@ namespace Harmont.UI
                 return;
             }
 
+            // La pile choisie a pu disparaître (retrait) : le déplacement est alors abandonné.
+            if (_moving != null && !ContainsStack(_moving))
+            {
+                _moving = null;
+                _dragging = false;
+                _dragView = null;
+            }
+
             foreach (var view in _itemViews) Destroy(view);
             _itemViews.Clear();
-            foreach (var stack in inventory.Stacks) _itemViews.Add(CreateItemView(stack));
+            _viewStacks.Clear();
+            foreach (var stack in inventory.Stacks)
+            {
+                _itemViews.Add(CreateItemView(stack));
+                _viewStacks.Add(stack);
+            }
+            _dragView = null;
 
             if (weightLabel != null)
             {
@@ -212,10 +337,22 @@ namespace Harmont.UI
 
             // Survol à la souris = sélection : le détail suit la souris comme la manette.
             var trigger = go.AddComponent<EventTrigger>();
-            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-            enter.callback.AddListener(_ => Select(go));
-            trigger.triggers.Add(enter);
+            AddTrigger(trigger, EventTriggerType.PointerEnter, _ => Select(go));
+            // Glisser-déposer à la souris ; les vues d'objets ne captent pas les rayons, les cases reçoivent tout.
+            AddTrigger(trigger, EventTriggerType.BeginDrag, data => OnBeginDrag(slot, data));
+            AddTrigger(trigger, EventTriggerType.Drag, OnDrag);
+            AddTrigger(trigger, EventTriggerType.Drop, _ => OnDrop(slot));
+            AddTrigger(trigger, EventTriggerType.EndDrag, _ => OnEndDrag());
+            // Submit manette ou clic : choisir l'objet puis sa destination.
+            button.onClick.AddListener(() => SubmitSlot(slot));
             return button;
+        }
+
+        static void AddTrigger(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction<BaseEventData> callback)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(callback);
+            trigger.triggers.Add(entry);
         }
 
         void LinkNavigation(int slot, int count, int perRow)
@@ -239,7 +376,7 @@ namespace Harmont.UI
             go.transform.SetParent(_itemLayer, false);
             PlaceInGrid((RectTransform)go.transform, stack.Slot, size);
             var background = go.AddComponent<Image>();
-            background.color = itemBackgroundColor;
+            background.color = stack == _moving ? movingItemColor : itemBackgroundColor;
             background.raycastTarget = false;
 
             if (stack.Item.Icon != null)
@@ -300,9 +437,20 @@ namespace Harmont.UI
             if (detailsLabel == null) return;
             int slot = cell != null ? _cells.FindIndex(c => c != null && c.gameObject == cell) : -1;
             InventoryStack stack = inventory != null ? inventory.GetStackAt(slot) : null;
-            detailsLabel.text = stack == null
+            string text = stack == null
                 ? string.Empty
                 : $"<b>{stack.Item.DisplayName}</b>  x{stack.Amount}  —  {stack.WeightKg:0.0} kg\n{stack.Item.Description}";
+            if (_moving != null && !_dragging)
+                text = $"Déplacer <b>{_moving.Item.DisplayName}</b> : choisir une case libre (valider l'objet pour annuler)\n{text}";
+            if (_refusal != null) text = $"<color=#{ColorUtility.ToHtmlStringRGB(overweightColor)}>{_refusal}</color>\n{text}";
+            detailsLabel.text = text;
+        }
+
+        bool ContainsStack(InventoryStack stack)
+        {
+            foreach (var s in inventory.Stacks)
+                if (s == stack) return true;
+            return false;
         }
 
         bool IsCell(GameObject go) => go != null && _cells.Exists(c => c != null && c.gameObject == go);

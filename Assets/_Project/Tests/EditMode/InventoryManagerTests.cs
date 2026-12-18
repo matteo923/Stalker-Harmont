@@ -163,6 +163,50 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void Move_ToFreeSlots_KeepsContent()
+        {
+            var ammo = MakeItem("ammo", 0.5f, maxStack: 10);
+            var rifle = MakeItem("rifle", 3f, size: 2);
+            Assert.IsTrue(inventory.TryAdd(ammo, 7));   // case 0
+            Assert.IsTrue(inventory.TryAdd(rifle));     // cases 1-2
+            changes = 0;
+
+            Assert.IsTrue(inventory.TryMove(0, 7));
+            Assert.IsNull(inventory.GetStackAt(0));
+            Assert.AreEqual(7, inventory.GetStackAt(7).Slot);
+            Assert.AreEqual(7, inventory.Count(ammo));
+
+            // Décalage d'une case sur lui-même (cases 2-3).
+            Assert.IsTrue(inventory.TryMove(1, 2));
+            Assert.IsNull(inventory.GetStackAt(1));
+            Assert.AreSame(inventory.GetStackAt(2), inventory.GetStackAt(3));
+            Assert.AreEqual(2, changes);
+            Assert.AreEqual(6.5f, inventory.TotalWeightKg, 1e-4f);
+            Assert.AreEqual(2, inventory.Stacks.Count);
+        }
+
+        [Test]
+        public void Move_WithoutRoom_Refused()
+        {
+            var can = MakeItem("can");
+            var rifle = MakeItem("rifle", 3f, size: 2);
+            int perRow = inventory.Config.slotsPerRow;
+            Assert.IsTrue(inventory.TryAdd(can));       // case 0
+            Assert.IsTrue(inventory.TryAdd(rifle));     // cases 1-2
+            changes = 0;
+
+            Assert.IsFalse(inventory.TryMove(0, 1), "case occupée");
+            Assert.IsFalse(inventory.TryMove(1, perRow - 1), "2 cases à cheval sur deux rangées");
+            Assert.IsFalse(inventory.TryMove(1, inventory.SlotCount - 1), "hors de la grille");
+            Assert.IsFalse(inventory.TryMove(1, -1));
+            Assert.IsFalse(inventory.TryMove(5, 6), "case d'origine vide");
+            Assert.IsTrue(inventory.TryMove(0, 0), "même case : accepté sans changement");
+            Assert.AreEqual(0, changes);
+            Assert.AreEqual(0, inventory.GetStackAt(0).Slot);
+            Assert.AreEqual(1, inventory.GetStackAt(2).Slot);
+        }
+
+        [Test]
         public void InvalidArguments_Rejected()
         {
             var item = MakeItem("can");

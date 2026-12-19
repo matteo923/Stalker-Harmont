@@ -1,28 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
-  m_Name: Item_Medkit
-  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
-  id: medkit
-  displayName: Trousse de soin
-  description: "Trousse militaire : pansements compressifs, antidouleur, h\xE9mostatique. Soigne une bonne partie des blessures."
-  icon: {fileID: 5085700075983645101}
-  weightKg: 0.5
-  size: 1
-  maxStack: 3
-  category: 0
-  sellValue: 300
-  effect: {fileID: 11400000, guid: 355d9c688e3528042b100c40c1d5a45f, type: 2}
---- !u!213 &5085700075983645101
+--- !u!213 &-7398614918358614187
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -242,6 +220,28 @@ Sprite:
   m_Bones: []
   m_ScriptableObjects: []
   m_SpriteID: 
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
+  m_Name: Item_Medkit
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
+  id: medkit
+  displayName: Trousse de soin
+  description: "Trousse militaire : pansements compressifs, antidouleur, h\xE9mostatique. Soigne une bonne partie des blessures."
+  icon: {fileID: -7398614918358614187}
+  weightKg: 0.5
+  size: 1
+  maxStack: 3
+  category: 0
+  sellValue: 300
+  effect: {fileID: 11400000, guid: 355d9c688e3528042b100c40c1d5a45f, type: 2}
 --- !u!28 &8079839724631278202
 Texture2D:
   m_ObjectHideFlags: 0

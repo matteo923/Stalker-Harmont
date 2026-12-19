@@ -46,7 +46,29 @@ Texture2D:
     offset: 0
     size: 0
     path: 
---- !u!213 &-5334374220395890378
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
+  m_Name: Item_Scrap
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
+  id: scrap
+  displayName: Ferraille
+  description: "T\xF4les, \xE9crous et morceaux de tuyau. Lourd, mais un marchand en donne quelque chose."
+  icon: {fileID: 7439163188467428865}
+  weightKg: 1
+  size: 2
+  maxStack: 5
+  category: 4
+  sellValue: 15
+  effect: {fileID: 0}
+--- !u!213 &7439163188467428865
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -266,25 +288,3 @@ Sprite:
   m_Bones: []
   m_ScriptableObjects: []
   m_SpriteID: 
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
-  m_Name: Item_Scrap
-  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
-  id: scrap
-  displayName: Ferraille
-  description: "T\xF4les, \xE9crous et morceaux de tuyau. Lourd, mais un marchand en donne quelque chose."
-  icon: {fileID: -5334374220395890378}
-  weightKg: 1
-  size: 2
-  maxStack: 5
-  category: 4
-  sellValue: 15
-  effect: {fileID: 0}

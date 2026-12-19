@@ -32,6 +32,18 @@ namespace Harmont.Editor
             public int SellValue;
             public Action<Color32[]> DrawIcon;
             public EffectSpec Effect;
+            public ArtifactSpec Artifact;
+        }
+
+        /// <summary>Données d'artefact : l'objet est alors créé en ArtifactData.</summary>
+        sealed class ArtifactSpec
+        {
+            public ArtifactOrigin Origin;
+            public ArtifactRarity Rarity;
+            public ArtifactWornEffect Worn;
+            public Color Glow;
+            public float GlowRange;
+            public float GlowPulseHz;
         }
 
         /// <summary>Effet d'utilisation (ItemEffect), créé dans Effects/ sous le nom Effect_&lt;id&gt;.</summary>
@@ -81,6 +93,45 @@ namespace Harmont.Editor
                 WeightKg = 1.0f, Size = 2, MaxStack = 5, Category = ItemCategory.Divers, SellValue = 15,
                 DrawIcon = DrawScrap
             },
+            new ItemSpec
+            {
+                File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
+                Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
+                WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
+                DrawIcon = DrawGoutte,
+                Artifact = new ArtifactSpec
+                {
+                    Origin = ArtifactOrigin.Gravite, Rarity = ArtifactRarity.Commun,
+                    Worn = new ArtifactWornEffect { carryWeightBonusKg = 8f, staminaRegenMultiplier = 0.9f },
+                    Glow = new Color(0.35f, 0.45f, 1.6f), GlowRange = 1.2f, GlowPulseHz = 0.3f
+                }
+            },
+            new ItemSpec
+            {
+                File = "Artifact_Braise", Id = "art_braise", Name = "Braise",
+                Description = "Concrétion translucide née dans la gelée. Toujours tiède au toucher, elle protège des brûlures mais ronge lentement la peau.",
+                WeightKg = 2.5f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 4000,
+                DrawIcon = DrawBraise,
+                Artifact = new ArtifactSpec
+                {
+                    Origin = ArtifactOrigin.Gelee, Rarity = ArtifactRarity.Rare,
+                    Worn = new ArtifactWornEffect { burnResistance = 0.5f, healthPerSecond = -0.1f, staminaRegenMultiplier = 1f },
+                    Glow = new Color(1.8f, 0.6f, 0.15f), GlowRange = 1.8f, GlowPulseHz = 0.8f
+                }
+            },
+            new ItemSpec
+            {
+                File = "Artifact_Noeud", Id = "art_noeud", Name = "Noeud",
+                Description = "Pelote de fils argentés tressés par les cheveux d'ange. Encombrante et pesante, elle amortit les chocs et accélère la récupération.",
+                WeightKg = 4.0f, Size = 2, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 6000,
+                DrawIcon = DrawNoeud,
+                Artifact = new ArtifactSpec
+                {
+                    Origin = ArtifactOrigin.CheveuxDAnge, Rarity = ArtifactRarity.Rare,
+                    Worn = new ArtifactWornEffect { impactResistance = 0.2f, staminaRegenMultiplier = 1.25f },
+                    Glow = new Color(1.3f, 1.4f, 1.6f), GlowRange = 1.5f, GlowPulseHz = 0.5f
+                }
+            },
         };
 
         [MenuItem(MenuPath)]
@@ -110,9 +161,15 @@ namespace Harmont.Editor
         {
             string path = $"{ItemsFolder}/{spec.File}.asset";
             var item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
+            bool wantsArtifact = spec.Artifact != null;
+            if (item != null && (item is ArtifactData) != wantsArtifact)
+            {
+                Debug.LogError($"[Harmont] Build Items : {path} n'a pas le bon type ({item.GetType().Name}) ; supprimez-le puis relancez.");
+                return item;
+            }
             if (item == null)
             {
-                item = ScriptableObject.CreateInstance<ItemData>();
+                item = wantsArtifact ? ScriptableObject.CreateInstance<ArtifactData>() : ScriptableObject.CreateInstance<ItemData>();
                 AssetDatabase.CreateAsset(item, path);
             }
 
@@ -129,9 +186,25 @@ namespace Harmont.Editor
             so.FindProperty("category").enumValueIndex = (int)spec.Category;
             so.FindProperty("sellValue").intValue = spec.SellValue;
             so.FindProperty("effect").objectReferenceValue = BuildEffect(spec);
+            if (wantsArtifact) WriteArtifact(so, spec.Artifact);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(item);
             return item;
+        }
+
+        static void WriteArtifact(SerializedObject so, ArtifactSpec a)
+        {
+            so.FindProperty("origin").enumValueIndex = (int)a.Origin;
+            so.FindProperty("rarity").enumValueIndex = (int)a.Rarity;
+            var worn = so.FindProperty("wornEffect");
+            worn.FindPropertyRelative("carryWeightBonusKg").floatValue = a.Worn.carryWeightBonusKg;
+            worn.FindPropertyRelative("healthPerSecond").floatValue = a.Worn.healthPerSecond;
+            worn.FindPropertyRelative("staminaRegenMultiplier").floatValue = a.Worn.staminaRegenMultiplier;
+            worn.FindPropertyRelative("burnResistance").floatValue = a.Worn.burnResistance;
+            worn.FindPropertyRelative("impactResistance").floatValue = a.Worn.impactResistance;
+            so.FindProperty("glowColor").colorValue = a.Glow;
+            so.FindProperty("glowRange").floatValue = a.GlowRange;
+            so.FindProperty("glowPulseHz").floatValue = a.GlowPulseHz;
         }
 
         /// <summary>ItemEffect de l'objet, créé ou mis à jour ; null si l'objet n'en a pas.</summary>
@@ -328,6 +401,57 @@ namespace Harmont.Editor
             FillRect(p, 9, 44, 27, 48, steelDark);
             FillCircle(p, 18, 46, 4, Clear);
             Ring(p, 18, 46, 7, 7, steel);
+        }
+
+        static void DrawGoutte(Color32[] p)
+        {
+            var dark = new Color32(34, 40, 78, 255);
+            var mid = new Color32(62, 78, 150, 255);
+            var light = new Color32(150, 170, 240, 255);
+            var halo = new Color32(90, 110, 220, 90);
+
+            Ring(p, 32, 26, 18, 20, halo);
+            FillCircle(p, 32, 24, 15, dark);
+            for (int y = 24; y < 56; y++)                     // pointe de la goutte
+            {
+                int half = Mathf.RoundToInt(15f * (1f - (y - 24) / 32f));
+                FillRect(p, 32 - half, y, 32 + half + 1, y + 1, dark);
+            }
+            FillCircle(p, 30, 26, 10, mid);
+            FillCircle(p, 26, 30, 3, light);
+            FillRect(p, 25, 35, 27, 40, light);
+        }
+
+        static void DrawBraise(Color32[] p)
+        {
+            var crust = new Color32(110, 40, 16, 255);
+            var ember = new Color32(220, 96, 24, 255);
+            var hot = new Color32(255, 196, 90, 255);
+            var halo = new Color32(255, 120, 40, 90);
+
+            Ring(p, 32, 32, 22, 24, halo);
+            FillCircle(p, 32, 32, 19, crust);
+            FillCircle(p, 34, 30, 14, ember);
+            FillCircle(p, 36, 28, 7, hot);
+            FillRect(p, 18, 38, 30, 41, crust);               // fissures
+            FillRect(p, 40, 40, 46, 43, crust);
+            FillRect(p, 22, 20, 26, 26, crust);
+        }
+
+        static void DrawNoeud(Color32[] p)
+        {
+            var silver = new Color32(196, 204, 214, 255);
+            var shade = new Color32(120, 128, 144, 255);
+            var core = new Color32(232, 238, 250, 255);
+            var halo = new Color32(200, 210, 255, 80);
+
+            Ring(p, 32, 32, 24, 26, halo);
+            Ring(p, 32, 32, 18, 21, silver);
+            Ring(p, 22, 38, 8, 10, shade);
+            Ring(p, 42, 38, 8, 10, shade);
+            Ring(p, 32, 22, 8, 10, silver);
+            FillCircle(p, 32, 33, 7, core);
+            for (int i = -12; i <= 12; i++) FillRect(p, 32 + i, 33 + i / 2, 33 + i, 35 + i / 2, shade);
         }
 
         // ---------- Primitives de dessin ----------

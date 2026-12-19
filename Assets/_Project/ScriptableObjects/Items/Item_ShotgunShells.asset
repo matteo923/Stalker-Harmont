@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!213 &-1195324768497874161
+--- !u!213 &-6399106127798520560
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -281,7 +281,7 @@ MonoBehaviour:
   id: ammo_12ga
   displayName: Cartouches cal. 12
   description: Cartouches de chevrotine calibre 12 pour fusil de chasse.
-  icon: {fileID: -1195324768497874161}
+  icon: {fileID: -6399106127798520560}
   weightKg: 0.05
   size: 1
   maxStack: 20

@@ -14,7 +14,7 @@ namespace Harmont.Items
 
     /// <summary>Définition d'un objet d'inventaire : identité, encombrement, pile et valeur.</summary>
     [CreateAssetMenu(menuName = "Harmont/Items/Item", fileName = "Item")]
-    public sealed class ItemData : ScriptableObject
+    public class ItemData : ScriptableObject
     {
         public const int MinSize = 1;
         public const int MaxSize = 2;
@@ -48,7 +48,7 @@ namespace Harmont.Items
         public int SellValue => sellValue;
         public bool IsStackable => maxStack > 1;
 
-        void OnValidate()
+        protected virtual void OnValidate()
         {
             if (id != null) id = id.Trim();
             weightKg = Mathf.Max(0f, weightKg);

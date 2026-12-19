@@ -134,6 +134,69 @@ namespace Harmont.Tests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator QuickHeal_H_UsesBestHeal_WithoutInventory()
+        {
+            ItemData medkit = LoadItem("Item_Medkit");
+            ItemData bandage = LoadItem("Item_Bandage");
+            var keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+            try
+            {
+                var config = ScriptableObject.CreateInstance<InventoryConfig>();
+                _created.Add(config);
+                var player = new GameObject("Player");
+                _created.Add(player);
+                player.SetActive(false);
+                player.AddComponent<PlayerInputReader>();
+                var health = player.AddComponent<PlayerHealth>();
+                var user = player.AddComponent<ItemEffectUser>();
+                var inventory = player.AddComponent<InventoryManager>();
+                inventory.Initialize(config);
+                Assert.IsTrue(inventory.TryAdd(bandage, 2));
+                Assert.IsTrue(inventory.TryAdd(medkit, 1));
+                player.SetActive(true);
+                yield return null;
+
+                // PV pleins : rien n'est consommé.
+                yield return PressH(keyboard);
+                Assert.AreEqual(2, inventory.Count(bandage));
+                Assert.AreEqual(1, inventory.Count(medkit));
+
+                // 70 PV manquants : la trousse rend le plus.
+                health.TakeDamage(new DamageInfo(70f, DamageType.Physical));
+                yield return PressH(keyboard);
+                Assert.AreEqual(0, inventory.Count(medkit), "H consomme la trousse.");
+                Assert.AreEqual(2, inventory.Count(bandage));
+                Assert.AreEqual(1, user.ActiveHealCount, "Soin progressif lancé sans ouvrir l'inventaire.");
+
+                // Sans trousse : le bandage.
+                yield return PressH(keyboard);
+                Assert.AreEqual(1, inventory.Count(bandage), "H consomme un bandage.");
+
+                // Choix : à 15 PV manquants, trousse et bandage rendent autant ; le plus petit gagne.
+                Assert.IsTrue(inventory.TryAdd(medkit, 1));
+                user.enabled = false; // arrête les soins progressifs
+                user.enabled = true;
+                health.Heal(health.Max);
+                health.TakeDamage(new DamageInfo(15f, DamageType.Physical));
+                Assert.AreSame(bandage, user.FindBestHeal());
+            }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        static IEnumerator PressH(UnityEngine.InputSystem.Keyboard keyboard)
+        {
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.H));
+            yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            yield return null;
+        }
+
         static void Teleport(GameObject player, CharacterController cc, Vector3 position)
         {
             cc.enabled = false;

@@ -113,6 +113,15 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "QuickHeal",
+                                         "type":  "Button",
+                                         "id":  "5d0e7b3a-2c41-4f8e-9a6d-1b7c3e9f4a20",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -421,6 +430,28 @@
                                           "processors":  "",
                                           "groups":  "Gamepad",
                                           "action":  "Pause",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "8f3a6c21-7e4b-4d90-b5a2-6c1d8e2f7b31",
+                                          "path":  "<Keyboard>/h",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "QuickHeal",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "c2e94b7d-1a6f-4e38-8d05-9b4f7a3c6e12",
+                                          "path":  "<Gamepad>/dpad/down",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Gamepad",
+                                          "action":  "QuickHeal",
                                           "isComposite":  false,
                                           "isPartOfComposite":  false
                                       }

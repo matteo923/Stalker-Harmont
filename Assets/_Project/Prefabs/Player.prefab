@@ -559,6 +559,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aa61dc68a191e954987d5628a57f9cbd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemEffectUser
+  input: {fileID: 5449952055588419155}
+  inventory: {fileID: 0}
 --- !u!114 &5609615362554742961
 MonoBehaviour:
   m_ObjectHideFlags: 0

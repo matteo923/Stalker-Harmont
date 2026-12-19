@@ -216,6 +216,9 @@ namespace Harmont.Editor
                 ("flashlight", flashlight),
                 ("health", health));
 
+            // Artefacts répulsifs (Éclat) : flash et décharge sur les IRepellable proches, charges limitées.
+            root.AddComponent<ArtifactRepulsor>();
+
             // Lancer chargé depuis la main droite ; le BoltPool est cherché dans la scène.
             var hand = new GameObject("ThrowHand") { layer = playerLayer }.transform;
             hand.SetParent(root.transform, false);

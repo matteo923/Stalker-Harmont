@@ -61,14 +61,14 @@ MonoBehaviour:
   id: bandage
   displayName: Bandage
   description: "Rouleau de gaze. Arr\xEAte un saignement, soigne peu."
-  icon: {fileID: 5120142754702525194}
+  icon: {fileID: 4634627321647855191}
   weightKg: 0.1
   size: 1
   maxStack: 5
   category: 0
   sellValue: 60
   effect: {fileID: 11400000, guid: b19cecd194cf5934082e8b624ef76344, type: 2}
---- !u!213 &5120142754702525194
+--- !u!213 &4634627321647855191
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0

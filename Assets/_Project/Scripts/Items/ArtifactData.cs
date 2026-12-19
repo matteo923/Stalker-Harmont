@@ -48,7 +48,27 @@ namespace Harmont.Items
         };
     }
 
-    /// <summary>Artefact : objet d'inventaire avec origine, effet porté, rareté et lueur.</summary>
+    /// <summary>Décharge répulsive (ArtifactRepulsor) : 0 charge = artefact sans décharge.</summary>
+    [System.Serializable]
+    public struct ArtifactRepulse
+    {
+        [Min(0), Tooltip("Décharges disponibles (0 = pas de décharge).")]
+        public int charges;
+        [Min(0f), Tooltip("Rayon de la décharge, en m.")]
+        public float radius;
+        [Min(0f), Tooltip("Force transmise aux cibles IRepellable.")]
+        public float force;
+        [Min(0f), Tooltip("Durée de la répulsion, en s.")]
+        public float duration;
+        [Min(0f), Tooltip("Intensité de pointe du flash.")]
+        public float flashIntensity;
+        [Min(0f), Tooltip("Durée du flash, en s.")]
+        public float flashDuration;
+
+        public bool IsRepulsor => charges > 0 && radius > 0f;
+    }
+
+    /// <summary>Artefact : objet d'inventaire avec origine, effet porté, rareté, lueur et décharge répulsive.</summary>
     [CreateAssetMenu(menuName = "Harmont/Items/Artifact", fileName = "Artifact")]
     public sealed class ArtifactData : ItemData
     {
@@ -62,6 +82,8 @@ namespace Harmont.Items
         float glowRange = 1.5f;
         [SerializeField, Min(0f), Tooltip("Pulsations de la lueur par seconde (0 = fixe).")]
         float glowPulseHz = 0.5f;
+        [SerializeField, Tooltip("Décharge répulsive à l'utilisation (ArtifactRepulsor) ; 0 charge = aucune.")]
+        ArtifactRepulse repulse;
 
         public ArtifactOrigin Origin => origin;
         public ArtifactRarity Rarity => rarity;
@@ -69,6 +91,7 @@ namespace Harmont.Items
         public Color GlowColor => glowColor;
         public float GlowRange => glowRange;
         public float GlowPulseHz => glowPulseHz;
+        public ArtifactRepulse Repulse => repulse;
 
         protected override void OnValidate()
         {
@@ -81,6 +104,12 @@ namespace Harmont.Items
             wornEffect.moveSpeedMultiplier = Mathf.Max(0f, wornEffect.moveSpeedMultiplier);
             glowRange = Mathf.Max(0f, glowRange);
             glowPulseHz = Mathf.Max(0f, glowPulseHz);
+            repulse.charges = Mathf.Max(0, repulse.charges);
+            repulse.radius = Mathf.Max(0f, repulse.radius);
+            repulse.force = Mathf.Max(0f, repulse.force);
+            repulse.duration = Mathf.Max(0f, repulse.duration);
+            repulse.flashIntensity = Mathf.Max(0f, repulse.flashIntensity);
+            repulse.flashDuration = Mathf.Max(0f, repulse.flashDuration);
         }
     }
 }

@@ -61,14 +61,14 @@ MonoBehaviour:
   id: scrap
   displayName: Ferraille
   description: "T\xF4les, \xE9crous et morceaux de tuyau. Lourd, mais un marchand en donne quelque chose."
-  icon: {fileID: 8052109485365613450}
+  icon: {fileID: 3365189518770668603}
   weightKg: 1
   size: 2
   maxStack: 5
   category: 4
   sellValue: 15
   effect: {fileID: 0}
---- !u!213 &8052109485365613450
+--- !u!213 &3365189518770668603
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0

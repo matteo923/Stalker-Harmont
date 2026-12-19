@@ -46,7 +46,29 @@ Texture2D:
     offset: 0
     size: 0
     path: 
---- !u!213 &-81334285711579010
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
+  m_Name: Item_PistolAmmo
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
+  id: ammo_9x18
+  displayName: Munitions de pistolet 9x18
+  description: Cartouches de pistolet 9x18 mm, courantes dans la Zone.
+  icon: {fileID: 2361937547258733067}
+  weightKg: 0.01
+  size: 1
+  maxStack: 50
+  category: 1
+  sellValue: 2
+  effect: {fileID: 0}
+--- !u!213 &2361937547258733067
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -266,25 +288,3 @@ Sprite:
   m_Bones: []
   m_ScriptableObjects: []
   m_SpriteID: 
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
-  m_Name: Item_PistolAmmo
-  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
-  id: ammo_9x18
-  displayName: Munitions de pistolet 9x18
-  description: Cartouches de pistolet 9x18 mm, courantes dans la Zone.
-  icon: {fileID: -81334285711579010}
-  weightKg: 0.01
-  size: 1
-  maxStack: 50
-  category: 1
-  sellValue: 2
-  effect: {fileID: 0}

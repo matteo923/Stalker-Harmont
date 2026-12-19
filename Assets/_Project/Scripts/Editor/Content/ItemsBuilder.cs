@@ -44,6 +44,7 @@ namespace Harmont.Editor
             public Color Glow;
             public float GlowRange;
             public float GlowPulseHz;
+            public ArtifactRepulse Repulse;
         }
 
         /// <summary>Effet d'utilisation (ItemEffect), créé dans Effects/ sous le nom Effect_&lt;id&gt;.</summary>
@@ -144,6 +145,24 @@ namespace Harmont.Editor
                     Glow = new Color(1.3f, 1.4f, 1.6f), GlowRange = 1.5f, GlowPulseHz = 0.5f
                 }
             },
+            new ItemSpec
+            {
+                File = "Artifact_Eclat", Id = "art_eclat", Name = "Éclat",
+                Description = "Esquille cristalline crépitant de fils lumineux. Serrée dans le poing, elle libère un flash aveuglant et une onde qui repousse ce qui rôde autour. Trois décharges, pas une de plus.",
+                WeightKg = 1.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 3500,
+                DrawIcon = DrawEclat,
+                Artifact = new ArtifactSpec
+                {
+                    Origin = ArtifactOrigin.CheveuxDAnge, Rarity = ArtifactRarity.Rare,
+                    Worn = ArtifactWornEffect.Neutral,
+                    Glow = new Color(1.2f, 1.5f, 1.9f), GlowRange = 1.4f, GlowPulseHz = 1.2f,
+                    Repulse = new ArtifactRepulse
+                    {
+                        charges = 3, radius = 5f, force = 12f, duration = 3f,
+                        flashIntensity = 40f, flashDuration = 0.35f
+                    }
+                }
+            },
         };
 
         [MenuItem(MenuPath)]
@@ -220,6 +239,13 @@ namespace Harmont.Editor
             so.FindProperty("glowColor").colorValue = a.Glow;
             so.FindProperty("glowRange").floatValue = a.GlowRange;
             so.FindProperty("glowPulseHz").floatValue = a.GlowPulseHz;
+            var repulse = so.FindProperty("repulse");
+            repulse.FindPropertyRelative("charges").intValue = a.Repulse.charges;
+            repulse.FindPropertyRelative("radius").floatValue = a.Repulse.radius;
+            repulse.FindPropertyRelative("force").floatValue = a.Repulse.force;
+            repulse.FindPropertyRelative("duration").floatValue = a.Repulse.duration;
+            repulse.FindPropertyRelative("flashIntensity").floatValue = a.Repulse.flashIntensity;
+            repulse.FindPropertyRelative("flashDuration").floatValue = a.Repulse.flashDuration;
         }
 
         /// <summary>ItemEffect de l'objet, créé ou mis à jour ; null si l'objet n'en a pas.</summary>
@@ -467,6 +493,28 @@ namespace Harmont.Editor
             Ring(p, 32, 22, 8, 10, silver);
             FillCircle(p, 32, 33, 7, core);
             for (int i = -12; i <= 12; i++) FillRect(p, 32 + i, 33 + i / 2, 33 + i, 35 + i / 2, shade);
+        }
+
+        static void DrawEclat(Color32[] p)
+        {
+            var crystal = new Color32(150, 190, 240, 255);
+            var shade = new Color32(80, 110, 170, 255);
+            var core = new Color32(240, 248, 255, 255);
+            var halo = new Color32(170, 210, 255, 90);
+
+            Ring(p, 32, 32, 22, 24, halo);
+            for (int y = 10; y < 56; y++)                     // esquille en losange
+            {
+                int half = Mathf.RoundToInt(10f * (1f - Mathf.Abs(y - 33) / 23f));
+                FillRect(p, 32 - half, y, 32 + half + 1, y + 1, crystal);
+                FillRect(p, 32, y, 32 + half + 1, y + 1, shade);
+            }
+            FillRect(p, 30, 22, 33, 44, core);
+            for (int i = 0; i < 6; i++)                       // arcs électriques
+            {
+                FillRect(p, 12 + i * 2, 40 - i * 3, 15 + i * 2, 42 - i * 3, core);
+                FillRect(p, 50 - i * 2, 24 + i * 3, 53 - i * 2, 26 + i * 3, core);
+            }
         }
 
         // ---------- Primitives de dessin ----------

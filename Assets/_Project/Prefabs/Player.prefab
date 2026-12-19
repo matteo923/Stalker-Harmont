@@ -337,6 +337,7 @@ GameObject:
   - component: {fileID: 2423092563476524196}
   - component: {fileID: 7116864255979687530}
   - component: {fileID: 7956555297553530147}
+  - component: {fileID: 2425305022996441958}
   - component: {fileID: 5609615362554742961}
   - component: {fileID: 5142569890844805740}
   m_Layer: 8
@@ -578,6 +579,20 @@ MonoBehaviour:
   motor: {fileID: 852443046094675105}
   flashlight: {fileID: 5849531747140415098}
   health: {fileID: 2423092563476524196}
+--- !u!114 &2425305022996441958
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0f9b7b38a7292e459d011f3cc4c3d20, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ArtifactRepulsor
+  originHeight: 1.2
+  inventory: {fileID: 0}
 --- !u!114 &5609615362554742961
 MonoBehaviour:
   m_ObjectHideFlags: 0

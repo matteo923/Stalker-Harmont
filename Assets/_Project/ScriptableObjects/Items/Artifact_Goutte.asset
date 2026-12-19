@@ -15,7 +15,7 @@ MonoBehaviour:
   id: art_goutte
   displayName: Goutte
   description: "Larme de m\xE9tal sombre arrach\xE9e \xE0 une anomalie gravitationnelle. \xC9trangement lourde ; port\xE9e contre soi, elle all\xE8ge pourtant le reste du chargement."
-  icon: {fileID: 7255541167985777385}
+  icon: {fileID: 7289033927764228472}
   weightKg: 3
   size: 1
   maxStack: 1
@@ -36,7 +36,14 @@ MonoBehaviour:
   glowColor: {r: 0.35, g: 0.45, b: 1.6, a: 1}
   glowRange: 1.2
   glowPulseHz: 0.3
---- !u!213 &7255541167985777385
+  repulse:
+    charges: 0
+    radius: 0
+    force: 0
+    duration: 0
+    flashIntensity: 0
+    flashDuration: 0
+--- !u!213 &7289033927764228472
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0

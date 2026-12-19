@@ -46,6 +46,12 @@ namespace Harmont.Player
         [Tooltip("Après épuisement, fraction à retrouver avant de pouvoir recourir.")]
         [Range(0f, 1f)] public float staminaExhaustedThreshold = 0.2f;
 
+        [Header("Charge (poids de l'inventaire)")]
+        [Tooltip("Fraction du poids maximal de l'inventaire au-delà de laquelle le joueur est surchargé.")]
+        [Range(0f, 1f)] public float overloadThreshold = 0.8f;
+        [Tooltip("Multiplicateur de vitesse en surcharge (0,75 = -25 %).")]
+        [Range(0f, 1f)] public float overloadSpeedMultiplier = 0.75f;
+
         [Header("Rotation")]
         [Tooltip("Degrés par seconde pour s'orienter vers la direction de déplacement.")]
         [Min(0f)] public float rotationSpeed = 540f;

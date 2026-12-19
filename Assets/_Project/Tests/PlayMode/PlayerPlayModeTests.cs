@@ -561,6 +561,59 @@ namespace Harmont.Tests
             _poolGo.SetActive(true);
         }
 
+        [UnityTest]
+        public IEnumerator Overload_SlowsDown_BlocksRunAtMax_AndClearsWhenDropped()
+        {
+#if UNITY_EDITOR
+            var motor = _player.GetComponent<PlayerMotor>();
+            var invConfig = ScriptableObject.CreateInstance<InventoryConfig>();
+            invConfig.slotCount = 4;
+            invConfig.slotsPerRow = 4;
+            invConfig.maxWeightKg = 10f;
+            var item = ScriptableObject.CreateInstance<ItemData>();
+            var so = new SerializedObject(item);
+            so.FindProperty("id").stringValue = "test_weight";
+            so.FindProperty("weightKg").floatValue = 1f;
+            so.FindProperty("maxStack").intValue = 10;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var inventory = _player.GetComponent<InventoryManager>();
+            if (inventory == null) inventory = _player.AddComponent<InventoryManager>();
+            inventory.Initialize(invConfig);
+            motor.SetInventory(inventory);
+            Transform icon = _player.transform.Find("StaminaHUD/OverloadIcon");
+            Assert.IsNotNull(icon, "Icône de surcharge absente (Tools/Harmont/Build Player).");
+
+            try
+            {
+                Assert.IsTrue(inventory.TryAdd(item, 8));
+                Assert.IsFalse(motor.IsOverloaded, "80 % pile ne doit pas surcharger.");
+                Assert.IsTrue(inventory.TryAdd(item, 1));
+                Assert.IsTrue(motor.IsOverloaded);
+                Assert.IsTrue(icon.gameObject.activeSelf, "L'icône doit être visible en surcharge.");
+                yield return MeasureSpeed(run: false, aim: false, _config.walkSpeed * _config.overloadSpeedMultiplier);
+
+                Assert.IsTrue(inventory.TryAdd(item, 1));
+                Assert.IsTrue(motor.IsAtMaxWeight);
+                Press(run: true, aim: false);
+                yield return new WaitForSeconds(0.2f);
+                Assert.IsFalse(motor.IsRunning, "La course doit être bloquée au poids maximal.");
+
+                Assert.IsTrue(inventory.Remove(item, 3));
+                Assert.IsFalse(motor.IsOverloaded);
+                Assert.IsFalse(icon.gameObject.activeSelf, "L'icône doit disparaître après avoir jeté.");
+                yield return MeasureSpeed(run: true, aim: false, _config.runSpeed);
+            }
+            finally
+            {
+                Object.Destroy(item);
+                Object.Destroy(invConfig);
+            }
+#else
+            yield break;
+#endif
+        }
+
         IEnumerator MeasureSpeed(bool run, bool aim, float target)
         {
             Press(run, aim);

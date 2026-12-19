@@ -32,6 +32,9 @@ namespace Harmont.Editor
         const float StaminaBarWidth = 160f;
         const float StaminaBarHeight = 6f;
         const float StaminaBarBottomMargin = 60f;
+        static readonly Vector2 OverloadIconSize = new Vector2(34f, 22f);
+        const float OverloadIconGap = 14f;
+        const int OverloadIconFontSize = 16;
         const float FlashlightSide = 0.3f;
         const float FlashlightHeight = 1.35f;
         const float FlashlightForward = 0.35f;
@@ -130,7 +133,8 @@ namespace Harmont.Editor
                 ("input", input),
                 ("config", motorConfig),
                 ("viewReference", cameraGo.transform),
-                ("stamina", stamina));
+                ("stamina", stamina),
+                ("overloadIcon", CreateOverloadIcon(barRoot.transform.parent)));
 
             // Blend tree de locomotion piloté par la vitesse locale du moteur (sans root motion).
             var playerAnimator = root.AddComponent<PlayerAnimator>();
@@ -274,6 +278,35 @@ namespace Harmont.Editor
 
             bg.gameObject.SetActive(false);
             return (bg.gameObject, fill);
+        }
+
+        /// <summary>Petite icône « kg » à droite de la barre d'endurance, affichée par PlayerMotor en surcharge.</summary>
+        static GameObject CreateOverloadIcon(Transform canvas)
+        {
+            var icon = CreateUiRect("OverloadIcon", canvas, new Color(0f, 0f, 0f, 0.5f));
+            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0f);
+            icon.pivot = new Vector2(0f, 0.5f);
+            icon.sizeDelta = OverloadIconSize;
+            icon.anchoredPosition = new Vector2(StaminaBarWidth * 0.5f + OverloadIconGap,
+                StaminaBarBottomMargin + StaminaBarHeight * 0.5f);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(icon, false);
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+            var label = labelGo.GetComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = OverloadIconFontSize;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = new Color(0.85f, 0.65f, 0.35f, 0.9f);
+            label.text = "kg";
+            label.raycastTarget = false;
+
+            icon.gameObject.SetActive(false);
+            return icon.gameObject;
         }
 
         static RectTransform CreateUiRect(string name, Transform parent, Color color)

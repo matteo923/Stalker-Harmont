@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Items;
 using UnityEngine;
 
 namespace Harmont.Player
@@ -15,6 +16,8 @@ namespace Harmont.Player
     /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra et se
     /// déplace dans toutes les directions (pas chassés, recul).
     /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
+    /// Charge : au-delà de overloadThreshold du poids maximal de l'InventoryManager, modificateur de surcharge et
+    /// icône discrète ; au poids maximal, course impossible. Réévalué à chaque changement de l'inventaire.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerMotor : MonoBehaviour
@@ -25,6 +28,13 @@ namespace Harmont.Player
         [SerializeField] Transform viewReference;
         [Tooltip("Endurance optionnelle : bloque la course quand elle est épuisée.")]
         [SerializeField] PlayerStamina stamina;
+        [Tooltip("Inventaire optionnel (sinon cherché sur le joueur) : sa charge ralentit et bloque la course.")]
+        [SerializeField] InventoryManager inventory;
+        [Tooltip("Icône discrète affichée en surcharge.")]
+        [SerializeField] GameObject overloadIcon;
+
+        const string OverloadModifierId = "Overload";
+        const float WeightEpsilon = 1e-4f;
 
         readonly Dictionary<string, float> _speedModifiers = new Dictionary<string, float>();
         CharacterController _controller;
@@ -42,6 +52,10 @@ namespace Harmont.Player
         public float CurrentMaxSpeed => config != null ? BaseSpeed * _speedMultiplier : 0f;
         float BaseSpeed => IsAiming ? config.aimSpeed : IsRunning ? config.runSpeed : config.walkSpeed;
         public bool IsGrounded => _controller != null && _controller.isGrounded;
+        /// <summary>Vrai au-delà de overloadThreshold du poids maximal : vitesse réduite.</summary>
+        public bool IsOverloaded { get; private set; }
+        /// <summary>Vrai au poids maximal : course impossible.</summary>
+        public bool IsAtMaxWeight { get; private set; }
 
         void Awake()
         {
@@ -56,6 +70,42 @@ namespace Harmont.Player
             _controller.height = config.height;
             _controller.radius = config.radius;
             _controller.center = new Vector3(0f, config.height * 0.5f, 0f);
+            if (inventory == null) inventory = GetComponent<InventoryManager>();
+        }
+
+        void OnEnable()
+        {
+            if (inventory != null) inventory.OnChanged += RefreshLoad;
+            RefreshLoad();
+        }
+
+        void OnDisable()
+        {
+            if (inventory != null) inventory.OnChanged -= RefreshLoad;
+        }
+
+        /// <summary>Relie un inventaire (remplace le précédent) et applique aussitôt sa charge.</summary>
+        public void SetInventory(InventoryManager newInventory)
+        {
+            if (inventory == newInventory) return;
+            if (inventory != null && isActiveAndEnabled) inventory.OnChanged -= RefreshLoad;
+            inventory = newInventory;
+            if (inventory != null && isActiveAndEnabled) inventory.OnChanged += RefreshLoad;
+            RefreshLoad();
+        }
+
+        /// <summary>Surcharge (modificateur de vitesse + icône) et blocage de la course d'après le poids porté.</summary>
+        void RefreshLoad()
+        {
+            if (config == null) return;
+            float max = inventory != null ? inventory.MaxWeightKg : 0f;
+            float weight = inventory != null ? inventory.TotalWeightKg : 0f;
+            IsAtMaxWeight = max > 0f && weight >= max - WeightEpsilon;
+            IsOverloaded = max > 0f && weight > max * config.overloadThreshold + WeightEpsilon;
+
+            if (IsOverloaded) AddSpeedModifier(OverloadModifierId, config.overloadSpeedMultiplier);
+            else RemoveSpeedModifier(OverloadModifierId);
+            if (overloadIcon != null && overloadIcon.activeSelf != IsOverloaded) overloadIcon.SetActive(IsOverloaded);
         }
 
         /// <summary>Ajoute ou remplace un multiplicateur de vitesse identifié par <paramref name="id"/>.</summary>
@@ -87,7 +137,7 @@ namespace Harmont.Player
             float dt = Time.deltaTime;
             Vector3 wishDir = HeldWishDirection(CameraRelative(input.Move), dt);
             IsAiming = input.IsAiming;
-            bool wantsRun = !IsAiming && input.IsRunning
+            bool wantsRun = !IsAiming && !IsAtMaxWeight && input.IsRunning
                 && wishDir.sqrMagnitude > config.runInputThreshold * config.runInputThreshold;
             bool hasStamina = stamina != null;
             IsRunning = wantsRun && (!hasStamina || stamina.CanRun);

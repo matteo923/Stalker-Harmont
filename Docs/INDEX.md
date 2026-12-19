@@ -14,6 +14,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/car_wreck_preview.png` — planche de l'épave de voiture : ombrage ambiant seul, texturée 3/4 avant et 3/4 arrière, repère de 1,8 m (gen_car_wreck.py)
 - `Docs/bar_facade_preview.png` — planche de la façade du bar assemblée au kit (pièce 8 × 4 m), de nuit, support d'enseigne et néon de démonstration (gen_bar_facade.py)
 - `Docs/stalker_preview.png` — planche du Stalker provisoire : face, profil, dos en projection orthographique (gen_stalker.py)
+- `Docs/artifacts_preview.png` — planche des 3 artefacts : à la lumière du jour (argile) puis dans le noir (émission, lueur, halo), triangles, repère de 10 cm (gen_artifacts.py)
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
@@ -29,10 +30,11 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Blender/Scripts/gen_car_wreck.py` — épave de berline soviétique générique des années 70-80 (trois volumes, double optique ronde, sans marque ; vitres absentes, capot entrouvert, roue avant gauche absente, caisse inclinée sur le tambour) aux règles du kit : < 1 500 triangles, UV 64 px/m exactes, ombrage ambiant en couleurs de sommet, collider COL_ de 2 volumes ; écrit Art/Models/Props/SM_Prop_CarWreck.fbx et Docs/car_wreck_preview.png
 - `Blender/Scripts/gen_bar_facade.py` — façade du bar de 6 m sur la grille du kit (importe gen_kit_walls : mêmes cellules et coupures) : porte centrale, deux vitrines, enfants SM_BarFacade_Joinery (menuiseries), _Glass (vitres UV 0-1), _Awning (auvent de tôle ondulée, lambrequin, consoles), collider COL_ d'une boîte ; support d'enseigne de toit SM_Prop_SignBracket (cadre en treillis 5 × 1,2 m, panneau de tôle, jambes de force, transformateur) ; contrôle d'assemblage d'une pièce 8 × 4 m (70 faces de contact, aucune arête ouverte, teinte des raccords) ; écrit Art/Models/Facades/SM_BarFacade.fbx, Art/Models/Props/SM_Prop_SignBracket.fbx et Docs/bar_facade_preview.png
 - `Blender/Scripts/gen_stalker.py` — Stalker provisoire (modèle définitif au sprint d'art) : humanoïde low-poly en pose en T, 1 500 à 2 500 triangles (2 122 ; manches et jambes fermées par un pôle dans le buste et le bassin, anneaux d'épaule, de coude et de genou ; genouillères et coudières en coques posées sur ces anneaux et recopiant les poids du tissu dessous) (capuche épaisse, masque à gaz, sac à dos, ceinturon), rig Humanoid (armature aux noms Humanoid de Unity, poids automatiques par diffusion de chaleur corrigés : zone et os voisins, pas de côté opposé, poids dessinés pour les pièces rigides, 4 influences, symétrie), atlas 512 généré (tramage Bayer, graine fixe) ; contrôles (triangles, poids, symétrie, pose en T, sol) ; écrit Art/Models/Characters/SK_Stalker.fbx, Art/Textures/T_Stalker.png et Docs/stalker_preview.png
+- `Blender/Scripts/gen_artifacts.py` — 3 artefacts low-poly étranges (< 300 triangles, graine fixe) : Goutte (goutte renversée vrillée et anneau flottant), Braise (noyau bosselé hérissé d'éclats), Noeud (noeud de trèfle en tube carré) ; matériau émissif M_Artifact_* aux teintes des ArtifactData et masque d'émission en couleurs de sommet "Col" ; contrôles (triangles, fermeture, normales, sol, taille) ; écrit Art/Models/Artifacts/SM_Artifact_{Goutte,Braise,Noeud}.fbx et Docs/artifacts_preview.png
 - `Blender/Source/` — fichiers .blend sources (vide)
 
 ## Assets/_Project/
-Dossiers : Art/{Models/{Kit,Props,Facades},Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
+Dossiers : Art/{Models/{Kit,Props,Facades,Artifacts},Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
 Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Places,Editor},
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
@@ -163,6 +165,7 @@ Tests/{EditMode,PlayMode}.
 - `Art/Models/Facades/SM_BarFacade.fbx` — façade du bar (6 m, grille du kit) avec menuiseries, vitres, auvent et collider COL_ (généré par gen_bar_facade.py)
 - `Art/Models/Props/SM_Prop_SignBracket.fbx` — support d'enseigne de toit avec collider COL_ (généré par gen_bar_facade.py)
 - `Art/Models/Characters/SK_Stalker.fbx` — Stalker provisoire skinné (21 os), importé en Humanoid, avatar valide aux 21 os mappés, poids automatiques corrigés (généré par gen_stalker.py)
+- `Art/Models/Artifacts/SM_Artifact_{Goutte,Braise,Noeud}.fbx` — modèles d'artefacts low-poly à matériau émissif et masque d'émission en couleurs de sommet (généré par gen_artifacts.py)
 - `Art/Animations/Mixamo/*.fbx` — clips Mixamo sans skin : Idle, Walk_{Forward,Backward,Left,Right}, Run_{Forward,Backward,Left,Right} (importés par Build Animator)
 - `Art/Animations/AC_Player.controller` — Animator du joueur : Idle + blend tree de locomotion 2D MoveX/MoveY, couche UpperBody (masque AM_UpperBody, clips Aim_Pose, WindUp_Pose et Throw à Animation Event ReleaseBolt, en sous-assets) (généré par Build Animator)
 - `Art/Textures/T_Stalker.png` — atlas 512 du Stalker (généré par gen_stalker.py)

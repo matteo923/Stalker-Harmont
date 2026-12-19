@@ -13,6 +13,7 @@ namespace Harmont.Items
     /// qui s'éteint en <see cref="ArtifactRepulse.flashDuration"/> s) et une décharge : chaque <see cref="IRepellable"/>
     /// dans le rayon reçoit <see cref="IRepellable.RepelByArtifact"/> une fois, puis une charge est retirée. Sans charge,
     /// l'artefact reste dans l'inventaire (vendable) mais ne s'utilise plus. Les charges sont suivies par artefact.
+    /// L'action UseArtifact (Q physique, A en AZERTY ; LB) décharge l'artefact porté (<see cref="ArtifactEquip"/>).
     /// </summary>
     public sealed class ArtifactRepulsor : MonoBehaviour, IItemUseHandler
     {
@@ -20,6 +21,10 @@ namespace Harmont.Items
         float originHeight = 1.2f;
         [SerializeField, Tooltip("Inventaire d'où vient l'artefact ; à défaut, celui de cet objet (ajouté par la scène).")]
         InventoryManager inventory;
+        [SerializeField, Tooltip("Entrées du joueur (action UseArtifact) ; à défaut, celles de cet objet.")]
+        PlayerInputReader input;
+        [SerializeField, Tooltip("Artefact porté que UseArtifact décharge ; à défaut, celui de cet objet.")]
+        ArtifactEquip equip;
 
         readonly Dictionary<ArtifactData, int> _used = new();
         readonly HashSet<IRepellable> _hit = new();
@@ -39,6 +44,11 @@ namespace Harmont.Items
         public bool IsFlashing => _flash != null && _flash.enabled;
 
         InventoryManager Inventory => inventory != null ? inventory : inventory = GetComponent<InventoryManager>();
+
+        ArtifactEquip Equip => equip != null ? equip : equip = GetComponent<ArtifactEquip>();
+
+        /// <summary>Artefact porté s'il est répulsif, sinon null.</summary>
+        public ArtifactData WornRepulsor => Equip != null && Equip.Worn != null && Equip.Worn.Repulse.IsRepulsor ? Equip.Worn : null;
 
         Vector3 Origin => transform.position + Vector3.up * originHeight;
 
@@ -67,6 +77,21 @@ namespace Harmont.Items
             item is ArtifactData artifact && ChargesLeft(artifact) > 0 && (_health == null || !_health.IsDead);
 
         public bool Use(ItemData item) => item is ArtifactData artifact && Discharge(artifact);
+
+        /// <summary>Action UseArtifact : décharge l'artefact porté (<see cref="WornRepulsor"/>) ; faux sans répulsif porté ou sans charge.</summary>
+        public bool DischargeWorn()
+        {
+            ArtifactData worn = WornRepulsor;
+            return worn != null && Discharge(worn);
+        }
+
+        void OnEnable()
+        {
+            if (input == null) input = GetComponent<PlayerInputReader>();
+            if (input != null) input.UseArtifactPressed += OnUseArtifactPressed;
+        }
+
+        void OnUseArtifactPressed() => DischargeWorn();
 
         /// <summary>
         /// Flash et décharge de <paramref name="artifact"/> ; retire une charge. Faux (rien n'est fait) sans charge,
@@ -127,6 +152,7 @@ namespace Harmont.Items
 
         void OnDisable()
         {
+            if (input != null) input.UseArtifactPressed -= OnUseArtifactPressed;
             if (_flash == null) return;
             _flash.intensity = 0f;
             _flash.enabled = false;

@@ -11,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -42,6 +42,10 @@ namespace Harmont.Editor
         const int BoltLabelFontSize = 28;
         static readonly Vector2 BoltChargeSize = new Vector2(160f, 8f);
         const float BoltChargeOffsetY = -40f;
+
+        const string ArtifactChargesName = "ArtifactCharges";
+        static readonly Vector2 ArtifactChargesSize = new Vector2(420f, 40f);
+        static readonly Vector2 ArtifactChargesMargin = new Vector2(-40f, 84f);
 
         const string DebugOverlayName = "DebugOverlay";
         static readonly Vector2 DebugOverlaySize = new Vector2(520f, 160f);
@@ -140,6 +144,7 @@ namespace Harmont.Editor
             BuildCrosshair(root.transform);
             BuildBatteryGauge(root.transform);
             BuildBoltCounter(root.transform);
+            BuildArtifactCharges(root.transform);
             BuildInteractionPrompt(root.transform);
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
@@ -679,6 +684,31 @@ namespace Harmont.Editor
             so.FindProperty("countLabel").objectReferenceValue = label;
             so.FindProperty("chargeGroup").objectReferenceValue = group;
             so.FindProperty("chargeFill").objectReferenceValue = fillRect;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Charges de l'artefact répulsif porté en bas à droite, au-dessus des boulons, masquées sans répulsif porté (ArtifactChargesDisplay).</summary>
+        static void BuildArtifactCharges(Transform parent)
+        {
+            var go = new GameObject(ArtifactChargesName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = ArtifactChargesMargin;
+            rect.sizeDelta = ArtifactChargesSize;
+            var label = go.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = BoltLabelFontSize;
+            label.alignment = TextAnchor.LowerRight;
+            label.color = Color.white;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.raycastTarget = false;
+            label.enabled = false;
+            go.AddComponent<Shadow>();
+
+            var display = go.AddComponent<ArtifactChargesDisplay>();
+            var so = new SerializedObject(display);
+            so.FindProperty("label").objectReferenceValue = label;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

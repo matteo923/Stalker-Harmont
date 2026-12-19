@@ -13,7 +13,7 @@ namespace Harmont.Player
         const string MapName = "Player";
 
         InputAction _move, _look, _run, _aim, _throwBolt;
-        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal;
+        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact;
 
         public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
         public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
@@ -32,6 +32,7 @@ namespace Harmont.Player
         public event Action ReloadPressed;
         public event Action PausePressed;
         public event Action QuickHealPressed;
+        public event Action UseArtifactPressed;
 
         void Awake()
         {
@@ -57,6 +58,7 @@ namespace Harmont.Player
             _reload = map.FindAction("Reload", true);
             _pause = map.FindAction("Pause", true);
             _quickHeal = map.FindAction("QuickHeal", true);
+            _useArtifact = map.FindAction("UseArtifact", true);
         }
 
         void OnEnable()
@@ -71,6 +73,7 @@ namespace Harmont.Player
             _reload.performed += OnReload;
             _pause.performed += OnPause;
             _quickHeal.performed += OnQuickHeal;
+            _useArtifact.performed += OnUseArtifact;
         }
 
         void OnDisable()
@@ -85,6 +88,7 @@ namespace Harmont.Player
             _reload.performed -= OnReload;
             _pause.performed -= OnPause;
             _quickHeal.performed -= OnQuickHeal;
+            _useArtifact.performed -= OnUseArtifact;
         }
 
         void OnFire(InputAction.CallbackContext _) => FirePressed?.Invoke();
@@ -102,5 +106,6 @@ namespace Harmont.Player
         void OnReload(InputAction.CallbackContext _) => ReloadPressed?.Invoke();
         void OnPause(InputAction.CallbackContext _) => PausePressed?.Invoke();
         void OnQuickHeal(InputAction.CallbackContext _) => QuickHealPressed?.Invoke();
+        void OnUseArtifact(InputAction.CallbackContext _) => UseArtifactPressed?.Invoke();
     }
 }

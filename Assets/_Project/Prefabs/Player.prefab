@@ -593,6 +593,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ArtifactRepulsor
   originHeight: 1.2
   inventory: {fileID: 0}
+  input: {fileID: 5449952055588419155}
+  equip: {fileID: 7956555297553530147}
 --- !u!114 &5609615362554742961
 MonoBehaviour:
   m_ObjectHideFlags: 0

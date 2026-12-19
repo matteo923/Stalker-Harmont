@@ -122,6 +122,15 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "UseArtifact",
+                                         "type":  "Button",
+                                         "id":  "e7b1c4a9-3f52-4d86-a0c7-5b9e2d1f8a43",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -452,6 +461,28 @@
                                           "processors":  "",
                                           "groups":  "Gamepad",
                                           "action":  "QuickHeal",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "4a8d2f6e-9c13-4b7a-8e50-d2c6f1a9b374",
+                                          "path":  "<Keyboard>/q",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "UseArtifact",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "b93e5c17-6d2a-4f08-9b41-7e3a8c5d2f96",
+                                          "path":  "<Gamepad>/leftShoulder",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Gamepad",
+                                          "action":  "UseArtifact",
                                           "isComposite":  false,
                                           "isPartOfComposite":  false
                                       }

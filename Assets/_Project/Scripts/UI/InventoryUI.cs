@@ -82,6 +82,20 @@ namespace Harmont.UI
         [SerializeField] string cancelLabel = "Annuler";
         [SerializeField] string questDropRefusal = "Impossible de jeter un objet de quête";
         [SerializeField] string useRefusal = "Impossible d'utiliser cet objet";
+
+        [Header("Fiche d'artefact (Examiner)")]
+        [SerializeField] string sellValueLabel = "Valeur de vente";
+        [SerializeField] string weightCaption = "Poids";
+        [SerializeField] string wornEffectLabel = "Effet porté";
+        [SerializeField] string noWornEffectText = "aucun";
+        [SerializeField] string carryWeightEffectText = "charge transportable {0:+0.#;-0.#} kg";
+        [SerializeField] string healthEffectText = "PV {0:+0.##;-0.##}/s";
+        [SerializeField] string staminaEffectText = "récupération d'endurance {0}";
+        [SerializeField] string burnEffectText = "résistance aux brûlures {0:0} %";
+        [SerializeField] string impactEffectText = "résistance aux chocs {0:0} %";
+        [SerializeField] string flashlightEffectText = "consommation de la lampe {0}";
+        [SerializeField] string noiseEffectText = "bruit des pas {0}";
+        [SerializeField] string speedEffectText = "vitesse {0}";
         [Tooltip("Noms affichés des catégories, dans l'ordre de ItemCategory.")]
         [SerializeField] string[] categoryNames = { "Soin", "Munition", "Artefact", "Quête", "Divers" };
 
@@ -564,9 +578,37 @@ namespace Harmont.UI
             ItemData item = stack.Item;
             int category = (int)item.Category;
             string categoryName = categoryNames != null && category < categoryNames.Length ? categoryNames[category] : item.Category.ToString();
+            if (item is ArtifactData artifact)
+                return $"<b>{item.DisplayName}</b>  —  {categoryName}\n"
+                     + $"{sellValueLabel} : {item.SellValue}  ·  {weightCaption} : {item.WeightKg:0.00} kg\n"
+                     + $"{wornEffectLabel} : {WornEffectText(artifact.WornEffect)}\n"
+                     + item.Description;
             return $"<b>{item.DisplayName}</b>  —  {categoryName}\n"
                  + $"{item.WeightKg:0.00} kg l'unité  ·  x{stack.Amount}/{item.MaxStack}  ·  valeur {item.SellValue}\n"
                  + item.Description;
+        }
+
+        /// <summary>Modificateurs non neutres de l'effet porté, séparés par des virgules ; noWornEffectText s'il est neutre.</summary>
+        string WornEffectText(ArtifactWornEffect e)
+        {
+            var parts = new List<string>();
+            if (!Mathf.Approximately(e.carryWeightBonusKg, 0f)) parts.Add(string.Format(carryWeightEffectText, e.carryWeightBonusKg));
+            if (!Mathf.Approximately(e.healthPerSecond, 0f)) parts.Add(string.Format(healthEffectText, e.healthPerSecond));
+            if (!Mathf.Approximately(e.staminaRegenMultiplier, 1f)) parts.Add(string.Format(staminaEffectText, Multiplier(e.staminaRegenMultiplier)));
+            if (e.burnResistance > 0f) parts.Add(string.Format(burnEffectText, e.burnResistance * 100f));
+            if (e.impactResistance > 0f) parts.Add(string.Format(impactEffectText, e.impactResistance * 100f));
+            if (!Mathf.Approximately(e.flashlightDrainMultiplier, 1f)) parts.Add(string.Format(flashlightEffectText, Multiplier(e.flashlightDrainMultiplier)));
+            if (!Mathf.Approximately(e.footstepNoiseMultiplier, 1f)) parts.Add(string.Format(noiseEffectText, Multiplier(e.footstepNoiseMultiplier)));
+            if (!Mathf.Approximately(e.moveSpeedMultiplier, 1f)) parts.Add(string.Format(speedEffectText, Multiplier(e.moveSpeedMultiplier)));
+            return parts.Count > 0 ? string.Join(", ", parts) : noWornEffectText;
+        }
+
+        /// <summary>Multiplicateur lisible : « x2 » au-dessus de 1, « /2 » pour 0,5, « -10 % » sinon.</summary>
+        static string Multiplier(float m)
+        {
+            if (m >= 1f) return $"x{m:0.##}";
+            if (m > 0f && Mathf.Approximately(1f / m, Mathf.Round(1f / m))) return $"/{Mathf.Round(1f / m):0}";
+            return $"{(m - 1f) * 100f:0} %";
         }
 
         void OnBeginDrag(int slot, BaseEventData data)

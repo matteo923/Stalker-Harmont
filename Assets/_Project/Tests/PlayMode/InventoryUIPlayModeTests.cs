@@ -209,6 +209,36 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Examine_Artifact_ShowsSellValueWeightAndWornEffect()
+        {
+            string[] files = { "Artifact_Goutte", "Artifact_Braise", "Artifact_Noeud" };
+            var artifacts = new List<ArtifactData>();
+            foreach (var file in files)
+            {
+                var a = AssetDatabase.LoadAssetAtPath<ArtifactData>($"Assets/_Project/ScriptableObjects/Items/{file}.asset");
+                Assert.IsNotNull(a, file);
+                Assert.IsTrue(inventory.TryAdd(a), file);
+                artifacts.Add(a);
+            }
+            yield return null;
+
+            foreach (var a in artifacts)
+            {
+                int slot = -1;
+                foreach (var s in inventory.Stacks) if (s.Item == a) slot = s.Slot;
+                Assert.IsTrue(ui.OpenItemMenu(slot));
+                Assert.IsTrue(ui.ChooseAction(ItemAction.Examine));
+                string text = ui.DetailsText;
+                Debug.Log($"Fiche {a.name} :\n{text}");
+                StringAssert.Contains(a.DisplayName, text);
+                StringAssert.Contains($"Valeur de vente : {a.SellValue}", text);
+                StringAssert.Contains($"Poids : {a.WeightKg:0.00} kg", text);
+                StringAssert.Contains("Effet porté : ", text);
+                StringAssert.DoesNotContain("Effet porté : aucun", text);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ItemMenu_ExamineDropThenPickup_ReturnsSameItem_QuestCannotBeDropped()
         {
             var bandage = MakeItem("Bandage", 0.1f, maxStack: 5);

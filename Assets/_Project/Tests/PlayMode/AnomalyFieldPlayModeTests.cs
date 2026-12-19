@@ -265,6 +265,42 @@ namespace Harmont.Tests
             }
         }
 
+        // ---------- Artefacts ----------
+
+        [UnityTest]
+        public IEnumerator ArtifactSpawner_PlacesMatchingArtifacts_RiskyButReachable()
+        {
+            var spawner = Object.FindAnyObjectByType<ArtifactSpawner>();
+            Assert.IsNotNull(spawner, "ArtifactSpawner absent d'AnomalyField (Tools/Harmont/Build Field).");
+            Assert.Greater(spawner.Pairs.Count, 0, "Le champ doit contenir au moins un artefact.");
+
+            foreach (var (anomaly, artifact) in spawner.Pairs)
+            {
+                Assert.IsNotNull(artifact.Artifact, $"{artifact.name} : WorldItem sans ArtifactData.");
+                ArtifactOrigin expected = anomaly switch
+                {
+                    GravityAnomaly => ArtifactOrigin.Gravite,
+                    WitchJellyAnomaly => ArtifactOrigin.Gelee,
+                    _ => ArtifactOrigin.CheveuxDAnge
+                };
+                Assert.AreEqual(expected, artifact.Artifact.Origin, $"{artifact.name} : origine différente de {anomaly.name}.");
+
+                Vector3 p = artifact.transform.position + Vector3.up * 0.25f;
+                Assert.IsFalse(AnomalyRegistry.IsDangerous(p, 0.1f), $"{artifact.name} est dans un volume d'anomalie.");
+                Assert.AreSame(anomaly, AnomalyRegistry.FindDangerous(p, spawner.EdgeDistance + 0.3f),
+                    $"{artifact.name} doit border {anomaly.name}.");
+            }
+
+            // Même graine, mêmes emplacements.
+            var before = new System.Collections.Generic.List<Vector3>();
+            foreach (var pair in spawner.Pairs) before.Add(pair.artifact.transform.position);
+            spawner.Spawn();
+            yield return null;
+            Assert.AreEqual(before.Count, spawner.Pairs.Count, "Le tirage doit être reproductible.");
+            for (int i = 0; i < before.Count; i++)
+                Assert.Less(Vector3.Distance(before[i], spawner.Pairs[i].artifact.transform.position), 0.01f);
+        }
+
         // ---------- Aides ----------
 
         static T First<T>() where T : AnomalyBase

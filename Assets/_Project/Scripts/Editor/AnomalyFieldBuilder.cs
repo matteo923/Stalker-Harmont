@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Core;
+using Harmont.Items;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -129,6 +130,10 @@ namespace Harmont.Editor
             (new Vector3(15.5f, 0f, 16f), -90f),
         };
 
+        // Artefacts au bord des anomalies (ArtifactSpawner) : chance par anomalie et graine fixe.
+        const float ArtifactChance = 0.5f;
+        const int ArtifactSeed = 8;
+
         // Contrôle : dégagement autour du chemin (en plus de sa demi-largeur) et des volumes d'anomalies.
         const float PathClearance = 0.5f;
         const float AnomalyClearance = 1f;
@@ -185,6 +190,7 @@ namespace Harmont.Editor
             BuildAnomalies(jellyShader);
             BuildSafePath();
             BuildExit();
+            if (!BuildArtifactSpawner(environmentLayer)) return;
             BuildDressing(environment.transform, environmentLayer, lampPrefab);
             if (!BuildVolumes()) return;
             if (!CheckClearance(environment.transform)) return;
@@ -367,6 +373,64 @@ namespace Harmont.Editor
             for (int i = 0; i < SafePathPoints.Length; i++)
                 points.GetArrayElementAtIndex(i).vector3Value = SafePathPoints[i];
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// ArtifactSpawner : chaque config d'anomalie reçoit le prefab d'artefact de même origine
+        /// (Prefabs/Artifacts, construits par Build Artifact Prefabs s'ils manquent).
+        /// </summary>
+        static bool BuildArtifactSpawner(int environmentLayer)
+        {
+            var byOrigin = LoadArtifactPrefabs();
+            if (byOrigin.Count == 0)
+            {
+                ArtifactPrefabBuilder.Run();
+                byOrigin = LoadArtifactPrefabs();
+            }
+
+            var configs = new (string path, ArtifactOrigin origin)[]
+            {
+                (GravityConfigPath, ArtifactOrigin.Gravite),
+                (JellyConfigPath, ArtifactOrigin.Gelee),
+                (AngelHairConfigPath, ArtifactOrigin.CheveuxDAnge),
+            };
+            foreach (var (_, origin) in configs)
+            {
+                if (byOrigin.ContainsKey(origin)) continue;
+                Debug.LogError($"[Harmont] Build Field : aucun prefab d'artefact d'origine {origin} dans {ArtifactPrefabBuilder.PrefabFolder}.");
+                return false;
+            }
+
+            var spawner = new GameObject("ArtifactSpawner").AddComponent<ArtifactSpawner>();
+            var so = new SerializedObject(spawner);
+            var entries = so.FindProperty("entries");
+            entries.arraySize = configs.Length;
+            for (int i = 0; i < configs.Length; i++)
+            {
+                var entry = entries.GetArrayElementAtIndex(i);
+                entry.FindPropertyRelative("anomalyConfig").objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<AnomalyConfig>(configs[i].path);
+                entry.FindPropertyRelative("prefab").objectReferenceValue = byOrigin[configs[i].origin];
+            }
+            so.FindProperty("chance").floatValue = ArtifactChance;
+            so.FindProperty("seed").intValue = ArtifactSeed;
+            so.FindProperty("obstacleMask").intValue = 1 << environmentLayer;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return true;
+        }
+
+        static Dictionary<ArtifactOrigin, ArtifactPickup> LoadArtifactPrefabs()
+        {
+            var result = new Dictionary<ArtifactOrigin, ArtifactPickup>();
+            if (!AssetDatabase.IsValidFolder(ArtifactPrefabBuilder.PrefabFolder)) return result;
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { ArtifactPrefabBuilder.PrefabFolder }))
+            {
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+                if (go == null || !go.TryGetComponent(out ArtifactPickup pickup)) continue;
+                if (go.TryGetComponent(out WorldItem item) && item.Item is ArtifactData data)
+                    result.TryAdd(data.Origin, pickup);
+            }
+            return result;
         }
 
         /// <summary>Sortie : trigger LevelExit, dalle verte au sol et deux poteaux.</summary>

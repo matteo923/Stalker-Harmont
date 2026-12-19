@@ -10,7 +10,8 @@ namespace Harmont.Core
         Paused,
         Inventory,
         Reading,
-        Dead
+        Dead,
+        Looting
     }
 
     /// <summary>Publié sur l'EventBus à chaque changement d'état de jeu.</summary>
@@ -28,7 +29,7 @@ namespace Harmont.Core
 
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
-    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture ; l'action Inventory reste active dans l'inventaire. Pause, Lecture et mort figent le jeu.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille (Looting : jeu non figé, E le referme aussi) ; l'action Inventory reste active dans l'inventaire. Pause, Lecture et mort figent le jeu.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
     {
@@ -115,7 +116,8 @@ namespace Harmont.Core
                 case GameState.Playing: SetState(GameState.Paused); break;
                 case GameState.Paused:
                 case GameState.Inventory:
-                case GameState.Reading: SetState(GameState.Playing); break;
+                case GameState.Reading:
+                case GameState.Looting: SetState(GameState.Playing); break;
             }
         }
 
@@ -143,8 +145,8 @@ namespace Harmont.Core
                     _uiMap.Enable();
                     // Échap doit rester actif pour sortir de la pause / des menus.
                     if (state != GameState.Dead) _pauseAction.Enable();
-                    // En lecture, E (Interact) referme la note.
-                    if (state == GameState.Reading) _interactAction.Enable();
+                    // En lecture et en fouille, E (Interact) referme le panneau.
+                    if (state == GameState.Reading || state == GameState.Looting) _interactAction.Enable();
                     // Dans l'inventaire, l'action Inventory le referme.
                     if (state == GameState.Inventory) _inventoryAction.Enable();
                 }

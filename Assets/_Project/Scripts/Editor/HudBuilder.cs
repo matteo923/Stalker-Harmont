@@ -11,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, fenêtre d'inventaire (masquée), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -74,6 +74,17 @@ namespace Harmont.Editor
         const string InventoryTitle = "Inventaire";
         const string InventoryHint = "Tab / Échap — Fermer";
 
+        const string TransferPanelName = "TransferPanel";
+        static readonly Vector2 TransferWindowSize = new Vector2(1100f, 680f);
+        const float TransferColumnGap = 40f;
+        const float TransferButtonsHeight = 56f;
+        static readonly Vector2 TransferButtonSize = new Vector2(240f, 56f);
+        static readonly Color TransferButtonColor = new Color(0.2f, 0.2f, 0.2f, 1f);
+        const string TransferInventoryTitle = "Inventaire";
+        const string TakeAllLabel = "Tout prendre";
+        const string CloseLabel = "Fermer";
+        const string TransferHint = "Valider une ligne la fait passer de l'autre côté  ·  E / Échap — Fermer";
+
         const string DeathScreenName = "DeathScreen";
         const string RetryLabel = "Reprendre";
         static readonly Vector2 RetryButtonSize = new Vector2(320f, 70f);
@@ -131,6 +142,7 @@ namespace Harmont.Editor
             BuildBoltCounter(root.transform);
             BuildInteractionPrompt(root.transform);
             BuildInventoryPanel(root.transform);
+            BuildTransferPanel(root.transform);
             BuildNotePanel(root.transform);
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
@@ -384,6 +396,134 @@ namespace Harmont.Editor
             so.FindProperty("weightLabel").objectReferenceValue = weight;
             so.FindProperty("detailsLabel").objectReferenceValue = details;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Écran de transfert masqué : voile sombre, fenêtre centrée à deux colonnes (conteneur à gauche, inventaire à droite,
+        /// lignes créées à l'exécution), poids, message de refus, boutons « Tout prendre » et « Fermer », pilotée par TransferUI.
+        /// </summary>
+        static void BuildTransferPanel(Transform parent)
+        {
+            var go = new GameObject(TransferPanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)content.transform);
+            content.AddComponent<Image>().color = NoteOverlayColor;
+
+            var window = new GameObject("Window", typeof(RectTransform));
+            window.transform.SetParent(content.transform, false);
+            var windowRect = (RectTransform)window.transform;
+            windowRect.anchorMin = windowRect.anchorMax = windowRect.pivot = new Vector2(0.5f, 0.5f);
+            windowRect.sizeDelta = TransferWindowSize;
+            var windowImage = window.AddComponent<Image>();
+            windowImage.color = InventoryWindowColor;
+            windowImage.raycastTarget = false;
+
+            float halfGap = TransferColumnGap * 0.5f;
+            float columnTop = InventoryPadding + InventoryTitleHeight + InventoryPadding * 0.5f;
+            float columnBottom = InventoryPadding * 0.5f + InventoryHintHeight + InventoryPadding * 0.5f + TransferButtonsHeight + InventoryPadding * 0.5f;
+
+            Text containerTitle = CreateInventoryText("ContainerTitle", window.transform, InventoryTitleFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            AnchorColumnTop((RectTransform)containerTitle.transform, 0f, 0.5f, InventoryPadding, halfGap);
+
+            Text inventoryTitle = CreateInventoryText("InventoryTitle", window.transform, InventoryTitleFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            inventoryTitle.text = TransferInventoryTitle;
+            AnchorColumnTop((RectTransform)inventoryTitle.transform, 0.5f, 1f, halfGap, InventoryPadding);
+
+            Text weight = CreateInventoryText("Weight", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
+            AnchorColumnTop((RectTransform)weight.transform, 0.5f, 1f, halfGap, InventoryPadding);
+
+            RectTransform containerList = CreateColumn("ContainerList", window.transform, 0f, 0.5f, InventoryPadding, halfGap, columnTop, columnBottom);
+            RectTransform inventoryList = CreateColumn("InventoryList", window.transform, 0.5f, 1f, halfGap, InventoryPadding, columnTop, columnBottom);
+
+            float buttonsY = InventoryPadding * 0.5f + InventoryHintHeight + InventoryPadding * 0.5f;
+            Button takeAll = CreateTransferButton("TakeAllButton", window.transform, TakeAllLabel, new Vector2(InventoryPadding, buttonsY));
+            Button close = CreateTransferButton("CloseButton", window.transform, CloseLabel,
+                new Vector2(InventoryPadding + TransferButtonSize.x + InventoryPadding * 0.5f, buttonsY));
+
+            Text message = CreateInventoryText("Message", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
+            message.supportRichText = true;
+            var messageRect = (RectTransform)message.transform;
+            messageRect.anchorMin = Vector2.zero;
+            messageRect.anchorMax = new Vector2(1f, 0f);
+            messageRect.pivot = new Vector2(0.5f, 0f);
+            messageRect.offsetMin = new Vector2(InventoryPadding * 2f + TransferButtonSize.x * 2f, buttonsY);
+            messageRect.offsetMax = new Vector2(-InventoryPadding, buttonsY + TransferButtonsHeight);
+
+            Text hint = CreateInventoryText("Hint", window.transform, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = TransferHint;
+            var hintRect = (RectTransform)hint.transform;
+            hintRect.anchorMin = Vector2.zero;
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.offsetMin = new Vector2(InventoryPadding, InventoryPadding * 0.5f);
+            hintRect.offsetMax = new Vector2(-InventoryPadding, InventoryPadding * 0.5f + InventoryHintHeight);
+
+            content.SetActive(false);
+
+            var ui = go.AddComponent<TransferUI>();
+            var so = new SerializedObject(ui);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("containerList").objectReferenceValue = containerList;
+            so.FindProperty("inventoryList").objectReferenceValue = inventoryList;
+            so.FindProperty("containerTitle").objectReferenceValue = containerTitle;
+            so.FindProperty("weightLabel").objectReferenceValue = weight;
+            so.FindProperty("messageLabel").objectReferenceValue = message;
+            so.FindProperty("takeAllButton").objectReferenceValue = takeAll;
+            so.FindProperty("closeButton").objectReferenceValue = close;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Bande de titre en haut d'une colonne (ancres horizontales <paramref name="xMin"/>–<paramref name="xMax"/>).</summary>
+        static void AnchorColumnTop(RectTransform rect, float xMin, float xMax, float left, float right)
+        {
+            rect.anchorMin = new Vector2(xMin, 1f);
+            rect.anchorMax = new Vector2(xMax, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.offsetMin = new Vector2(left, -InventoryPadding - InventoryTitleHeight);
+            rect.offsetMax = new Vector2(-right, -InventoryPadding);
+        }
+
+        /// <summary>Colonne de lignes (VerticalLayoutGroup) entre le titre et les boutons.</summary>
+        static RectTransform CreateColumn(string name, Transform parent, float xMin, float xMax, float left, float right, float top, float bottom)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = new Vector2(xMin, 0f);
+            rect.anchorMax = new Vector2(xMax, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.offsetMin = new Vector2(left, bottom);
+            rect.offsetMax = new Vector2(-right, -top);
+            var layout = go.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 4f;
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            return rect;
+        }
+
+        static Button CreateTransferButton(string name, Transform parent, string label, Vector2 bottomLeft)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+            rect.anchoredPosition = bottomLeft;
+            rect.sizeDelta = TransferButtonSize;
+            var image = go.AddComponent<Image>();
+            image.color = TransferButtonColor;
+            var button = go.AddComponent<Button>();
+            button.targetGraphic = image;
+
+            Text text = CreateInventoryText("Label", go.transform, InventoryTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
+            text.text = label;
+            Stretch((RectTransform)text.transform);
+            return button;
         }
 
         static void AnchorTop(RectTransform rect, float padding, float height)

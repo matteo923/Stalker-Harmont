@@ -122,6 +122,25 @@ namespace Harmont.Editor
             ("Item_Scrap", 30, new Vector3(4.5f, 0f, -8f)),
         };
 
+        // Caisse fouillable (LootContainer) derrière le spawn, à gauche : se vide par « Tout prendre » et reste vide.
+        const string CrateConfigPath = ItemsConfigFolder + "/InventoryConfig_Crate.asset";
+        const string CrateModelPath = "Assets/_Project/Art/Models/Props/SM_Prop_Crate.fbx";
+        const string CrateMaterialPath = MaterialFolder + "/M_Wood.mat";
+        const string CrateName = "LootCrate_Test";
+        const string CrateDisplayName = "Caisse";
+        static readonly Vector3 CratePosition = new Vector3(-2.5f, 0f, -11.5f);
+        const float CrateYaw = 20f;
+        const float CrateFallbackSize = 0.6f;
+        const int CrateSlots = 12;
+        const int CrateSlotsPerRow = 6;
+        const float CrateMaxWeightKg = 100f;
+        static readonly (string asset, int amount)[] CrateContents =
+        {
+            ("Item_Medkit", 1),
+            ("Item_Bandage", 2),
+            ("Item_PistolAmmo", 15),
+        };
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -171,6 +190,7 @@ namespace Harmont.Editor
             BuildDamageZone();
             BuildThrowingTargets();
             BuildWorldItems();
+            BuildLootCrate();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -435,6 +455,74 @@ namespace Harmont.Editor
                 so.FindProperty("amount").intValue = amount;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
+        }
+
+        /// <summary>
+        /// Caisse de test : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
+        /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de CrateContents.
+        /// </summary>
+        static void BuildLootCrate()
+        {
+            EnsureFolder(ItemsConfigFolder);
+            var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<InventoryConfig>();
+                config.slotCount = CrateSlots;
+                config.slotsPerRow = CrateSlotsPerRow;
+                config.maxWeightKg = CrateMaxWeightKg;
+                AssetDatabase.CreateAsset(config, CrateConfigPath);
+            }
+
+            GameObject crate;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(CrateModelPath);
+            if (model != null)
+            {
+                crate = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                var wood = AssetDatabase.LoadAssetAtPath<Material>(CrateMaterialPath);
+                if (wood != null)
+                    foreach (var renderer in crate.GetComponentsInChildren<MeshRenderer>(true)) renderer.sharedMaterial = wood;
+                if (crate.GetComponentInChildren<Collider>(true) == null) crate.AddComponent<BoxCollider>();
+            }
+            else
+            {
+                Debug.LogWarning($"[Harmont] Build Test Room : {CrateModelPath} introuvable, cube de secours (Blender/Scripts/gen_props_street.py).");
+                crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                crate.transform.localScale = Vector3.one * CrateFallbackSize;
+            }
+            crate.name = CrateName;
+            crate.transform.SetPositionAndRotation(model != null ? CratePosition : CratePosition + Vector3.up * (CrateFallbackSize * 0.5f),
+                Quaternion.Euler(0f, CrateYaw, 0f));
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0)
+                foreach (Transform t in crate.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+
+            var inventory = crate.AddComponent<InventoryManager>();
+            var inventorySo = new SerializedObject(inventory);
+            inventorySo.FindProperty("config").objectReferenceValue = config;
+            inventorySo.ApplyModifiedPropertiesWithoutUndo();
+
+            var container = crate.AddComponent<LootContainer>();
+            var so = new SerializedObject(container);
+            so.FindProperty("displayName").stringValue = CrateDisplayName;
+            var contents = so.FindProperty("contents");
+            contents.ClearArray();
+            foreach (var (asset, amount) in CrateContents)
+            {
+                string path = $"{ItemsConfigFolder}/{asset}.asset";
+                var data = AssetDatabase.LoadAssetAtPath<ItemData>(path);
+                if (data == null)
+                {
+                    Debug.LogWarning($"[Harmont] Build Test Room : {path} introuvable (Tools/Harmont/Build Items).");
+                    continue;
+                }
+                int index = contents.arraySize;
+                contents.InsertArrayElementAtIndex(index);
+                SerializedProperty entry = contents.GetArrayElementAtIndex(index);
+                entry.FindPropertyRelative("item").objectReferenceValue = data;
+                entry.FindPropertyRelative("amount").intValue = amount;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Cube de test (layer Interactable) qui affiche un prompt et réagit à Interact.</summary>

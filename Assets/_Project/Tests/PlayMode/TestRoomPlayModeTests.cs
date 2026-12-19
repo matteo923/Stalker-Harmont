@@ -131,6 +131,61 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator LootCrate_TakeAllEmptiesIt_AndItStaysEmpty()
+        {
+            var crate = GameObject.Find("LootCrate_Test")?.GetComponent<LootContainer>();
+            Assert.IsNotNull(crate, "Caisse de test LootCrate_Test absente de TestRoom.");
+            var ui = Object.FindAnyObjectByType<TransferUI>(FindObjectsInactive.Include);
+            Assert.IsNotNull(ui, "TransferUI absent du HUD (Tools/Harmont/Build HUD).");
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            var inventory = _player.GetComponent<InventoryManager>();
+            Assert.IsFalse(crate.IsEmpty, "La caisse de test doit être remplie.");
+            int crateUnits = 0;
+            foreach (var stack in crate.Inventory.Stacks) crateUnits += stack.Amount;
+            int playerUnits = TotalUnits(inventory);
+
+            Assert.IsTrue(crate.CanInteract(_player));
+            crate.Interact(_player);
+            yield return null;
+            Assert.IsTrue(ui.IsOpen, "Fouiller la caisse ouvre l'écran de transfert.");
+            Assert.AreEqual(GameState.Looting, gameState.Current);
+            Assert.AreEqual(crate.Inventory.Stacks.Count, ui.ContainerRowCount);
+
+            Assert.IsTrue(ui.TakeAll(), "« Tout prendre » vide la caisse.");
+            yield return null;
+            Assert.IsTrue(crate.IsEmpty);
+            Assert.AreEqual(0, ui.ContainerRowCount);
+            Assert.AreEqual(playerUnits + crateUnits, TotalUnits(inventory), "Tout le contenu passe dans l'inventaire.");
+
+            // Échap referme l'écran.
+            _keyboard = _keyboard ?? InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            Assert.IsFalse(ui.IsOpen, "Échap referme l'écran de transfert.");
+            Assert.AreEqual(GameState.Playing, gameState.Current);
+
+            yield return new WaitForSeconds(0.5f);
+            StringAssert.Contains("(vide)", crate.Prompt);
+            crate.Interact(_player);
+            yield return null;
+            Assert.IsTrue(ui.IsOpen);
+            Assert.IsTrue(crate.IsEmpty, "La caisse reste vide.");
+            Assert.AreEqual(0, ui.ContainerRowCount);
+            ui.Close();
+            yield return null;
+            Assert.AreEqual(GameState.Playing, gameState.Current);
+        }
+
+        static int TotalUnits(InventoryManager inventory)
+        {
+            int total = 0;
+            foreach (var stack in inventory.Stacks) total += stack.Amount;
+            return total;
+        }
+
+        [UnityTest]
         public IEnumerator DeathThenRetry_RestoresHealthAndBolts()
         {
             var system = Object.FindAnyObjectByType<CheckpointSystem>();

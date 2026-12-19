@@ -204,6 +204,9 @@ namespace Harmont.Editor
             var health = root.AddComponent<PlayerHealth>();
             SetReferences(playerAnimator, ("health", health));
 
+            // Objets à effet (soins) utilisés depuis l'inventaire.
+            root.AddComponent<ItemEffectUser>();
+
             // Lancer chargé depuis la main droite ; le BoltPool est cherché dans la scène.
             var hand = new GameObject("ThrowHand") { layer = playerLayer }.transform;
             hand.SetParent(root.transform, false);

@@ -33,7 +33,10 @@ namespace Harmont.Items
         [SerializeField] ItemCategory category = ItemCategory.Divers;
         [SerializeField, Min(0), Tooltip("Prix de vente d'une unité.")]
         int sellValue;
+        [SerializeField, Tooltip("Effet à l'utilisation depuis l'inventaire ; vide = objet non utilisable.")]
+        ItemEffect effect;
 
+        public ItemEffect Effect => effect;
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;

@@ -46,28 +46,7 @@ Texture2D:
     offset: 0
     size: 0
     path: 
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
-  m_Name: Item_Bandage
-  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
-  id: bandage
-  displayName: Bandage
-  description: "Rouleau de gaze. Arr\xEAte un saignement, soigne peu."
-  icon: {fileID: 8340580855569209690}
-  weightKg: 0.1
-  size: 1
-  maxStack: 5
-  category: 0
-  sellValue: 60
---- !u!213 &8340580855569209690
+--- !u!213 &-3131130656024019058
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -287,3 +266,25 @@ Sprite:
   m_Bones: []
   m_ScriptableObjects: []
   m_SpriteID: 
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3216f30793f11be4fa8ac43c9c49f5c2, type: 3}
+  m_Name: Item_Bandage
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemData
+  id: bandage
+  displayName: Bandage
+  description: "Rouleau de gaze. Arr\xEAte un saignement, soigne peu."
+  icon: {fileID: -3131130656024019058}
+  weightKg: 0.1
+  size: 1
+  maxStack: 5
+  category: 0
+  sellValue: 60
+  effect: {fileID: 11400000, guid: b19cecd194cf5934082e8b624ef76344, type: 2}

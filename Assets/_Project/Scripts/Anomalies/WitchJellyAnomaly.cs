@@ -14,6 +14,7 @@ namespace Harmont.Anomalies
     /// Un corps (IDamageable) au contact subit <see cref="contactDamagePerSecond"/> (15 PV/s, Chemical) ; à sa sortie
     /// il brûle <see cref="burnDamagePerSecond"/> (5 PV/s) pendant <see cref="burnDuration"/> (4 s). Sans cumul :
     /// une nouvelle sortie remet la brûlure à sa durée pleine, un retour au contact la remplace.
+    /// <see cref="BurnCured"/> (bandage) arrête la brûlure du corps visé.
     /// </summary>
     public sealed class WitchJellyAnomaly : AnomalyBase
     {
@@ -98,8 +99,15 @@ namespace Harmont.Anomalies
             BuildSmoke();
         }
 
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            EventBus.Subscribe<BurnCured>(OnBurnCured);
+        }
+
         protected override void OnDisable()
         {
+            EventBus.Unsubscribe<BurnCured>(OnBurnCured);
             for (int i = _dissolving.Count - 1; i >= 0; i--) Finish(i, release: false);
             base.OnDisable();
             _burns.Clear(); // pas de brûlure orpheline après les sorties forcées par base.OnDisable
@@ -141,6 +149,13 @@ namespace Harmont.Anomalies
         {
             // Sans cumul : remise à la durée pleine.
             if (body != null && burnDuration > 0f && burnDamagePerSecond > 0f) _burns[body] = burnDuration;
+        }
+
+        void OnBurnCured(BurnCured evt)
+        {
+            if (evt.target == null || _burns.Count == 0) return;
+            foreach (var body in evt.target.GetComponentsInChildren<IDamageable>())
+                _burns.Remove(body);
         }
 
         void TickBurns(float dt)

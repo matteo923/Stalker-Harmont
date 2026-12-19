@@ -16,6 +16,7 @@ namespace Harmont.Editor
         const string MenuPath = "Tools/Harmont/Build Items";
         const string ItemsFolder = "Assets/_Project/ScriptableObjects/Items";
         const string DatabasePath = ItemsFolder + "/ItemDatabase.asset";
+        const string EffectsFolder = ItemsFolder + "/Effects";
         const int IconSize = 64;
 
         sealed class ItemSpec
@@ -30,6 +31,15 @@ namespace Harmont.Editor
             public ItemCategory Category;
             public int SellValue;
             public Action<Color32[]> DrawIcon;
+            public EffectSpec Effect;
+        }
+
+        /// <summary>Effet d'utilisation (ItemEffect), créé dans Effects/ sous le nom Effect_&lt;id&gt;.</summary>
+        sealed class EffectSpec
+        {
+            public float HealAmount;
+            public float HealDuration;
+            public bool CuresBurn;
         }
 
         static readonly ItemSpec[] Specs =
@@ -39,14 +49,16 @@ namespace Harmont.Editor
                 File = "Item_Medkit", Id = "medkit", Name = "Trousse de soin",
                 Description = "Trousse militaire : pansements compressifs, antidouleur, hémostatique. Soigne une bonne partie des blessures.",
                 WeightKg = 0.5f, Size = 1, MaxStack = 3, Category = ItemCategory.Soin, SellValue = 300,
-                DrawIcon = DrawMedkit
+                DrawIcon = DrawMedkit,
+                Effect = new EffectSpec { HealAmount = 50f, HealDuration = 2f }
             },
             new ItemSpec
             {
                 File = "Item_Bandage", Id = "bandage", Name = "Bandage",
                 Description = "Rouleau de gaze. Arrête un saignement, soigne peu.",
                 WeightKg = 0.1f, Size = 1, MaxStack = 5, Category = ItemCategory.Soin, SellValue = 60,
-                DrawIcon = DrawBandage
+                DrawIcon = DrawBandage,
+                Effect = new EffectSpec { HealAmount = 20f, CuresBurn = true }
             },
             new ItemSpec
             {
@@ -116,9 +128,32 @@ namespace Harmont.Editor
             so.FindProperty("maxStack").intValue = spec.MaxStack;
             so.FindProperty("category").enumValueIndex = (int)spec.Category;
             so.FindProperty("sellValue").intValue = spec.SellValue;
+            so.FindProperty("effect").objectReferenceValue = BuildEffect(spec);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(item);
             return item;
+        }
+
+        /// <summary>ItemEffect de l'objet, créé ou mis à jour ; null si l'objet n'en a pas.</summary>
+        static ItemEffect BuildEffect(ItemSpec spec)
+        {
+            if (spec.Effect == null) return null;
+            EnsureFolder(EffectsFolder);
+            string path = $"{EffectsFolder}/Effect_{spec.Id}.asset";
+            var effect = AssetDatabase.LoadAssetAtPath<ItemEffect>(path);
+            if (effect == null)
+            {
+                effect = ScriptableObject.CreateInstance<ItemEffect>();
+                AssetDatabase.CreateAsset(effect, path);
+            }
+
+            var so = new SerializedObject(effect);
+            so.FindProperty("healAmount").floatValue = spec.Effect.HealAmount;
+            so.FindProperty("healDuration").floatValue = spec.Effect.HealDuration;
+            so.FindProperty("curesBurn").boolValue = spec.Effect.CuresBurn;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(effect);
+            return effect;
         }
 
         /// <summary>Texture et sprite de l'icône en sous-assets de l'objet ; la texture garde son identité, le sprite est recréé.</summary>

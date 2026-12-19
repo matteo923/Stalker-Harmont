@@ -15,13 +15,14 @@ MonoBehaviour:
   id: medkit
   displayName: Trousse de soin
   description: "Trousse militaire : pansements compressifs, antidouleur, h\xE9mostatique. Soigne une bonne partie des blessures."
-  icon: {fileID: 1366964298949181343}
+  icon: {fileID: 5085700075983645101}
   weightKg: 0.5
   size: 1
   maxStack: 3
   category: 0
   sellValue: 300
---- !u!213 &1366964298949181343
+  effect: {fileID: 11400000, guid: 355d9c688e3528042b100c40c1d5a45f, type: 2}
+--- !u!213 &5085700075983645101
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0

@@ -8,6 +8,25 @@ using UnityEngine.UI;
 
 namespace Harmont.UI
 {
+    /// <summary>Actions du menu d'objet de l'inventaire.</summary>
+    public enum ItemAction
+    {
+        Use,
+        Examine,
+        Move,
+        Drop
+    }
+
+    /// <summary>
+    /// Effet d'utilisation d'un objet, porté par un composant du joueur (à côté de l'InventoryManager) :
+    /// « Utiliser » n'apparaît que si l'un d'eux accepte l'objet. Use renvoie vrai si une unité est consommée.
+    /// </summary>
+    public interface IItemUseHandler
+    {
+        bool CanUse(ItemData item);
+        bool Use(ItemData item);
+    }
+
     /// <summary>
     /// Fenêtre d'inventaire : l'action Inventory l'ouvre (état Inventory) et la referme, Échap aussi (GameStateController).
     /// Grille de cases construite à l'exécution d'après l'InventoryManager du joueur, icônes et quantités par pile
@@ -15,6 +34,9 @@ namespace Harmont.UI
     /// ou sélectionnée (manette, navigation de la map UI). Rafraîchie à chaque <see cref="InventoryManager.OnChanged"/>.
     /// Déplacement d'un objet vers des cases libres : glisser-déposer à la souris, ou valider (Submit / clic) sur l'objet
     /// puis sur la case de destination ; refusé avec un message si la place manque, l'objet reste alors où il était.
+    /// Valider (Submit / clic) un objet ouvre son menu : Utiliser (si un <see cref="IItemUseHandler"/> l'accepte),
+    /// Examiner (fiche complète), Déplacer, Jeter (la pile entière redevient un WorldItem devant le joueur ;
+    /// interdit pour la catégorie Quête), Annuler.
     /// </summary>
     public sealed class InventoryUI : MonoBehaviour
     {
@@ -44,6 +66,31 @@ namespace Harmont.UI
         [Tooltip("Durée d'affichage du refus de déplacement (s, temps réel).")]
         [SerializeField] float refusalDuration = 2f;
 
+        [Header("Menu d'objet")]
+        [SerializeField] float menuWidth = 180f;
+        [SerializeField] float menuButtonHeight = 40f;
+        [SerializeField] int menuFontSize = 22;
+        [SerializeField] Color menuBackgroundColor = new Color(0.08f, 0.08f, 0.08f, 0.95f);
+        [SerializeField] string useLabel = "Utiliser";
+        [SerializeField] string examineLabel = "Examiner";
+        [SerializeField] string moveLabel = "Déplacer";
+        [SerializeField] string dropLabel = "Jeter";
+        [SerializeField] string cancelLabel = "Annuler";
+        [SerializeField] string questDropRefusal = "Impossible de jeter un objet de quête";
+        [SerializeField] string useRefusal = "Impossible d'utiliser cet objet";
+        [Tooltip("Noms affichés des catégories, dans l'ordre de ItemCategory.")]
+        [SerializeField] string[] categoryNames = { "Soin", "Munition", "Artefact", "Quête", "Divers" };
+
+        [Header("Objet jeté")]
+        [Tooltip("Distance devant le joueur (m), réduite si un obstacle est plus proche.")]
+        [SerializeField, Min(0f)] float dropDistance = 1f;
+        [Tooltip("Arête de la caisse créée (m) ; sa largeur suit la taille en cases.")]
+        [SerializeField, Min(0.01f)] float dropSize = 0.3f;
+        [SerializeField] string dropLayerName = "Interactable";
+        [Tooltip("Pris sur un WorldItem de la scène s'il est vide.")]
+        [SerializeField] Material dropMaterial;
+        [SerializeField] LayerMask dropObstacleMask = ~0;
+
         readonly List<Button> _cells = new List<Button>();
         readonly List<GameObject> _itemViews = new List<GameObject>();
         readonly List<InventoryStack> _viewStacks = new List<InventoryStack>();
@@ -60,6 +107,12 @@ namespace Harmont.UI
         string _refusal;
         float _refusalUntil;
 
+        RectTransform _menu;
+        readonly Dictionary<ItemAction, Button> _menuButtons = new Dictionary<ItemAction, Button>();
+        Button _menuCancel;
+        InventoryStack _menuStack;    // pile dont le menu est ouvert
+        InventoryStack _examined;     // pile dont la fiche complète est affichée
+
         public bool IsOpen => content != null && content.activeSelf;
         /// <summary>Nombre de piles affichées dans la grille.</summary>
         public int DisplayedStackCount => _itemViews.Count;
@@ -68,6 +121,12 @@ namespace Harmont.UI
         /// <summary>Vrai entre le choix d'un objet à déplacer et le choix de sa destination.</summary>
         public bool IsMoving => _moving != null;
         public string DetailsText => detailsLabel != null ? detailsLabel.text : string.Empty;
+        /// <summary>Vrai quand le menu d'un objet est ouvert.</summary>
+        public bool IsMenuOpen => _menuStack != null;
+
+        /// <summary>Vrai si l'action est proposée dans le menu ouvert (et utilisable).</summary>
+        public bool IsActionAvailable(ItemAction action) =>
+            _menuStack != null && _menuButtons.TryGetValue(action, out Button b) && b.gameObject.activeSelf && b.interactable;
 
         void Awake()
         {
@@ -76,6 +135,11 @@ namespace Harmont.UI
             if (inventory == null && input != null) inventory = input.GetComponentInParent<InventoryManager>();
             if (inventory == null) inventory = FindAnyObjectByType<InventoryManager>();
             if (weightLabel != null) _weightColor = weightLabel.color;
+            if (dropMaterial == null)
+            {
+                var sample = FindAnyObjectByType<WorldItem>();
+                if (sample != null && sample.TryGetComponent(out Renderer sampleRenderer)) dropMaterial = sampleRenderer.sharedMaterial;
+            }
             if (content != null) content.SetActive(false);
         }
 
@@ -92,6 +156,7 @@ namespace Harmont.UI
             if (input != null) input.InventoryPressed -= OnInventoryPressed;
             Unbind();
             CancelMove();
+            CloseMenu(false);
         }
 
         void Start() => Rebuild();
@@ -134,6 +199,8 @@ namespace Harmont.UI
 
             content.SetActive(open);
             CancelMove();
+            CloseMenu(false);
+            _examined = null;
             _refusalUntil = 0f;
             if (open)
             {
@@ -150,8 +217,13 @@ namespace Harmont.UI
         {
             if (!IsOpen) return;
             GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (_menuStack != null)
+            {
+                // Menu ouvert : la sélection reste dans le menu (la manette ne doit pas en sortir).
+                if (selected == null || !IsMenuButton(selected)) SelectFirstMenuButton();
+            }
             // La souris peut désélectionner en cliquant à côté : la manette doit retrouver une case.
-            if (selected == null && _lastSelected != null) Select(_lastSelected);
+            else if (selected == null && _lastSelected != null) Select(_lastSelected);
             else if (selected != _lastSelected && IsCell(selected)) ShowDetails(selected);
 
             // Fin du message de refus.
@@ -187,9 +259,7 @@ namespace Harmont.UI
             if (_moving == null || inventory == null) return false;
             int target = slot - _grabOffset;
             if (inventory.TryMove(_moving.Slot, target)) return true;
-            _refusal = "Pas assez de place";
-            _refusalUntil = Time.unscaledTime + refusalDuration;
-            ShowDetails(_lastSelected);
+            ShowRefusal("Pas assez de place");
             return false;
         }
 
@@ -202,12 +272,290 @@ namespace Harmont.UI
             if (wasMoving && isActiveAndEnabled) Refresh();
         }
 
+        /// <summary>Validation d'une case : ferme le menu ouvert, sinon termine un déplacement, sinon ouvre le menu de l'objet.</summary>
+        void OnCellClicked(int slot)
+        {
+            if (_dragging) return;
+            if (_menuStack != null) CloseMenu(true);
+            else if (_moving != null) SubmitSlot(slot);
+            else OpenItemMenu(slot);
+        }
+
+        /// <summary>Ouvre le menu de l'objet en <paramref name="slot"/> ; faux si la case est vide.</summary>
+        public bool OpenItemMenu(int slot)
+        {
+            if (inventory == null || grid == null) return false;
+            InventoryStack stack = inventory.GetStackAt(slot);
+            if (stack == null) return false;
+
+            CancelMove();
+            EnsureMenu();
+            _menuStack = stack;
+            _menuButtons[ItemAction.Use].gameObject.SetActive(FindUseHandler(stack.Item) != null);
+            _menuButtons[ItemAction.Drop].interactable = stack.Item.Category != ItemCategory.Quete;
+            LinkMenuNavigation();
+
+            // À droite de l'objet, ou à gauche s'il déborderait de la grille.
+            int size = Mathf.Clamp(stack.Item.Size, ItemData.MinSize, ItemData.MaxSize);
+            int perRow = PerRow;
+            float step = cellSize + cellSpacing;
+            int col = stack.Slot % perRow, row = stack.Slot / perRow;
+            float x = (col + size) * step;
+            if (x + menuWidth > grid.sizeDelta.x + cellSpacing) x = col * step - cellSpacing - menuWidth;
+            _menu.anchoredPosition = new Vector2(x, -row * step);
+            _menu.gameObject.SetActive(true);
+            _menu.SetAsLastSibling();
+
+            if (slot >= 0 && slot < _cells.Count) ShowDetails(_cells[slot].gameObject);
+            SelectFirstMenuButton();
+            return true;
+        }
+
+        /// <summary>Exécute une action du menu ouvert ; faux si elle est refusée ou si aucun menu n'est ouvert.</summary>
+        public bool ChooseAction(ItemAction action)
+        {
+            InventoryStack stack = _menuStack;
+            if (stack == null) return false;
+            CloseMenu(true);
+            switch (action)
+            {
+                case ItemAction.Use:
+                    return UseStack(stack);
+                case ItemAction.Examine:
+                    _examined = stack;
+                    ShowDetails(_lastSelected);
+                    return true;
+                case ItemAction.Move:
+                    _moving = stack;
+                    _grabOffset = 0;
+                    Refresh();
+                    return true;
+                case ItemAction.Drop:
+                    return DropStack(stack) != null;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Retire toute la pile de l'inventaire et la recrée en WorldItem devant le joueur.
+        /// Refusé (null) pour un objet de quête.
+        /// </summary>
+        public WorldItem DropStack(InventoryStack stack)
+        {
+            if (stack == null || inventory == null) return null;
+            if (stack.Item.Category == ItemCategory.Quete)
+            {
+                ShowRefusal(questDropRefusal);
+                return null;
+            }
+            ItemData item = stack.Item;
+            int amount = stack.Amount;
+            if (!inventory.Remove(item, amount)) return null;
+            return SpawnWorldItem(item, amount);
+        }
+
+        WorldItem SpawnWorldItem(ItemData item, int amount)
+        {
+            Transform origin = inventory.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(origin.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
+            forward.Normalize();
+            float width = dropSize * Mathf.Clamp(item.Size, ItemData.MinSize, ItemData.MaxSize);
+
+            // Pas à travers un mur : la caisse s'arrête avant le premier obstacle qui n'est pas le joueur.
+            float distance = dropDistance;
+            Vector3 start = origin.position + Vector3.up * dropSize;
+            if (NearestHit(start, forward, dropDistance, origin, out RaycastHit wall))
+                distance = Mathf.Max(0f, wall.distance - width * 0.5f);
+            Vector3 position = origin.position + forward * distance;
+            // Posée sur le sol sous ce point.
+            if (NearestHit(position + Vector3.up, Vector3.down, 3f, origin, out RaycastHit ground)) position.y = ground.point.y;
+            position.y += dropSize * 0.5f;
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = $"WorldItem_{item.Id}";
+            int layer = LayerMask.NameToLayer(dropLayerName);
+            if (layer >= 0) go.layer = layer;
+            go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward));
+            go.transform.localScale = new Vector3(width, dropSize, dropSize);
+            if (dropMaterial != null) go.GetComponent<MeshRenderer>().sharedMaterial = dropMaterial;
+            var worldItem = go.AddComponent<WorldItem>();
+            worldItem.Setup(item, amount);
+            return worldItem;
+        }
+
+        bool NearestHit(Vector3 start, Vector3 direction, float distance, Transform ignore, out RaycastHit nearest)
+        {
+            nearest = default;
+            bool found = false;
+            foreach (RaycastHit hit in Physics.RaycastAll(start, direction, distance, dropObstacleMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform.IsChildOf(ignore)) continue;
+                if (found && hit.distance >= nearest.distance) continue;
+                nearest = hit;
+                found = true;
+            }
+            return found;
+        }
+
+        bool UseStack(InventoryStack stack)
+        {
+            IItemUseHandler handler = FindUseHandler(stack.Item);
+            if (handler == null || !handler.Use(stack.Item))
+            {
+                ShowRefusal(useRefusal);
+                return false;
+            }
+            inventory.Remove(stack.Item, 1);
+            return true;
+        }
+
+        IItemUseHandler FindUseHandler(ItemData item)
+        {
+            if (inventory == null || item == null) return null;
+            foreach (var handler in inventory.GetComponentsInChildren<IItemUseHandler>())
+                if (handler.CanUse(item)) return handler;
+            return null;
+        }
+
+        void ShowRefusal(string message)
+        {
+            _refusal = message;
+            _refusalUntil = Time.unscaledTime + refusalDuration;
+            ShowDetails(_lastSelected);
+        }
+
+        void CloseMenu(bool reselect)
+        {
+            if (_menuStack == null) return;
+            _menuStack = null;
+            if (_menu != null) _menu.gameObject.SetActive(false);
+            if (reselect && _lastSelected != null && isActiveAndEnabled) Select(_lastSelected);
+        }
+
+        /// <summary>Panneau du menu (créé une fois, sous la grille) : un bouton par action, puis Annuler.</summary>
+        void EnsureMenu()
+        {
+            if (_menu != null) return;
+            var go = new GameObject("ItemMenu", typeof(RectTransform));
+            go.transform.SetParent(grid, false);
+            _menu = (RectTransform)go.transform;
+            _menu.anchorMin = _menu.anchorMax = _menu.pivot = new Vector2(0f, 1f);
+            _menu.sizeDelta = new Vector2(menuWidth, 0f);
+            go.AddComponent<Image>().color = menuBackgroundColor;
+            var layout = go.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(4, 4, 4, 4);
+            layout.spacing = 2f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            go.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _menuButtons[ItemAction.Use] = CreateMenuButton(useLabel, () => ChooseAction(ItemAction.Use));
+            _menuButtons[ItemAction.Examine] = CreateMenuButton(examineLabel, () => ChooseAction(ItemAction.Examine));
+            _menuButtons[ItemAction.Move] = CreateMenuButton(moveLabel, () => ChooseAction(ItemAction.Move));
+            _menuButtons[ItemAction.Drop] = CreateMenuButton(dropLabel, () => ChooseAction(ItemAction.Drop));
+            _menuCancel = CreateMenuButton(cancelLabel, () => CloseMenu(true));
+            go.SetActive(false);
+        }
+
+        Button CreateMenuButton(string label, UnityEngine.Events.UnityAction onClick)
+        {
+            var go = new GameObject(label, typeof(RectTransform));
+            go.transform.SetParent(_menu, false);
+            go.AddComponent<LayoutElement>().preferredHeight = menuButtonHeight;
+            var image = go.AddComponent<Image>();
+            image.color = Color.white;
+            var button = go.AddComponent<Button>();
+            button.targetGraphic = image;
+            ColorBlock colors = button.colors;
+            colors.normalColor = cellColor;
+            colors.highlightedColor = cellHighlightColor;
+            colors.selectedColor = cellSelectedColor;
+            colors.pressedColor = cellSelectedColor;
+            colors.disabledColor = new Color(cellColor.r, cellColor.g, cellColor.b, cellColor.a * 0.4f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.05f;
+            button.colors = colors;
+            button.onClick.AddListener(onClick);
+
+            var textGo = new GameObject("Label", typeof(RectTransform));
+            textGo.transform.SetParent(go.transform, false);
+            var textRect = (RectTransform)textGo.transform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(12f, 0f);
+            textRect.offsetMax = Vector2.zero;
+            var text = textGo.AddComponent<Text>();
+            text.font = weightLabel != null ? weightLabel.font : null;
+            text.fontSize = menuFontSize;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.text = label;
+            return button;
+        }
+
+        IEnumerable<Button> MenuButtonsInOrder()
+        {
+            yield return _menuButtons[ItemAction.Use];
+            yield return _menuButtons[ItemAction.Examine];
+            yield return _menuButtons[ItemAction.Move];
+            yield return _menuButtons[ItemAction.Drop];
+            yield return _menuCancel;
+        }
+
+        /// <summary>Navigation haut/bas entre les boutons visibles et actifs, sans sortir du menu.</summary>
+        void LinkMenuNavigation()
+        {
+            var usable = new List<Button>();
+            foreach (var b in MenuButtonsInOrder())
+            {
+                b.navigation = new Navigation { mode = Navigation.Mode.None };
+                if (b.gameObject.activeSelf && b.interactable) usable.Add(b);
+            }
+            for (int i = 0; i < usable.Count; i++)
+            {
+                usable[i].navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = i > 0 ? usable[i - 1] : null,
+                    selectOnDown = i < usable.Count - 1 ? usable[i + 1] : null
+                };
+            }
+        }
+
+        void SelectFirstMenuButton()
+        {
+            if (EventSystem.current == null || _menu == null) return;
+            foreach (var b in MenuButtonsInOrder())
+            {
+                if (!b.gameObject.activeSelf || !b.interactable) continue;
+                EventSystem.current.SetSelectedGameObject(b.gameObject);
+                return;
+            }
+        }
+
+        bool IsMenuButton(GameObject go) => go != null && _menu != null && go.transform.IsChildOf(_menu) && go.GetComponent<Button>() != null;
+
+        string ExamineText(InventoryStack stack)
+        {
+            ItemData item = stack.Item;
+            int category = (int)item.Category;
+            string categoryName = categoryNames != null && category < categoryNames.Length ? categoryNames[category] : item.Category.ToString();
+            return $"<b>{item.DisplayName}</b>  —  {categoryName}\n"
+                 + $"{item.WeightKg:0.00} kg l'unité  ·  x{stack.Amount}/{item.MaxStack}  ·  valeur {item.SellValue}\n"
+                 + item.Description;
+        }
+
         void OnBeginDrag(int slot, BaseEventData data)
         {
             if (inventory == null || _itemLayer == null || data is not PointerEventData pointer) return;
             InventoryStack stack = inventory.GetStackAt(slot);
             if (stack == null) return;
 
+            CloseMenu(false);
             CancelMove();
             _moving = stack;
             _grabOffset = slot - stack.Slot;
@@ -295,6 +643,8 @@ namespace Harmont.UI
                 _dragging = false;
                 _dragView = null;
             }
+            if (_menuStack != null && !ContainsStack(_menuStack)) CloseMenu(true);
+            if (_examined != null && !ContainsStack(_examined)) _examined = null;
 
             foreach (var view in _itemViews) Destroy(view);
             _itemViews.Clear();
@@ -337,14 +687,14 @@ namespace Harmont.UI
 
             // Survol à la souris = sélection : le détail suit la souris comme la manette.
             var trigger = go.AddComponent<EventTrigger>();
-            AddTrigger(trigger, EventTriggerType.PointerEnter, _ => Select(go));
+            AddTrigger(trigger, EventTriggerType.PointerEnter, _ => { if (_menuStack == null) Select(go); });
             // Glisser-déposer à la souris ; les vues d'objets ne captent pas les rayons, les cases reçoivent tout.
             AddTrigger(trigger, EventTriggerType.BeginDrag, data => OnBeginDrag(slot, data));
             AddTrigger(trigger, EventTriggerType.Drag, OnDrag);
             AddTrigger(trigger, EventTriggerType.Drop, _ => OnDrop(slot));
             AddTrigger(trigger, EventTriggerType.EndDrag, _ => OnEndDrag());
-            // Submit manette ou clic : choisir l'objet puis sa destination.
-            button.onClick.AddListener(() => SubmitSlot(slot));
+            // Submit manette ou clic : menu de l'objet, ou destination d'un déplacement en cours.
+            button.onClick.AddListener(() => OnCellClicked(slot));
             return button;
         }
 
@@ -437,8 +787,9 @@ namespace Harmont.UI
             if (detailsLabel == null) return;
             int slot = cell != null ? _cells.FindIndex(c => c != null && c.gameObject == cell) : -1;
             InventoryStack stack = inventory != null ? inventory.GetStackAt(slot) : null;
-            string text = stack == null
-                ? string.Empty
+            if (stack != _examined) _examined = null;
+            string text = stack == null ? string.Empty
+                : stack == _examined ? ExamineText(stack)
                 : $"<b>{stack.Item.DisplayName}</b>  x{stack.Amount}  —  {stack.WeightKg:0.0} kg\n{stack.Item.Description}";
             if (_moving != null && !_dragging)
                 text = $"Déplacer <b>{_moving.Item.DisplayName}</b> : choisir une case libre (valider l'objet pour annuler)\n{text}";

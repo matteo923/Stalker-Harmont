@@ -134,8 +134,10 @@ namespace Harmont.Tests
             Assert.IsTrue(inventory.TryAdd(rifle));        // cases 1-2
             yield return null;
 
-            // Valider (Submit / clic) l'objet puis une case occupée : refus, le mode déplacement reste.
+            // Valider (Submit / clic) l'objet ouvre son menu ; Déplacer puis une case occupée : refus, le mode déplacement reste.
             Cell(0).GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(ui.IsMenuOpen);
+            Assert.IsTrue(ui.ChooseAction(ItemAction.Move));
             Assert.IsTrue(ui.IsMoving);
             Cell(2).GetComponent<Button>().onClick.Invoke();
             Assert.IsTrue(ui.IsMoving);
@@ -204,6 +206,54 @@ namespace Harmont.Tests
             Assert.IsNull(inventory.GetStackAt(0));
             yield return null;
             AssertNothingLost(bandage, rifle);
+        }
+
+        [UnityTest]
+        public IEnumerator ItemMenu_ExamineDropThenPickup_ReturnsSameItem_QuestCannotBeDropped()
+        {
+            var bandage = MakeItem("Bandage", 0.1f, maxStack: 5);
+            var quest = MakeItem("Clé", 0.05f);
+            var so = new SerializedObject(quest);
+            so.FindProperty("category").enumValueIndex = (int)ItemCategory.Quete;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Assert.IsTrue(inventory.TryAdd(bandage, 3));   // case 0
+            Assert.IsTrue(inventory.TryAdd(quest));        // case 1
+            yield return null;
+
+            // Sans effet d'utilisation sur le joueur, « Utiliser » n'est pas proposé.
+            Assert.IsTrue(ui.OpenItemMenu(0));
+            Assert.IsFalse(ui.IsActionAvailable(ItemAction.Use));
+            Assert.IsTrue(ui.IsActionAvailable(ItemAction.Examine));
+            Assert.IsTrue(ui.IsActionAvailable(ItemAction.Drop));
+            Assert.IsTrue(ui.ChooseAction(ItemAction.Examine));
+            Assert.IsFalse(ui.IsMenuOpen);
+            StringAssert.Contains("Divers", ui.DetailsText);  // fiche complète : catégorie affichée
+            Assert.AreEqual(3, inventory.Count(bandage));
+
+            // Jeter : la pile disparaît de l'inventaire et revient au sol devant le joueur.
+            Assert.IsTrue(ui.OpenItemMenu(0));
+            Assert.IsTrue(ui.ChooseAction(ItemAction.Drop));
+            Assert.AreEqual(0, inventory.Count(bandage));
+            WorldItem dropped = Object.FindAnyObjectByType<WorldItem>();
+            Assert.IsNotNull(dropped);
+            created.Add(dropped.gameObject);
+            Assert.AreEqual(bandage, dropped.Item);
+            Assert.AreEqual(3, dropped.Amount);
+            Assert.Greater(Vector3.Dot(dropped.transform.position - player.transform.position, player.transform.forward), 0f);
+
+            // Ramasser : le même objet, la même quantité.
+            Assert.AreEqual(PickupResult.PickedUp, dropped.TryPickup(inventory));
+            yield return null;
+            Assert.AreEqual(3, inventory.Count(bandage));
+            Assert.AreEqual(2, ui.DisplayedStackCount);
+
+            // Objet de quête : Jeter est grisé et refusé.
+            Assert.IsTrue(ui.OpenItemMenu(1));
+            Assert.IsFalse(ui.IsActionAvailable(ItemAction.Drop));
+            Assert.IsFalse(ui.ChooseAction(ItemAction.Drop));
+            Assert.AreEqual(1, inventory.Count(quest));
+            StringAssert.Contains("quête", ui.DetailsText);
+            Assert.IsNull(Object.FindAnyObjectByType<WorldItem>());
         }
 
         [UnityTest]

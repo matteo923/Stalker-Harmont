@@ -301,6 +301,76 @@ namespace Harmont.Tests
                 Assert.Less(Vector3.Distance(before[i], spawner.Pairs[i].artifact.transform.position), 0.01f);
         }
 
+        [UnityTest]
+        public IEnumerator Retry_RestoresWornArtifact_RepulsorCharges_AndTakenArtifacts()
+        {
+#if UNITY_EDITOR
+            var system = Object.FindAnyObjectByType<CheckpointSystem>();
+            var checkpoint = Object.FindAnyObjectByType<Checkpoint>();
+            var spawner = Object.FindAnyObjectByType<ArtifactSpawner>();
+            var inventory = _player.GetComponent<InventoryManager>();
+            InventoryConfig config = null;
+            if (inventory == null)
+            {
+                // AnomalyField n'ajoute pas d'inventaire au joueur : comme TestRoom, on en ajoute un.
+                config = ScriptableObject.CreateInstance<InventoryConfig>();
+                inventory = _player.AddComponent<InventoryManager>();
+                inventory.Initialize(config);
+            }
+            var equip = _player.GetComponent<ArtifactEquip>();
+            var repulsor = _player.GetComponent<ArtifactRepulsor>();
+            Assert.IsNotNull(system, "CheckpointSystem absent d'AnomalyField.");
+            Assert.IsNotNull(checkpoint, "Checkpoint absent d'AnomalyField.");
+            Assert.IsNotNull(equip, "ArtifactEquip absent du joueur.");
+            Assert.IsNotNull(repulsor, "ArtifactRepulsor absent du joueur.");
+            Assert.GreaterOrEqual(spawner.Spawned.Count, 2, "Il faut au moins deux artefacts posés.");
+            var eclat = UnityEditor.AssetDatabase.LoadAssetAtPath<ArtifactData>(
+                "Assets/_Project/ScriptableObjects/Items/Artifact_Eclat.asset");
+            Assert.IsNotNull(eclat, "Artifact_Eclat introuvable (Tools/Harmont/Build Items).");
+
+            // Avant le point de contrôle : premier artefact pris et porté, Éclat déchargé une fois.
+            ArtifactPickup first = spawner.Spawned[0], second = spawner.Spawned[1];
+            ArtifactData firstData = first.Artifact, secondData = second.Artifact;
+            Vector3 secondPosition = second.transform.position;
+            Assert.AreEqual(PickupResult.PickedUp, first.GetComponent<WorldItem>().TryPickup(inventory));
+            Assert.IsTrue(inventory.TryAdd(eclat));
+            Assert.IsTrue(equip.Equip(firstData));
+            Assert.IsTrue(repulsor.Discharge(eclat));
+            int chargesAtSave = repulsor.ChargesLeft(eclat);
+            int secondCountAtSave = inventory.Count(secondData);
+            yield return null;
+            system.Reach(checkpoint);
+            Assert.AreSame(firstData, system.SavedWorn);
+            Assert.AreEqual(chargesAtSave, system.SavedChargesLeft(eclat));
+
+            // Après : second artefact pris, Éclat porté et déchargé, puis mort.
+            Assert.AreEqual(PickupResult.PickedUp, second.GetComponent<WorldItem>().TryPickup(inventory));
+            Assert.IsTrue(equip.Equip(eclat));
+            Assert.IsTrue(repulsor.DischargeWorn());
+            yield return null;
+            Assert.IsTrue(spawner.Spawned[1] == null, "Le second artefact doit être ramassé.");
+            _health.TakeDamage(new DamageInfo(_health.Max, DamageType.Physical));
+            yield return null;
+            Assert.IsTrue(_health.IsDead);
+
+            EventBus.Publish(new RetryRequested());
+            yield return null;
+
+            Assert.IsFalse(_health.IsDead);
+            Assert.AreSame(firstData, equip.Worn, "Reprendre remet l'artefact porté au point de contrôle.");
+            Assert.AreEqual(chargesAtSave, repulsor.ChargesLeft(eclat), "Reprendre rend les charges du point de contrôle.");
+            Assert.AreEqual(secondCountAtSave, inventory.Count(secondData), "L'artefact pris après n'est plus dans l'inventaire.");
+            Assert.IsTrue(spawner.Spawned[0] == null, "L'artefact pris avant le point de contrôle reste pris.");
+            Assert.IsTrue(spawner.Spawned[1] != null, "L'artefact pris après le point de contrôle réapparaît.");
+            Assert.Less(Vector3.Distance(secondPosition, spawner.Spawned[1].transform.position), 0.01f);
+            Assert.AreSame(secondData, spawner.Spawned[1].Artifact);
+            if (config != null) Object.Destroy(config);
+#else
+            Assert.Ignore("Chargement d'asset réservé à l'éditeur.");
+            yield break;
+#endif
+        }
+
         // ---------- Aides ----------
 
         static T First<T>() where T : AnomalyBase

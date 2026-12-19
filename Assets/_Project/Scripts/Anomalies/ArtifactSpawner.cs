@@ -68,6 +68,7 @@ namespace Harmont.Anomalies
 
         readonly List<ArtifactPickup> _spawned = new();
         readonly List<(AnomalyBase anomaly, ArtifactPickup artifact)> _pairs = new();
+        readonly List<(ArtifactPickup prefab, Vector3 position, Quaternion rotation, string name)> _slots = new();
 
         /// <summary>Artefacts posés au chargement (null une fois ramassés).</summary>
         public IReadOnlyList<ArtifactPickup> Spawned => _spawned;
@@ -101,6 +102,7 @@ namespace Harmont.Anomalies
                 artifact.name = $"{prefab.name}_{anomaly.name}";
                 _spawned.Add(artifact);
                 _pairs.Add((anomaly, artifact));
+                _slots.Add((prefab, spot, yaw, artifact.name));
             }
         }
 
@@ -110,6 +112,41 @@ namespace Harmont.Anomalies
                 if (artifact != null) Destroy(artifact.gameObject);
             _spawned.Clear();
             _pairs.Clear();
+            _slots.Clear();
+        }
+
+        /// <summary>Pour chaque artefact posé, vrai s'il a été ramassé (point de contrôle).</summary>
+        public bool[] CaptureTaken()
+        {
+            var taken = new bool[_spawned.Count];
+            for (int i = 0; i < taken.Length; i++) taken[i] = _spawned[i] == null;
+            return taken;
+        }
+
+        /// <summary>
+        /// Rétablit l'état enregistré par <see cref="CaptureTaken"/> : un artefact ramassé depuis réapparaît à sa place,
+        /// un artefact pris avant reste absent. Un artefact absent de l'enregistrement (posé après lui, par exemple
+        /// quand le point de départ est enregistré avant le tirage) compte comme présent.
+        /// </summary>
+        public void RestoreTaken(IReadOnlyList<bool> taken)
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                ArtifactPickup current = _spawned[i];
+                if (taken != null && i < taken.Count && taken[i])
+                {
+                    if (current != null) Destroy(current.gameObject);
+                    _spawned[i] = null;
+                }
+                else if (current == null && _slots[i].prefab != null)
+                {
+                    var slot = _slots[i];
+                    current = Instantiate(slot.prefab, slot.position, slot.rotation, transform);
+                    current.name = slot.name;
+                    _spawned[i] = current;
+                }
+                _pairs[i] = (_pairs[i].anomaly, _spawned[i]);
+            }
         }
 
         static int CompareByPosition(AnomalyBase a, AnomalyBase b)

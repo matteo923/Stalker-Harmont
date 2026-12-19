@@ -73,6 +73,22 @@ namespace Harmont.Items
             return Mathf.Max(0, artifact.Repulse.charges - used);
         }
 
+        /// <summary>Levé quand les charges sont rétablies par <see cref="RestoreCharges"/>.</summary>
+        public event Action ChargesRestored;
+
+        /// <summary>Copie des charges dépensées par artefact (point de contrôle).</summary>
+        public Dictionary<ArtifactData, int> CaptureCharges() => new(_used);
+
+        /// <summary>Rétablit les charges dépensées enregistrées par <see cref="CaptureCharges"/> (null = toutes pleines).</summary>
+        public void RestoreCharges(IReadOnlyDictionary<ArtifactData, int> used)
+        {
+            _used.Clear();
+            if (used != null)
+                foreach (var pair in used)
+                    if (pair.Key != null && pair.Value > 0) _used[pair.Key] = pair.Value;
+            ChargesRestored?.Invoke();
+        }
+
         public bool CanUse(ItemData item) =>
             item is ArtifactData artifact && ChargesLeft(artifact) > 0 && (_health == null || !_health.IsDead);
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Harmont.Anomalies;
 using Harmont.Items;
 using Harmont.Player;
 using UnityEngine;
@@ -7,8 +8,9 @@ using UnityEngine;
 namespace Harmont.Core
 {
     /// <summary>
-    /// Points de contrôle : enregistre position, orientation, PV, boulons et inventaire du joueur, ainsi que
-    /// le contenu de chaque LootContainer de la scène
+    /// Points de contrôle : enregistre position, orientation, PV, boulons et inventaire du joueur, l'artefact porté
+    /// et les charges des répulsifs, ainsi que le contenu de chaque LootContainer et les artefacts déjà pris de chaque
+    /// ArtifactSpawner de la scène
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested,
     /// restaure cet état et repasse en Playing.
     /// </summary>
@@ -22,6 +24,10 @@ namespace Harmont.Core
         [SerializeField] GameStateController gameState;
         [Tooltip("Cherché sur le joueur s'il est vide.")]
         [SerializeField] InventoryManager inventory;
+        [Tooltip("Cherché sur le joueur s'il est vide.")]
+        [SerializeField] ArtifactEquip equip;
+        [Tooltip("Cherché sur le joueur s'il est vide.")]
+        [SerializeField] ArtifactRepulsor repulsor;
 
         Vector3 _position;
         Quaternion _rotation = Quaternion.identity;
@@ -29,6 +35,9 @@ namespace Harmont.Core
         int _bolts;
         InventorySnapshot _inventory;
         readonly Dictionary<LootContainer, InventorySnapshot> _containers = new();
+        ArtifactData _worn;
+        Dictionary<ArtifactData, int> _charges;
+        readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
 
         public bool HasSave { get; private set; }
         public Checkpoint Last { get; private set; }
@@ -37,6 +46,20 @@ namespace Harmont.Core
         public int SavedBolts => _bolts;
         /// <summary>Inventaire du joueur enregistré (null sans inventaire).</summary>
         public InventorySnapshot SavedInventory => _inventory;
+        /// <summary>Artefact porté enregistré (null si aucun).</summary>
+        public ArtifactData SavedWorn => _worn;
+
+        /// <summary>Charges restantes enregistrées de <paramref name="artifact"/> (0 sans répulsif sur le joueur).</summary>
+        public int SavedChargesLeft(ArtifactData artifact)
+        {
+            if (artifact == null || !artifact.Repulse.IsRepulsor || Repulsor == null) return 0;
+            int used = _charges != null && _charges.TryGetValue(artifact, out int u) ? u : 0;
+            return Mathf.Max(0, artifact.Repulse.charges - used);
+        }
+
+        /// <summary>Artefacts pris enregistrés de <paramref name="spawner"/> (null s'il n'a pas été enregistré).</summary>
+        public IReadOnlyList<bool> SavedArtifactsTaken(ArtifactSpawner spawner) =>
+            spawner != null && _artifactsTaken.TryGetValue(spawner, out var taken) ? taken : null;
 
         /// <summary>Contenu enregistré de <paramref name="container"/> (null s'il n'a pas été enregistré).</summary>
         public InventorySnapshot SavedContainer(LootContainer container) =>
@@ -82,6 +105,15 @@ namespace Harmont.Core
             if (PlayerInventory != null && _inventory != null) PlayerInventory.RestoreSnapshot(_inventory);
             foreach (var pair in _containers)
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);
+            foreach (var pair in _artifactsTaken)
+                if (pair.Key != null) pair.Key.RestoreTaken(pair.Value);
+            // Après l'inventaire : l'artefact porté doit y être.
+            if (Equip != null)
+            {
+                if (_worn != null) Equip.Equip(_worn);
+                else Equip.Unequip();
+            }
+            if (Repulsor != null) Repulsor.RestoreCharges(_charges);
 
             Transform player = health.transform;
             var controller = player.GetComponent<CharacterController>();
@@ -105,6 +137,11 @@ namespace Harmont.Core
             _containers.Clear();
             foreach (var container in FindObjectsByType<LootContainer>(FindObjectsInactive.Include))
                 _containers[container] = container.Inventory.CaptureSnapshot();
+            _artifactsTaken.Clear();
+            foreach (var spawner in FindObjectsByType<ArtifactSpawner>(FindObjectsInactive.Include))
+                _artifactsTaken[spawner] = spawner.CaptureTaken();
+            _worn = Equip != null ? Equip.Worn : null;
+            _charges = Repulsor != null ? Repulsor.CaptureCharges() : null;
             HasSave = true;
         }
 
@@ -117,6 +154,9 @@ namespace Harmont.Core
                 return inventory;
             }
         }
+
+        ArtifactEquip Equip => equip != null || health == null ? equip : equip = health.GetComponent<ArtifactEquip>();
+        ArtifactRepulsor Repulsor => repulsor != null || health == null ? repulsor : repulsor = health.GetComponent<ArtifactRepulsor>();
 
         void OnRetryRequested(RetryRequested _) => Restore();
     }

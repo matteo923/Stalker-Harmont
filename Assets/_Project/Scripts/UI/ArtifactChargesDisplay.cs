@@ -48,7 +48,11 @@ namespace Harmont.UI
         void OnDisable()
         {
             if (!_subscribed) return;
-            if (repulsor != null) repulsor.Discharged -= OnDischarged;
+            if (repulsor != null)
+            {
+                repulsor.Discharged -= OnDischarged;
+                repulsor.ChargesRestored -= Refresh;
+            }
             if (equip != null) equip.Changed -= OnWornChanged;
             _subscribed = false;
         }
@@ -57,7 +61,11 @@ namespace Harmont.UI
         {
             if (!_subscribed)
             {
-                if (repulsor != null) repulsor.Discharged += OnDischarged;
+                if (repulsor != null)
+                {
+                    repulsor.Discharged += OnDischarged;
+                    repulsor.ChargesRestored += Refresh;
+                }
                 if (equip != null) equip.Changed += OnWornChanged;
                 _subscribed = true;
             }

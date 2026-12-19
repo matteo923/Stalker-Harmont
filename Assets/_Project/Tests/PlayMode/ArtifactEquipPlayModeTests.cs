@@ -15,8 +15,8 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Artefact porté (ArtifactEquip du prefab Player, artefacts de Build Items) : porter puis retirer applique et
-    /// annule chaque effet — Goutte +5 kg ; Braise +0,5 PV/s et lampe deux fois plus gourmande ; Noeud bruit des pas
-    /// divisé par deux et vitesse -10 %. Un seul artefact porté ; menu Porter / Retirer ; jeté = retiré.
+    /// annule chaque effet — Goutte +5 kg et endurance x0,9 ; Braise +0,5 PV/s, brûlure -50 % et lampe deux fois plus
+    /// gourmande ; Noeud bruit des pas divisé par deux, vitesse -10 %, endurance x1,25 et chocs -20 %. Un seul artefact porté ; menu Porter / Retirer ; jeté = retiré.
     /// </summary>
     public sealed class ArtifactEquipPlayModeTests
     {
@@ -135,6 +135,54 @@ namespace Harmont.Tests
             Assert.IsTrue(_equip.Unequip());
             Assert.AreEqual(baseNoise, _motor.RunNoiseRadius, 1e-4f);
             Assert.AreEqual(baseSpeed, _motor.CurrentMaxSpeed, 1e-4f);
+        }
+
+        [Test]
+        public void Goutte_SlowsStaminaRecharge_RemovedOnUnequip()
+        {
+            var stamina = _player.GetComponent<PlayerStamina>();
+            float neutral = RechargeOverOneSecond(stamina);
+            Assert.IsTrue(_equip.Equip(_goutte));
+            Assert.AreEqual(neutral * 0.9f, RechargeOverOneSecond(stamina), 1e-4f, "Endurance x0,9 portée.");
+            Assert.IsTrue(_equip.Unequip());
+            Assert.AreEqual(neutral, RechargeOverOneSecond(stamina), 1e-4f);
+        }
+
+        [Test]
+        public void Braise_HalvesBurnDamage_RemovedOnUnequip()
+        {
+            Assert.IsTrue(_equip.Equip(_braise));
+            _health.TakeDamage(new DamageInfo(10f, DamageType.Chemical));
+            Assert.AreEqual(95f, _health.Current, 1e-4f, "Brûlure -50 % portée.");
+            _health.TakeDamage(new DamageInfo(10f, DamageType.Gravity));
+            Assert.AreEqual(85f, _health.Current, 1e-4f, "Gravité non résistée.");
+            Assert.IsTrue(_equip.Unequip());
+            _health.TakeDamage(new DamageInfo(10f, DamageType.Chemical));
+            Assert.AreEqual(75f, _health.Current, 1e-4f, "Brûlure entière une fois retirée.");
+        }
+
+        [Test]
+        public void Noeud_FasterStaminaRecharge_ResistsImpacts_RemovedOnUnequip()
+        {
+            var stamina = _player.GetComponent<PlayerStamina>();
+            float neutral = RechargeOverOneSecond(stamina);
+            Assert.IsTrue(_equip.Equip(_noeud));
+            Assert.AreEqual(neutral * 1.25f, RechargeOverOneSecond(stamina), 1e-4f, "Endurance x1,25 portée.");
+            _health.TakeDamage(new DamageInfo(10f, DamageType.Physical));
+            Assert.AreEqual(92f, _health.Current, 1e-4f, "Chocs -20 % portés.");
+            Assert.IsTrue(_equip.Unequip());
+            Assert.AreEqual(neutral, RechargeOverOneSecond(stamina), 1e-4f);
+            _health.TakeDamage(new DamageInfo(10f, DamageType.Physical));
+            Assert.AreEqual(82f, _health.Current, 1e-4f, "Chocs entiers une fois retiré.");
+        }
+
+        /// <summary>Vide la jauge puis renvoie la recharge obtenue en 1 s.</summary>
+        static float RechargeOverOneSecond(PlayerStamina stamina)
+        {
+            stamina.Tick(true, 100f);
+            Assert.AreEqual(0f, stamina.Normalized);
+            stamina.Tick(false, 1f);
+            return stamina.Normalized;
         }
 
         [Test]

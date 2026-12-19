@@ -45,6 +45,23 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void Resistance_ReducesOnlyItsType_ClampedAndFullBlocksEvent()
+        {
+            health.SetResistance(DamageType.Chemical, 0.5f);
+            health.TakeDamage(Hit(10f, DamageType.Chemical));
+            Assert.AreEqual(95f, health.Current, 1e-4f);
+            Assert.AreEqual(5f, damages[0].amount, 1e-4f);
+            health.TakeDamage(Hit(10f, DamageType.Physical));
+            Assert.AreEqual(85f, health.Current, 1e-4f, "Autre type : dégâts entiers.");
+
+            health.SetResistance(DamageType.Physical, 2f);
+            Assert.AreEqual(1f, health.GetResistance(DamageType.Physical));
+            health.TakeDamage(Hit(10f, DamageType.Physical));
+            Assert.AreEqual(85f, health.Current, 1e-4f);
+            Assert.AreEqual(2, damages.Count, "Coup entièrement résisté : pas de DamageTaken.");
+        }
+
+        [Test]
         public void TakeDamage_ReducesAndPublishesDamageTaken()
         {
             health.TakeDamage(Hit(30f, DamageType.Chemical));

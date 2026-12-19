@@ -5,6 +5,7 @@ namespace Harmont.Player
     /// <summary>
     /// Jauge d'endurance (0..1) consommée par la course, rechargée sinon.
     /// Une fois vide, la course reste bloquée jusqu'au seuil de récupération.
+    /// <see cref="RechargeMultiplier"/> accélère ou ralentit la recharge (artefact porté).
     /// Pilotée par PlayerMotor via <see cref="Tick"/> ; affiche une petite barre quand la jauge n'est pas pleine.
     /// </summary>
     public sealed class PlayerStamina : MonoBehaviour
@@ -18,6 +19,15 @@ namespace Harmont.Player
         public float Normalized { get; private set; } = 1f;
         public bool IsExhausted { get; private set; }
         public bool CanRun => !IsExhausted && Normalized > 0f;
+
+        /// <summary>Multiplicateur de la vitesse de recharge (1 = neutre, borné à 0 minimum).</summary>
+        public float RechargeMultiplier
+        {
+            get => rechargeMultiplier;
+            set => rechargeMultiplier = Mathf.Max(0f, value);
+        }
+
+        float rechargeMultiplier = 1f;
 
         void Awake()
         {
@@ -42,7 +52,7 @@ namespace Harmont.Player
             }
             else
             {
-                Normalized = Mathf.Min(1f, Normalized + dt / config.staminaRechargeDuration);
+                Normalized = Mathf.Min(1f, Normalized + dt * rechargeMultiplier / config.staminaRechargeDuration);
                 if (IsExhausted && Normalized >= config.staminaExhaustedThreshold) IsExhausted = false;
             }
 

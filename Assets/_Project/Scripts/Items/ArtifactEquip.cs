@@ -1,4 +1,5 @@
 using System;
+using Harmont.Core;
 using Harmont.Player;
 using UnityEngine;
 
@@ -8,7 +9,9 @@ namespace Harmont.Items
     /// Artefact porté (un seul à la fois, sur le joueur) : il reste dans l'inventaire et son
     /// <see cref="ArtifactData.WornEffect"/> s'applique tant qu'il est porté — poids transportable en plus
     /// (<see cref="InventoryManager.SetBonusWeight"/>), PV rendus par seconde (<see cref="PlayerHealth.Heal"/>),
-    /// consommation de la lampe (<see cref="Flashlight.DrainMultiplier"/>), bruit des pas
+    /// récupération d'endurance (<see cref="PlayerStamina.RechargeMultiplier"/>), résistances aux brûlures
+    /// (<see cref="DamageType.Chemical"/>) et aux chocs (<see cref="DamageType.Physical"/>) via
+    /// <see cref="PlayerHealth.SetResistance"/>, consommation de la lampe (<see cref="Flashlight.DrainMultiplier"/>), bruit des pas
     /// (<see cref="PlayerMotor.NoiseMultiplier"/>) et vitesse (modificateur de <see cref="PlayerMotor"/>).
     /// Porter un autre artefact retire d'abord le précédent ; retirer annule tout. L'artefact est retiré de lui-même
     /// quand il quitte l'inventaire (jeté, transféré). Composant désactivé : effets suspendus.
@@ -26,6 +29,8 @@ namespace Harmont.Items
         Flashlight flashlight;
         [SerializeField, Tooltip("PV rendus par l'artefact ; à défaut, ceux de cet objet.")]
         PlayerHealth health;
+        [SerializeField, Tooltip("Endurance dont la recharge varie ; à défaut, celle de cet objet.")]
+        PlayerStamina stamina;
 
         ArtifactData _worn;
         bool _applied;
@@ -43,6 +48,7 @@ namespace Harmont.Items
         PlayerMotor Motor => motor != null ? motor : motor = GetComponent<PlayerMotor>();
         Flashlight Lamp => flashlight != null ? flashlight : flashlight = GetComponentInChildren<Flashlight>(true);
         PlayerHealth Health => health != null ? health : health = GetComponent<PlayerHealth>();
+        PlayerStamina Stamina => stamina != null ? stamina : stamina = GetComponent<PlayerStamina>();
 
         public bool IsWorn(ItemData item) => item != null && item == _worn;
 
@@ -116,6 +122,12 @@ namespace Harmont.Items
             ArtifactWornEffect e = _worn.WornEffect;
             if (Inventory != null) Inventory.SetBonusWeight(e.carryWeightBonusKg);
             if (Lamp != null) Lamp.DrainMultiplier = e.flashlightDrainMultiplier;
+            if (Stamina != null) Stamina.RechargeMultiplier = e.staminaRegenMultiplier;
+            if (Health != null)
+            {
+                Health.SetResistance(DamageType.Chemical, e.burnResistance);
+                Health.SetResistance(DamageType.Physical, e.impactResistance);
+            }
             if (Motor != null)
             {
                 Motor.NoiseMultiplier = e.footstepNoiseMultiplier;
@@ -130,6 +142,12 @@ namespace Harmont.Items
             _applied = false;
             if (Inventory != null) Inventory.SetBonusWeight(0f);
             if (Lamp != null) Lamp.DrainMultiplier = 1f;
+            if (Stamina != null) Stamina.RechargeMultiplier = 1f;
+            if (Health != null)
+            {
+                Health.SetResistance(DamageType.Chemical, 0f);
+                Health.SetResistance(DamageType.Physical, 0f);
+            }
             if (Motor != null)
             {
                 Motor.NoiseMultiplier = 1f;

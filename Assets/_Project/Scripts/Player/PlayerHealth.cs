@@ -7,7 +7,8 @@ namespace Harmont.Player
     /// <summary>
     /// Points de vie du joueur : départ et maximum à <see cref="Max"/>, aucune régénération.
     /// Publie <see cref="DamageTaken"/> à chaque coup encaissé et <see cref="PlayerDied"/> une seule fois à 0 PV.
-    /// Mort : les dégâts et soins sont ignorés.
+    /// Mort : les dégâts et soins sont ignorés. Une résistance par type de dégâts (<see cref="SetResistance"/>,
+    /// 0 à 1) retire sa part de chaque coup de ce type.
     /// </summary>
     public sealed class PlayerHealth : MonoBehaviour, IDamageable
     {
@@ -15,6 +16,7 @@ namespace Harmont.Player
 
         float current;
         bool initialized;
+        readonly float[] resistances = new float[Enum.GetValues(typeof(DamageType)).Length];
 
         /// <summary>Nouvelle valeur de PV après un changement.</summary>
         public event Action<float> Changed;
@@ -24,6 +26,12 @@ namespace Harmont.Player
         public float Normalized => Current / maxHealth;
         public bool IsDead => Current <= 0f;
 
+        /// <summary>Part (0 à 1) des dégâts de <paramref name="type"/> ignorée.</summary>
+        public float GetResistance(DamageType type) => resistances[(int)type];
+
+        /// <summary>Fixe la part (bornée à [0, 1]) des dégâts de <paramref name="type"/> ignorée ; 0 = aucune.</summary>
+        public void SetResistance(DamageType type, float part) => resistances[(int)type] = Mathf.Clamp01(part);
+
         void Awake() => EnsureInitialized();
 
         public void TakeDamage(in DamageInfo info)
@@ -31,7 +39,9 @@ namespace Harmont.Player
             EnsureInitialized();
             if (current <= 0f || info.amount <= 0f) return;
 
-            float dealt = Mathf.Min(info.amount, current);
+            float amount = info.amount * (1f - resistances[(int)info.type]);
+            if (amount <= 0f) return;
+            float dealt = Mathf.Min(amount, current);
             SetCurrent(current - dealt);
             EventBus.Publish(new DamageTaken(dealt, info.type));
             if (current <= 0f) EventBus.Publish(new PlayerDied());

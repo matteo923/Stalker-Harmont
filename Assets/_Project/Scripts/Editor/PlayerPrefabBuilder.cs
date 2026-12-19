@@ -208,13 +208,14 @@ namespace Harmont.Editor
             var effectUser = root.AddComponent<ItemEffectUser>();
             SetReferences(effectUser, ("input", input));
 
-            // Artefact porté (un seul) : effets sur la charge, les PV, la lampe, le bruit des pas et la vitesse.
-            // L'inventaire est ajouté par la scène : cherché sur le joueur à l'exécution.
+            // Artefact porté (un seul) : effets sur la charge, les PV et résistances, l'endurance, la lampe,
+            // le bruit des pas et la vitesse. L'inventaire est ajouté par la scène : cherché sur le joueur à l'exécution.
             var artifactEquip = root.AddComponent<ArtifactEquip>();
             SetReferences(artifactEquip,
                 ("motor", motor),
                 ("flashlight", flashlight),
-                ("health", health));
+                ("health", health),
+                ("stamina", stamina));
 
             // Artefacts répulsifs (Éclat) : flash et décharge sur les IRepellable proches, charges limitées.
             // L'action UseArtifact (Q physique / LB) décharge l'artefact porté.

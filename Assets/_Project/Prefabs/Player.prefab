@@ -579,6 +579,7 @@ MonoBehaviour:
   motor: {fileID: 852443046094675105}
   flashlight: {fileID: 5849531747140415098}
   health: {fileID: 2423092563476524196}
+  stamina: {fileID: 1440501669019391581}
 --- !u!114 &2425305022996441958
 MonoBehaviour:
   m_ObjectHideFlags: 0

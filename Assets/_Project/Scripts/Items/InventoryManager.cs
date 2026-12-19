@@ -20,6 +20,28 @@ namespace Harmont.Items
         }
     }
 
+    /// <summary>Copie figée du contenu d'un inventaire (objet, case de départ, quantité de chaque pile).</summary>
+    public sealed class InventorySnapshot
+    {
+        public readonly struct Entry
+        {
+            public readonly ItemData Item;
+            public readonly int Slot;
+            public readonly int Amount;
+
+            public Entry(ItemData item, int slot, int amount)
+            {
+                Item = item;
+                Slot = slot;
+                Amount = amount;
+            }
+        }
+
+        public IReadOnlyList<Entry> Entries { get; }
+
+        internal InventorySnapshot(List<Entry> entries) => Entries = entries;
+    }
+
     /// <summary>
     /// Cœur de l'inventaire, sans UI : cases (<see cref="InventoryConfig.slotCount"/>), objets de 1 ou 2 cases
     /// contiguës sur une même rangée, piles bornées par <see cref="ItemData.MaxStack"/>, poids plafonné.
@@ -167,6 +189,54 @@ namespace Harmont.Items
             for (int k = 0; k < size; k++) occupancy[toSlot + k] = stack;
             OnChanged?.Invoke();
             return true;
+        }
+
+        /// <summary>Copie le contenu actuel (piles et cases) pour le rétablir plus tard avec <see cref="RestoreSnapshot"/>.</summary>
+        public InventorySnapshot CaptureSnapshot()
+        {
+            EnsureInitialized();
+            var entries = new List<InventorySnapshot.Entry>(stacks.Count);
+            foreach (var s in stacks) entries.Add(new InventorySnapshot.Entry(s.Item, s.Slot, s.Amount));
+            return new InventorySnapshot(entries);
+        }
+
+        /// <summary>
+        /// Remplace tout le contenu par <paramref name="snapshot"/>, chaque pile à sa case d'origine ;
+        /// une pile qui ne tient plus à sa case (configuration changée) est replacée ailleurs si possible.
+        /// </summary>
+        public void RestoreSnapshot(InventorySnapshot snapshot)
+        {
+            EnsureInitialized();
+            stacks.Clear();
+            Array.Clear(occupancy, 0, occupancy.Length);
+            int perRow = Mathf.Clamp(config.slotsPerRow, 1, occupancy.Length);
+            var taken = new bool[occupancy.Length];
+            var misplaced = new List<InventorySnapshot.Entry>();
+
+            if (snapshot != null)
+            {
+                foreach (var e in snapshot.Entries)
+                {
+                    if (e.Item == null || e.Amount <= 0) continue;
+                    int size = SizeOf(e.Item);
+                    if (e.Slot < 0 || !Fits(taken, e.Slot, size, perRow)) { misplaced.Add(e); continue; }
+                    var stack = new InventoryStack(e.Item, e.Slot, e.Amount);
+                    stacks.Add(stack);
+                    for (int k = 0; k < size; k++)
+                    {
+                        occupancy[e.Slot + k] = stack;
+                        taken[e.Slot + k] = true;
+                    }
+                }
+            }
+
+            RecomputeWeight();
+            foreach (var e in misplaced)
+            {
+                if (!TryAdd(e.Item, e.Amount))
+                    Debug.LogWarning($"{name} : {e.Item.DisplayName} x{e.Amount} ne tient plus à la restauration.", this);
+            }
+            OnChanged?.Invoke();
         }
 
         /// <summary>

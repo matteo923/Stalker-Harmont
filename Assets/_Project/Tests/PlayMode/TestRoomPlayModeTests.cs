@@ -225,6 +225,93 @@ namespace Harmont.Tests
                 "Reprendre doit ramener au point de contrôle.");
         }
 
+        [UnityTest]
+        public IEnumerator PickupUseDieRetry_RestoresInventoryAndCrate()
+        {
+            var system = Object.FindAnyObjectByType<CheckpointSystem>();
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            var screen = Object.FindAnyObjectByType<DeathScreen>(FindObjectsInactive.Include);
+            var inventory = _player.GetComponent<InventoryManager>();
+            var user = _player.GetComponent<ItemEffectUser>();
+            var crate = GameObject.Find("LootCrate_Test")?.GetComponent<LootContainer>();
+            var ui = Object.FindAnyObjectByType<TransferUI>(FindObjectsInactive.Include);
+            Assert.IsNotNull(system, "CheckpointSystem absent de TestRoom.");
+            Assert.IsNotNull(inventory, "InventoryManager absent du Player.");
+            Assert.IsNotNull(user, "ItemEffectUser absent du Player.");
+            Assert.IsNotNull(crate, "Caisse de test LootCrate_Test absente de TestRoom.");
+            Assert.IsNotNull(ui, "TransferUI absent du HUD.");
+            Assert.IsTrue(system.HasSave, "Le point de départ doit être enregistré.");
+            Assert.IsNotNull(system.SavedInventory, "Le point de contrôle enregistre l'inventaire.");
+            Assert.IsNotNull(system.SavedContainer(crate), "Le point de contrôle enregistre la caisse.");
+
+            string savedPlayer = Describe(inventory);
+            string savedCrate = Describe(crate.Inventory);
+            Assert.IsFalse(crate.IsEmpty, "La caisse de test doit être remplie.");
+
+            // Ramasser : un soin posé au sol.
+            WorldItem heal = null;
+            foreach (var item in Object.FindObjectsByType<WorldItem>(FindObjectsInactive.Exclude))
+                if (item.Item.Effect != null && item.Item.Effect.HealAmount > 0f && inventory.CanFit(item.Item, item.Amount))
+                {
+                    heal = item;
+                    break;
+                }
+            Assert.IsNotNull(heal, "Un soin doit être posé au sol de TestRoom.");
+            Assert.AreEqual(PickupResult.PickedUp, heal.TryPickup(inventory));
+            yield return null;
+
+            // Vider la caisse.
+            crate.Interact(_player);
+            yield return null;
+            Assert.IsTrue(ui.TakeAll(), "« Tout prendre » vide la caisse.");
+            ui.Close();
+            yield return null;
+            Assert.IsTrue(crate.IsEmpty);
+
+            // Utiliser : soin rapide après une blessure.
+            _health.TakeDamage(new DamageInfo(40f, DamageType.Physical));
+            string beforeUse = Describe(inventory);
+            Assert.IsTrue(user.QuickHeal(), "Le soin rapide doit s'appliquer.");
+            yield return null;
+            Assert.AreNotEqual(beforeUse, Describe(inventory), "Utiliser consomme un soin.");
+            Assert.AreNotEqual(savedPlayer, Describe(inventory));
+
+            // Mourir puis reprendre.
+            _health.TakeDamage(new DamageInfo(_health.Max * 2f, DamageType.Physical));
+            yield return null;
+            Assert.AreEqual(GameState.Dead, gameState.Current, "Mourir doit passer en état Dead.");
+            float timeout = 5f;
+            while (!screen.IsRetryAvailable && timeout > 0f)
+            {
+                timeout -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(screen.IsRetryAvailable, "Le bouton « Reprendre » doit apparaître.");
+            screen.GetComponentInChildren<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual(GameState.Playing, gameState.Current);
+            Assert.AreEqual(savedPlayer, Describe(inventory), "Reprendre rend l'inventaire du point de contrôle.");
+            Assert.AreEqual(savedCrate, Describe(crate.Inventory), "Reprendre remplit la caisse comme au point de contrôle.");
+            Assert.IsFalse(crate.IsEmpty);
+            Assert.AreEqual(system.SavedHealth, _health.Current, 0.001f);
+
+            // Après la reprise, l'inventaire reste cohérent (place et poids recalculés).
+            float weight = 0f;
+            foreach (var stack in inventory.Stacks) weight += stack.WeightKg;
+            Assert.AreEqual(weight, inventory.TotalWeightKg, 0.001f);
+            foreach (var stack in inventory.Stacks)
+                Assert.AreSame(stack, inventory.GetStackAt(stack.Slot), "Chaque pile retrouve sa case.");
+        }
+
+        static string Describe(InventoryManager inventory)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            foreach (var stack in inventory.Stacks) parts.Add($"{stack.Item.Id}@{stack.Slot}x{stack.Amount}");
+            parts.Sort(System.StringComparer.Ordinal);
+            return string.Join(";", parts);
+        }
+
         static Vector3 LaneStart()
         {
             GameObject line = GameObject.Find("ThrowingTargets/StartLine");

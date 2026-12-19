@@ -46,7 +46,7 @@ Texture2D:
     offset: 0
     size: 0
     path: 
---- !u!213 &-7143138243823579579
+--- !u!213 &-81334285711579010
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -281,7 +281,7 @@ MonoBehaviour:
   id: ammo_9x18
   displayName: Munitions de pistolet 9x18
   description: Cartouches de pistolet 9x18 mm, courantes dans la Zone.
-  icon: {fileID: -7143138243823579579}
+  icon: {fileID: -81334285711579010}
   weightKg: 0.01
   size: 1
   maxStack: 50

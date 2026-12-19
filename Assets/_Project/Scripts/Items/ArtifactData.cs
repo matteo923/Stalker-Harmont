@@ -32,8 +32,20 @@ namespace Harmont.Items
         public float burnResistance;
         [Range(0f, 1f), Tooltip("Part des dégâts physiques (chocs, coups) ignorée.")]
         public float impactResistance;
+        [Tooltip("Multiplicateur de consommation de la batterie de la lampe (1 = neutre).")]
+        public float flashlightDrainMultiplier;
+        [Tooltip("Multiplicateur du rayon de bruit des pas (1 = neutre).")]
+        public float footstepNoiseMultiplier;
+        [Tooltip("Multiplicateur de vitesse de déplacement (1 = neutre).")]
+        public float moveSpeedMultiplier;
 
-        public static ArtifactWornEffect Neutral => new ArtifactWornEffect { staminaRegenMultiplier = 1f };
+        public static ArtifactWornEffect Neutral => new ArtifactWornEffect
+        {
+            staminaRegenMultiplier = 1f,
+            flashlightDrainMultiplier = 1f,
+            footstepNoiseMultiplier = 1f,
+            moveSpeedMultiplier = 1f
+        };
     }
 
     /// <summary>Artefact : objet d'inventaire avec origine, effet porté, rareté et lueur.</summary>
@@ -64,6 +76,9 @@ namespace Harmont.Items
             wornEffect.staminaRegenMultiplier = Mathf.Max(0f, wornEffect.staminaRegenMultiplier);
             wornEffect.burnResistance = Mathf.Clamp01(wornEffect.burnResistance);
             wornEffect.impactResistance = Mathf.Clamp01(wornEffect.impactResistance);
+            wornEffect.flashlightDrainMultiplier = Mathf.Max(0f, wornEffect.flashlightDrainMultiplier);
+            wornEffect.footstepNoiseMultiplier = Mathf.Max(0f, wornEffect.footstepNoiseMultiplier);
+            wornEffect.moveSpeedMultiplier = Mathf.Max(0f, wornEffect.moveSpeedMultiplier);
             glowRange = Mathf.Max(0f, glowRange);
             glowPulseHz = Mathf.Max(0f, glowPulseHz);
         }

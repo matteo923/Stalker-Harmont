@@ -7,7 +7,7 @@ namespace Harmont.Items
     /// Lampe torche : spot à ombres douces et cookie généré, orientée vers le point visé par la caméra.
     /// Allumée/éteinte par l'action Flashlight. Flicker() la fait vaciller, Illuminates() teste si un point est éclairé.
     /// Batterie (FlashlightConfig) : se vide lampe allumée, faiblit et scintille sous le seuil, éteint la lampe à zéro ;
-    /// Recharge(secondes) la remplit.
+    /// Recharge(secondes) la remplit ; DrainMultiplier accélère ou ralentit la consommation.
     /// </summary>
     [RequireComponent(typeof(Light))]
     public sealed class Flashlight : MonoBehaviour
@@ -42,6 +42,7 @@ namespace Harmont.Items
         bool _isOn;
         float _flickerForce, _flickerDuration, _flickerRemaining, _flickerSeed;
         float _charge, _nextLowFlicker;
+        float _drainMultiplier = 1f;
 
         public bool IsOn => _isOn;
         public float Range => range;
@@ -52,6 +53,12 @@ namespace Harmont.Items
         public float Charge01 => config != null ? _charge / config.batteryCapacity : 1f;
         public bool IsBatteryLow => config != null && Charge01 < config.lowThreshold;
         public bool IsBatteryEmpty => config != null && _charge <= 0f;
+        /// <summary>Multiplicateur de consommation de la batterie (1 = une seconde de charge par seconde allumée).</summary>
+        public float DrainMultiplier
+        {
+            get => _drainMultiplier;
+            set => _drainMultiplier = Mathf.Max(0f, value);
+        }
 
         void Awake()
         {
@@ -171,7 +178,7 @@ namespace Harmont.Items
         {
             if (!_isOn || config == null) return;
 
-            _charge = Mathf.Max(0f, _charge - Time.deltaTime);
+            _charge = Mathf.Max(0f, _charge - Time.deltaTime * _drainMultiplier);
             if (_charge <= 0f)
             {
                 SetOn(false);

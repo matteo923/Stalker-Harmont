@@ -12,7 +12,7 @@ namespace Harmont.Player
     /// le dos à la direction voulue, il n'accélère pas (demi-tour sur place à l'arrêt). Une direction relâchée moins
     /// de moveInputGrace secondes (changement de touche au clavier) est conservée.
     /// Course tant que Run est maintenu, que le joueur se déplace et que l'endurance le permet ; publie alors
-    /// NoiseEmitted à intervalle fixe.
+    /// NoiseEmitted à intervalle fixe (rayon multiplié par NoiseMultiplier).
     /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra et se
     /// déplace dans toutes les directions (pas chassés, recul).
     /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
@@ -42,6 +42,7 @@ namespace Harmont.Player
         float _verticalVelocity;
         float _speedMultiplier = 1f;
         float _noiseTimer;
+        float _noiseMultiplier = 1f;
         Vector3 _lastWishDir;
         float _wishGraceTimer;
 
@@ -56,6 +57,14 @@ namespace Harmont.Player
         public bool IsOverloaded { get; private set; }
         /// <summary>Vrai au poids maximal : course impossible.</summary>
         public bool IsAtMaxWeight { get; private set; }
+        /// <summary>Multiplicateur du rayon de bruit des pas (NoiseEmitted en course), 1 = neutre.</summary>
+        public float NoiseMultiplier
+        {
+            get => _noiseMultiplier;
+            set => _noiseMultiplier = Mathf.Max(0f, value);
+        }
+        /// <summary>Rayon du bruit de pas publié en course, multiplicateur compris.</summary>
+        public float RunNoiseRadius => config != null ? config.runNoiseRadius * _noiseMultiplier : 0f;
 
         void Awake()
         {
@@ -221,7 +230,7 @@ namespace Harmont.Player
             if (_noiseTimer > 0f) return;
 
             _noiseTimer = Mathf.Max(_noiseTimer + config.runNoiseInterval, 0f);
-            EventBus.Publish(new NoiseEmitted(transform.position, config.runNoiseRadius));
+            EventBus.Publish(new NoiseEmitted(transform.position, RunNoiseRadius));
         }
 
         Vector3 CameraRelative(Vector2 move)

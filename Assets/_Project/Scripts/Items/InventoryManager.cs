@@ -56,13 +56,17 @@ namespace Harmont.Items
         readonly List<InventoryStack> stacks = new List<InventoryStack>();
         InventoryStack[] occupancy;
         float totalWeight;
+        float bonusWeight;
 
         /// <summary>Levé après chaque ajout ou retrait effectif.</summary>
         public event Action OnChanged;
 
         public InventoryConfig Config { get { EnsureInitialized(); return config; } }
         public int SlotCount { get { EnsureInitialized(); return occupancy.Length; } }
-        public float MaxWeightKg => Config.maxWeightKg;
+        /// <summary>Poids maximal : celui de la configuration plus le bonus (<see cref="SetBonusWeight"/>).</summary>
+        public float MaxWeightKg => Mathf.Max(0f, Config.maxWeightKg + bonusWeight);
+        /// <summary>Poids transportable en plus de la configuration (artefact porté), en kg.</summary>
+        public float BonusWeightKg => bonusWeight;
         public float TotalWeightKg { get { EnsureInitialized(); return totalWeight; } }
         public IReadOnlyList<InventoryStack> Stacks { get { EnsureInitialized(); return stacks; } }
 
@@ -74,6 +78,18 @@ namespace Harmont.Items
             config = newConfig;
             occupancy = null;
             EnsureInitialized();
+        }
+
+        /// <summary>
+        /// Fixe le poids transportable en plus de la configuration (kg, négatif = en moins) et lève
+        /// <see cref="OnChanged"/> s'il change : la charge du joueur est réévaluée. Le contenu n'est jamais retiré.
+        /// </summary>
+        public void SetBonusWeight(float kg)
+        {
+            EnsureInitialized();
+            if (Mathf.Approximately(bonusWeight, kg)) return;
+            bonusWeight = kg;
+            OnChanged?.Invoke();
         }
 
         /// <summary>Pile occupant la case <paramref name="slot"/> (null si vide ou hors bornes).</summary>
@@ -99,7 +115,7 @@ namespace Harmont.Items
         {
             EnsureInitialized();
             if (item == null || amount <= 0) return false;
-            if (totalWeight + item.WeightKg * amount > config.maxWeightKg + WeightEpsilon) return false;
+            if (totalWeight + item.WeightKg * amount > MaxWeightKg + WeightEpsilon) return false;
             return PlanNewStacks(item, amount, null);
         }
 

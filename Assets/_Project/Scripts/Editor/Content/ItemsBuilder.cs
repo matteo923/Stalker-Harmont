@@ -102,33 +102,45 @@ namespace Harmont.Editor
                 Artifact = new ArtifactSpec
                 {
                     Origin = ArtifactOrigin.Gravite, Rarity = ArtifactRarity.Commun,
-                    Worn = new ArtifactWornEffect { carryWeightBonusKg = 8f, staminaRegenMultiplier = 0.9f },
+                    Worn = new ArtifactWornEffect
+                    {
+                        carryWeightBonusKg = 5f, staminaRegenMultiplier = 0.9f,
+                        flashlightDrainMultiplier = 1f, footstepNoiseMultiplier = 1f, moveSpeedMultiplier = 1f
+                    },
                     Glow = new Color(0.35f, 0.45f, 1.6f), GlowRange = 1.2f, GlowPulseHz = 0.3f
                 }
             },
             new ItemSpec
             {
                 File = "Artifact_Braise", Id = "art_braise", Name = "Braise",
-                Description = "Concrétion translucide née dans la gelée. Toujours tiède au toucher, elle protège des brûlures mais ronge lentement la peau.",
+                Description = "Concrétion translucide née dans la gelée. Toujours tiède au toucher, elle referme lentement les plaies mais vide la lampe deux fois plus vite.",
                 WeightKg = 2.5f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 4000,
                 DrawIcon = DrawBraise,
                 Artifact = new ArtifactSpec
                 {
                     Origin = ArtifactOrigin.Gelee, Rarity = ArtifactRarity.Rare,
-                    Worn = new ArtifactWornEffect { burnResistance = 0.5f, healthPerSecond = -0.1f, staminaRegenMultiplier = 1f },
+                    Worn = new ArtifactWornEffect
+                    {
+                        burnResistance = 0.5f, healthPerSecond = 0.5f, staminaRegenMultiplier = 1f,
+                        flashlightDrainMultiplier = 2f, footstepNoiseMultiplier = 1f, moveSpeedMultiplier = 1f
+                    },
                     Glow = new Color(1.8f, 0.6f, 0.15f), GlowRange = 1.8f, GlowPulseHz = 0.8f
                 }
             },
             new ItemSpec
             {
                 File = "Artifact_Noeud", Id = "art_noeud", Name = "Noeud",
-                Description = "Pelote de fils argentés tressés par les cheveux d'ange. Encombrante et pesante, elle amortit les chocs et accélère la récupération.",
+                Description = "Pelote de fils argentés tressés par les cheveux d'ange. Encombrante et pesante, elle étouffe le bruit des pas mais ralentit la marche.",
                 WeightKg = 4.0f, Size = 2, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 6000,
                 DrawIcon = DrawNoeud,
                 Artifact = new ArtifactSpec
                 {
                     Origin = ArtifactOrigin.CheveuxDAnge, Rarity = ArtifactRarity.Rare,
-                    Worn = new ArtifactWornEffect { impactResistance = 0.2f, staminaRegenMultiplier = 1.25f },
+                    Worn = new ArtifactWornEffect
+                    {
+                        impactResistance = 0.2f, staminaRegenMultiplier = 1.25f,
+                        flashlightDrainMultiplier = 1f, footstepNoiseMultiplier = 0.5f, moveSpeedMultiplier = 0.9f
+                    },
                     Glow = new Color(1.3f, 1.4f, 1.6f), GlowRange = 1.5f, GlowPulseHz = 0.5f
                 }
             },
@@ -202,6 +214,9 @@ namespace Harmont.Editor
             worn.FindPropertyRelative("staminaRegenMultiplier").floatValue = a.Worn.staminaRegenMultiplier;
             worn.FindPropertyRelative("burnResistance").floatValue = a.Worn.burnResistance;
             worn.FindPropertyRelative("impactResistance").floatValue = a.Worn.impactResistance;
+            worn.FindPropertyRelative("flashlightDrainMultiplier").floatValue = a.Worn.flashlightDrainMultiplier;
+            worn.FindPropertyRelative("footstepNoiseMultiplier").floatValue = a.Worn.footstepNoiseMultiplier;
+            worn.FindPropertyRelative("moveSpeedMultiplier").floatValue = a.Worn.moveSpeedMultiplier;
             so.FindProperty("glowColor").colorValue = a.Glow;
             so.FindProperty("glowRange").floatValue = a.GlowRange;
             so.FindProperty("glowPulseHz").floatValue = a.GlowPulseHz;

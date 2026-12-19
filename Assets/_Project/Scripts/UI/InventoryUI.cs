@@ -14,7 +14,8 @@ namespace Harmont.UI
         Use,
         Examine,
         Move,
-        Drop
+        Drop,
+        Equip
     }
 
     /// <summary>
@@ -35,7 +36,7 @@ namespace Harmont.UI
     /// Déplacement d'un objet vers des cases libres : glisser-déposer à la souris, ou valider (Submit / clic) sur l'objet
     /// puis sur la case de destination ; refusé avec un message si la place manque, l'objet reste alors où il était.
     /// Valider (Submit / clic) un objet ouvre son menu : Utiliser (si un <see cref="IItemUseHandler"/> l'accepte),
-    /// Examiner (fiche complète), Déplacer, Jeter (la pile entière redevient un WorldItem devant le joueur ;
+    /// Porter / Retirer (artefact, si le joueur a un <see cref="ArtifactEquip"/>), Examiner (fiche complète), Déplacer, Jeter (la pile entière redevient un WorldItem devant le joueur ;
     /// interdit pour la catégorie Quête), Annuler.
     /// </summary>
     public sealed class InventoryUI : MonoBehaviour
@@ -72,6 +73,9 @@ namespace Harmont.UI
         [SerializeField] int menuFontSize = 22;
         [SerializeField] Color menuBackgroundColor = new Color(0.08f, 0.08f, 0.08f, 0.95f);
         [SerializeField] string useLabel = "Utiliser";
+        [SerializeField] string equipLabel = "Porter";
+        [SerializeField] string unequipLabel = "Retirer";
+        [SerializeField] string wornTag = "porté";
         [SerializeField] string examineLabel = "Examiner";
         [SerializeField] string moveLabel = "Déplacer";
         [SerializeField] string dropLabel = "Jeter";
@@ -292,6 +296,11 @@ namespace Harmont.UI
             EnsureMenu();
             _menuStack = stack;
             _menuButtons[ItemAction.Use].gameObject.SetActive(FindUseHandler(stack.Item) != null);
+            ArtifactEquip equip = FindEquip();
+            bool wearable = equip != null && stack.Item is ArtifactData;
+            Button equipButton = _menuButtons[ItemAction.Equip];
+            equipButton.gameObject.SetActive(wearable);
+            if (wearable) equipButton.GetComponentInChildren<Text>().text = equip.IsWorn(stack.Item) ? unequipLabel : equipLabel;
             _menuButtons[ItemAction.Drop].interactable = stack.Item.Category != ItemCategory.Quete;
             LinkMenuNavigation();
 
@@ -321,6 +330,13 @@ namespace Harmont.UI
             {
                 case ItemAction.Use:
                     return UseStack(stack);
+                case ItemAction.Equip:
+                {
+                    ArtifactEquip equip = FindEquip();
+                    bool done = equip != null && stack.Item is ArtifactData artifact && equip.Toggle(artifact);
+                    ShowDetails(_lastSelected);
+                    return done;
+                }
                 case ItemAction.Examine:
                     _examined = stack;
                     ShowDetails(_lastSelected);
@@ -419,6 +435,8 @@ namespace Harmont.UI
             return null;
         }
 
+        ArtifactEquip FindEquip() => inventory != null ? inventory.GetComponentInChildren<ArtifactEquip>() : null;
+
         void ShowRefusal(string message)
         {
             _refusal = message;
@@ -453,6 +471,7 @@ namespace Harmont.UI
             go.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             _menuButtons[ItemAction.Use] = CreateMenuButton(useLabel, () => ChooseAction(ItemAction.Use));
+            _menuButtons[ItemAction.Equip] = CreateMenuButton(equipLabel, () => ChooseAction(ItemAction.Equip));
             _menuButtons[ItemAction.Examine] = CreateMenuButton(examineLabel, () => ChooseAction(ItemAction.Examine));
             _menuButtons[ItemAction.Move] = CreateMenuButton(moveLabel, () => ChooseAction(ItemAction.Move));
             _menuButtons[ItemAction.Drop] = CreateMenuButton(dropLabel, () => ChooseAction(ItemAction.Drop));
@@ -500,6 +519,7 @@ namespace Harmont.UI
         IEnumerable<Button> MenuButtonsInOrder()
         {
             yield return _menuButtons[ItemAction.Use];
+            yield return _menuButtons[ItemAction.Equip];
             yield return _menuButtons[ItemAction.Examine];
             yield return _menuButtons[ItemAction.Move];
             yield return _menuButtons[ItemAction.Drop];
@@ -791,6 +811,8 @@ namespace Harmont.UI
             string text = stack == null ? string.Empty
                 : stack == _examined ? ExamineText(stack)
                 : $"<b>{stack.Item.DisplayName}</b>  x{stack.Amount}  —  {stack.WeightKg:0.0} kg\n{stack.Item.Description}";
+            ArtifactEquip equip = stack != null ? FindEquip() : null;
+            if (equip != null && equip.IsWorn(stack.Item)) text = $"[{wornTag}] {text}";
             if (_moving != null && !_dragging)
                 text = $"Déplacer <b>{_moving.Item.DisplayName}</b> : choisir une case libre (valider l'objet pour annuler)\n{text}";
             if (_refusal != null) text = $"<color=#{ColorUtility.ToHtmlStringRGB(overweightColor)}>{_refusal}</color>\n{text}";

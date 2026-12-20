@@ -5,8 +5,10 @@ base), préfixes SM_ / M_, export FBX Unity (avant -Y Blender = +Z Unity).
 
 Forme : un seul mesh fait de six volumes fermés qui se recouvrent (tête et cou, buste, deux bras,
 deux jambes), chacun lofté d'anneaux horizontaux elliptiques, fermé par un pôle ou une face plane.
-Proportions longues (~1,84 m), bras pendants légèrement écartés, tête en oeuf lisse sans aucun
-trait. Ombrage lisse, triangulé. Pas d'UV : silhouette unie (cible des poussières du Visiteur).
+Mannequin élancé (~1,82 m) : petite tête ovale lisse sans aucun trait, cou fin, épaules tombantes,
+taille marquée, cambrure (poitrine en avant, fessiers en arrière), jambes serrées et effilées,
+bras pendants à peine écartés. Ombrage lisse, triangulé. Pas d'UV : silhouette unie (cible des
+poussières du Visiteur).
 
 Contrôles (échec = code de sortie 1) : triangles dans [TRIS_MIN ; TRIS_MAX], chaque volume fermé
 (aucune arête ouverte ou non manifold), volume signé > 0 (normales vers l'extérieur), hauteur dans
@@ -36,36 +38,43 @@ OUT_FBX = os.path.join(ROOT, "Assets", "_Project", "Art", "Models", "SM_Visitor_
 PREVIEW = os.path.join(ROOT, "Docs", "visitor_preview.png")
 
 NAME = "Visitor_Target"
-TRIS_MIN, TRIS_MAX = 360, 440
+TRIS_MIN, TRIS_MAX = 380, 460
 HEIGHT_MIN, HEIGHT_MAX = 1.75, 1.95
 
 # Volumes : (côtés, anneaux (z, cx, cy, rx, ry), fermeture bas, fermeture haut).
 # Fermeture : ("pole", z) pour un pôle, ("flat",) pour une face plane. Côté droit en x > 0.
-HEAD = (10, [
-    (1.42, 0.0, 0.0, 0.060, 0.060),   # base du cou (dans le buste)
-    (1.56, 0.0, 0.0, 0.055, 0.055),   # haut du cou
-    (1.61, 0.0, -0.01, 0.085, 0.095), # mâchoire
-    (1.71, 0.0, -0.005, 0.095, 0.110),# milieu du crâne
-    (1.80, 0.0, 0.0, 0.070, 0.080),   # sommet
-], ("flat",), ("pole", 1.845))
-TORSO = (12, [
-    (0.92, 0.0, 0.0, 0.170, 0.110),   # hanches
-    (1.06, 0.0, 0.0, 0.140, 0.095),   # taille
-    (1.17, 0.0, 0.0, 0.150, 0.100),   # ventre
-    (1.29, 0.0, 0.0, 0.170, 0.110),   # poitrine
-    (1.43, 0.0, 0.005, 0.200, 0.090), # épaules
-], ("pole", 0.86), ("pole", 1.475))
+# Silhouette de mannequin élancé : petite tête ovale sur un cou fin, épaules tombantes, poitrine
+# en avant, taille marquée, bassin étroit, jambes serrées qui s'affinent jusqu'aux chevilles.
+HEAD = (8, [
+    (1.42, 0.0, 0.005, 0.048, 0.050),    # base du cou (dans le buste)
+    (1.54, 0.0, -0.005, 0.043, 0.045),   # haut du cou, légèrement en avant
+    (1.585, 0.0, -0.020, 0.062, 0.072),  # menton et mâchoire
+    (1.665, 0.0, -0.010, 0.078, 0.094),  # milieu du crâne, le plus large
+    (1.74, 0.0, -0.002, 0.071, 0.086),   # haut du crâne
+    (1.785, 0.0, 0.004, 0.046, 0.056),   # calotte
+], ("flat",), ("pole", 1.805))
+TORSO = (8, [
+    (0.92, 0.0, 0.012, 0.145, 0.098),    # bassin, fessiers en arrière
+    (1.07, 0.0, 0.004, 0.116, 0.080),    # taille
+    (1.21, 0.0, -0.008, 0.142, 0.098),   # côtes
+    (1.32, 0.0, -0.014, 0.160, 0.104),   # poitrine en avant
+    (1.40, 0.0, 0.004, 0.172, 0.076),    # ligne d'épaules
+    (1.45, 0.0, 0.010, 0.095, 0.060),    # trapèzes : épaules tombantes vers le cou
+], ("pole", 0.85), ("pole", 1.48))
 ARM = (6, [
-    (1.39, 0.215, 0.0, 0.050, 0.050),  # épaule (dans le buste)
-    (1.12, 0.245, 0.0, 0.042, 0.042),  # coude
-    (0.86, 0.260, 0.0, 0.032, 0.032),  # poignet
-    (0.80, 0.265, -0.005, 0.020, 0.045),  # main plate
-], ("pole", 0.71), ("pole", 1.43))
+    (1.425, 0.172, 0.004, 0.034, 0.038),  # sommet de l'épaule
+    (1.37, 0.186, 0.004, 0.048, 0.052),   # deltoïde
+    (1.12, 0.214, 0.006, 0.031, 0.033),   # coude
+    (1.03, 0.220, 0.002, 0.036, 0.034),   # avant-bras
+    (0.87, 0.230, -0.004, 0.022, 0.024),  # poignet
+    (0.79, 0.234, -0.010, 0.015, 0.040),  # main plate
+], ("pole", 0.735), ("pole", 1.445))
 LEG = (6, [
-    (0.90, 0.090, 0.0, 0.075, 0.080),  # cuisse (dans le bassin)
-    (0.52, 0.095, 0.0, 0.055, 0.055),  # genou
-    (0.09, 0.095, 0.0, 0.040, 0.040),  # cheville
-    (0.00, 0.095, -0.05, 0.045, 0.100),  # pied, semelle au sol
+    (0.90, 0.078, 0.008, 0.074, 0.080),   # haut de cuisse (dans le bassin)
+    (0.50, 0.068, 0.0, 0.044, 0.048),     # genou
+    (0.36, 0.066, 0.012, 0.047, 0.054),   # mollet
+    (0.08, 0.062, 0.006, 0.028, 0.030),   # cheville
+    (0.00, 0.062, -0.040, 0.034, 0.082),  # pied, semelle au sol
 ], ("flat",), ("pole", 0.95))
 
 

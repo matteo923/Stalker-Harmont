@@ -81,6 +81,18 @@ namespace Harmont.Visitors
         [Tooltip("Durée (s) pour que le vacillement s'installe ou cesse quand il approche ou s'éloigne.")]
         [Min(0.01f)] public float lampFadeTime = 0.6f;
 
+        [Header("Monde : silence")]
+        [Tooltip("En passif ou en observation, les sons d'ambiance baissent quand l'auditeur est à moins de cette distance (m).")]
+        [Min(0f)] public float ambientSilenceRadius = 10f;
+        [Tooltip("Distance (m) à laquelle le silence est complet (volume au plancher).")]
+        [Min(0f)] public float ambientSilenceInnerRadius = 3f;
+        [Tooltip("Volume des sons d'ambiance au plus fort du silence, en fraction de leur volume (0 = muets).")]
+        [Range(0f, 1f)] public float ambientSilenceFloor = 0.05f;
+        [Tooltip("Durée (s) pour que le silence s'installe quand il approche.")]
+        [Min(0.01f)] public float ambientSilenceFadeIn = 1.5f;
+        [Tooltip("Durée (s) pour que les sons reviennent quand il s'éloigne ou disparaît.")]
+        [Min(0.01f)] public float ambientSilenceFadeOut = 2.5f;
+
         [Header("Navigation")]
         [Tooltip("Rayon (m) de recherche du NavMesh autour d'un point voulu.")]
         [Min(0.1f)] public float navMeshSampleRadius = 3f;

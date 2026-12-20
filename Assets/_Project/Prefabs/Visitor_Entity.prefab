@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 7584727301253600842}
   - component: {fileID: 5542480082608087502}
   - component: {fileID: 8121861383453168453}
+  - component: {fileID: 278627445067811082}
   m_Layer: 0
   m_Name: Visitor_Entity
   m_TagString: Untagged
@@ -3409,3 +3410,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f050f842466578443ba488eeb37e7189, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Visitors.VisitorWorldTrigger
+--- !u!114 &278627445067811082
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2699174182457620268}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be1b543578396384098731c188983ec0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Visitors.VisitorAudioPresence

@@ -12,7 +12,7 @@ namespace Harmont.Editor
     /// grise légèrement HDR pour accrocher le bloom) et (ré)écrit Prefabs/Visitor_Entity.prefab :
     /// ParticleSystem de fines poussières en nuage ellipsoïdal à hauteur d'homme, lente rotation
     /// orbitale, turbulence, scintillement par l'alpha, sans ombre ; VisitorVisualController ;
-    /// NavMeshAgent désactivé (activé par l'IA une fois posé sur le NavMesh), VisitorWorldTrigger et VisitorAI relié à
+    /// NavMeshAgent désactivé (activé par l'IA une fois posé sur le NavMesh), VisitorWorldTrigger, VisitorAudioPresence et VisitorAI relié à
     /// ScriptableObjects/Visitors/VisitorConfig.asset (créé s'il est absent).
     /// Le matériau existant garde son GUID. Réexécutable.
     /// </summary>
@@ -79,6 +79,7 @@ namespace Harmont.Editor
 
                 root.AddComponent<VisitorAI>().Initialize(config);
                 root.AddComponent<VisitorWorldTrigger>();
+                root.AddComponent<VisitorAudioPresence>();
 
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
                 if (success)

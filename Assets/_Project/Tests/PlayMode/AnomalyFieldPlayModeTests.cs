@@ -302,6 +302,40 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Artifact_UnderReticleFromItsSide_ShowsPromptAndIsPickedUp()
+        {
+            var spawner = Object.FindAnyObjectByType<ArtifactSpawner>();
+            var interactor = _player.GetComponent<PlayerInteractor>();
+            var inventory = _player.GetComponent<InventoryManager>();
+            Assert.IsNotNull(inventory, "Joueur d'AnomalyField sans inventaire : rien ne peut être ramassé (Tools/Harmont/Build Field).");
+            Assert.Greater(spawner.Pairs.Count, 0, "Le champ doit contenir au moins un artefact.");
+            var (anomaly, artifact) = spawner.Pairs[0];
+            var item = artifact.GetComponent<WorldItem>();
+
+            // Le joueur se tient à 1,2 m de l'artefact, du côté opposé à l'anomalie, et le vise au réticule.
+            Vector3 away = artifact.transform.position - Center(anomaly);
+            away.y = 0f;
+            Teleport(artifact.transform.position + away.normalized * 1.2f);
+            yield return new WaitForSeconds(0.2f);
+            Transform cameraTarget = _player.transform.Find("CameraTarget");
+            Camera camera = _player.GetComponentInChildren<Camera>();
+            Vector3 center = artifact.GetComponent<Collider>().bounds.center;
+            for (int i = 0; i < 20; i++)
+            {
+                cameraTarget.rotation = Quaternion.LookRotation(center - camera.transform.position);
+                yield return null;
+            }
+
+            Assert.AreSame(item, interactor.Current as WorldItem, $"{artifact.name} sous le réticule : « Ramasser » attendu.");
+            StringAssert.Contains(artifact.Artifact.DisplayName, item.Prompt);
+            ArtifactData data = artifact.Artifact;
+            interactor.Current.Interact(_player);
+            yield return null;
+            Assert.AreEqual(1, inventory.Count(data), "L'artefact doit être dans l'inventaire.");
+            Assert.IsTrue(artifact == null, "L'artefact ramassé quitte le sol.");
+        }
+
+        [UnityTest]
         public IEnumerator Retry_RestoresWornArtifact_RepulsorCharges_AndTakenArtifacts()
         {
 #if UNITY_EDITOR
@@ -309,14 +343,7 @@ namespace Harmont.Tests
             var checkpoint = Object.FindAnyObjectByType<Checkpoint>();
             var spawner = Object.FindAnyObjectByType<ArtifactSpawner>();
             var inventory = _player.GetComponent<InventoryManager>();
-            InventoryConfig config = null;
-            if (inventory == null)
-            {
-                // AnomalyField n'ajoute pas d'inventaire au joueur : comme TestRoom, on en ajoute un.
-                config = ScriptableObject.CreateInstance<InventoryConfig>();
-                inventory = _player.AddComponent<InventoryManager>();
-                inventory.Initialize(config);
-            }
+            Assert.IsNotNull(inventory, "Joueur d'AnomalyField sans inventaire (Tools/Harmont/Build Field).");
             var equip = _player.GetComponent<ArtifactEquip>();
             var repulsor = _player.GetComponent<ArtifactRepulsor>();
             Assert.IsNotNull(system, "CheckpointSystem absent d'AnomalyField.");
@@ -364,7 +391,6 @@ namespace Harmont.Tests
             Assert.IsTrue(spawner.Spawned[1] != null, "L'artefact pris après le point de contrôle réapparaît.");
             Assert.Less(Vector3.Distance(secondPosition, spawner.Spawned[1].transform.position), 0.01f);
             Assert.AreSame(secondData, spawner.Spawned[1].Artifact);
-            if (config != null) Object.Destroy(config);
 #else
             Assert.Ignore("Chargement d'asset réservé à l'éditeur.");
             yield break;

@@ -408,7 +408,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>InventoryManager sur l'instance du joueur, relié à InventoryConfig (créé si absent).</summary>
-        static void AddInventory(GameObject player)
+        internal static void AddInventory(GameObject player)
         {
             EnsureFolder(ItemsConfigFolder);
             var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(InventoryConfigPath);

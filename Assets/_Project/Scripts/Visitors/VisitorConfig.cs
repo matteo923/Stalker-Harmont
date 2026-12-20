@@ -71,6 +71,16 @@ namespace Harmont.Visitors
         [Tooltip("Intervalle (s) entre deux recherches de porte ouverte autour de lui.")]
         [Min(0.05f)] public float worldScanInterval = 0.25f;
 
+        [Header("Monde : lampadaires")]
+        [Tooltip("En passif ou en observation, les lampadaires à moins de cette distance (m) faiblissent et vacillent.")]
+        [Min(0f)] public float lampFlickerRadius = 6f;
+        [Tooltip("Intensité au plus faible d'un lampadaire touché, en fraction de son intensité (0,1 = 10 %).")]
+        [Range(0f, 1f)] public float lampDimFactor = 0.1f;
+        [Tooltip("Rythme du vacillement des lampadaires touchés, en variations par seconde.")]
+        [Min(0f)] public float lampFlickerSpeed = 6f;
+        [Tooltip("Durée (s) pour que le vacillement s'installe ou cesse quand il approche ou s'éloigne.")]
+        [Min(0.01f)] public float lampFadeTime = 0.6f;
+
         [Header("Navigation")]
         [Tooltip("Rayon (m) de recherche du NavMesh autour d'un point voulu.")]
         [Min(0.1f)] public float navMeshSampleRadius = 3f;

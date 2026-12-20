@@ -333,6 +333,18 @@ namespace Harmont.Tests
             yield return null;
             Assert.AreEqual(1, inventory.Count(data), "L'artefact doit être dans l'inventaire.");
             Assert.IsTrue(artifact == null, "L'artefact ramassé quitte le sol.");
+
+            // Porté depuis le menu de l'inventaire du HUD : le poids maximal affiché suit le bonus de l'artefact.
+            var ui = Object.FindAnyObjectByType<InventoryUI>(FindObjectsInactive.Include);
+            Assert.IsNotNull(ui, "InventoryUI absente d'AnomalyField.");
+            int slot = -1;
+            foreach (var s in inventory.Stacks) if (s.Item == data) slot = s.Slot;
+            Assert.IsTrue(ui.OpenItemMenu(slot));
+            Assert.IsTrue(ui.ChooseAction(ItemAction.Equip));
+            yield return null;
+            float max = inventory.MaxWeightKg;
+            Assert.AreEqual(inventory.Config.maxWeightKg + data.WornEffect.carryWeightBonusKg, max, 1e-4f);
+            StringAssert.EndsWith($"/ {max:0.0} kg", ui.WeightText, "Le poids maximal affiché doit inclure le bonus porté.");
         }
 
         [UnityTest]

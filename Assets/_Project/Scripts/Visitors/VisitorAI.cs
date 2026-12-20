@@ -34,6 +34,11 @@ namespace Harmont.Visitors
     /// dernière position où il l'a vu ; il le voit s'il est à portée et qu'aucun obstacle ne coupe la ligne.
     /// Sans le voir pendant <see cref="VisitorConfig.chaseLoseSightTime"/>, il est semé et se dissipe.
     /// Au contact, il s'arrête contre lui (<see cref="IsInReach"/>).
+    /// Barrage : en poursuite, tant qu'il voit le joueur, un tirage périodique (<see cref="VisitorConfig.blockChance"/>)
+    /// l'envoie se placer sur le chemin du joueur vers la <see cref="SceneExit"/> la plus proche, quelques mètres
+    /// devant lui, et y tenir la place un moment ; il n'y va que si un contournement praticable reste ouvert autour
+    /// de la zone qu'il occupe, il ne supprime donc jamais toute issue. Le barrage cesse au bout du temps, si le
+    /// joueur s'approche tout près ou s'il est déjà passé ; la poursuite reprend.
     /// Changement de morale (<see cref="MoralManager.OnMoralChanged"/>) : le comportement suit le nouvel état.
     /// En guet caché, la bascule est immédiate ; pendant une apparition, elle attend qu'il se soit effacé ;
     /// pendant une traversée, elle attend la dissipation, après laquelle il reprend le guet au lieu de
@@ -74,6 +79,13 @@ namespace Harmont.Visitors
         bool _shaken;
         float _defaultStoppingDistance;
 
+        bool _blocking;
+        Vector3 _blockPoint;
+        Vector3 _blockExit;
+        float _blockEnd;
+        float _nextBlockDecision;
+        NavMeshPath _path;
+
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
 
@@ -95,6 +107,15 @@ namespace Harmont.Visitors
 
         /// <summary>Secondes depuis qu'il a vu la cible pour la dernière fois (en poursuite).</summary>
         public float TimeSinceSeen => Time.time - _lastSeenTime;
+
+        /// <summary>Vrai quand, en poursuite, il va barrer ou barre la route de la sortie la plus proche.</summary>
+        public bool IsBlocking => _state == VisitorState.Aggressive && _blocking;
+
+        /// <summary>Point où il barre la route (valide quand <see cref="IsBlocking"/>).</summary>
+        public Vector3 BlockPoint => _blockPoint;
+
+        /// <summary>Point du NavMesh de la sortie dont il barre la route (valide quand <see cref="IsBlocking"/>).</summary>
+        public Vector3 BlockExitPoint => _blockExit;
 
         /// <summary>Cible poursuivie ; vide = joueur de la scène.</summary>
         public Transform ChaseTarget
@@ -119,6 +140,7 @@ namespace Harmont.Visitors
             _particles = GetComponent<ParticleSystem>();
             _defaultStoppingDistance = _agent.stoppingDistance;
             _agent.enabled = false;
+            _path = new NavMeshPath();
         }
 
         void Start()
@@ -515,6 +537,8 @@ namespace Harmont.Visitors
             _repathTime = 0f;
             _inReach = false;
             _shaken = false;
+            _blocking = false;
+            _nextBlockDecision = Time.time + config.blockDecisionInterval;
 
             var main = _particles.main;
             main.prewarm = false;
@@ -548,12 +572,176 @@ namespace Harmont.Visitors
 
             _inReach = seen && FlatDistance(target.position, transform.position) <= config.chaseCatchDistance;
 
+            if (!_blocking && seen && Time.time >= _nextBlockDecision)
+            {
+                _nextBlockDecision = Time.time + config.blockDecisionInterval;
+                if (Random.value < config.blockChance) TryBlockExit();
+            }
+            if (_blocking) FaceTargetWhileHolding(target);
+
             if (Time.time < _repathTime) return;
             _repathTime = Time.time + config.chaseRepathInterval;
-            Vector3 goal = _lastKnownTarget;
-            if (NavMesh.SamplePosition(goal, out NavMeshHit hit, config.navMeshSampleRadius, NavMesh.AllAreas))
+            if (_blocking && ShouldEndBlock(target.position)) _blocking = false;
+            Vector3 goal = _blocking ? _blockPoint : _lastKnownTarget;
+            if (!_blocking
+                && NavMesh.SamplePosition(goal, out NavMeshHit hit, config.navMeshSampleRadius, NavMesh.AllAreas))
                 goal = hit.position;
             _agent.SetDestination(goal);
+        }
+
+        /// <summary>
+        /// Tente aussitôt (sans tirage) d'aller barrer la route entre la cible et la sortie de scène
+        /// (<see cref="SceneExit"/>) la plus proche par le NavMesh : il se place sur ce chemin, devant la cible,
+        /// seulement si un contournement praticable reste ouvert autour de lui. Vrai si un barrage est lancé.
+        /// </summary>
+        public bool TryBlockExit()
+        {
+            if (_state != VisitorState.Aggressive || !_agent.enabled) return false;
+            Transform target = ResolveChaseTarget();
+            if (target == null || !TryPlanBlock(target.position, out Vector3 point, out Vector3 exit)) return false;
+            if (!NavMesh.CalculatePath(transform.position, point, NavMesh.AllAreas, _path)
+                || _path.status != NavMeshPathStatus.PathComplete) return false;
+
+            _blocking = true;
+            _blockPoint = point;
+            _blockExit = exit;
+            // Le temps d'y aller, puis le temps de tenir la place.
+            _blockEnd = Time.time + PathLength(_path.corners) / config.chaseSpeed + config.blockHoldTime;
+            _repathTime = 0f;
+            _agent.SetDestination(point);
+            return true;
+        }
+
+        /// <summary>Fin du barrage : temps écoulé, cible tout près de lui, ou déjà passée (plus près de la sortie).</summary>
+        bool ShouldEndBlock(Vector3 targetPos)
+        {
+            if (Time.time >= _blockEnd) return true;
+            if (FlatDistance(targetPos, transform.position) <= config.blockRadius) return true;
+            if (!TryPathLength(targetPos, _blockExit, out float targetToExit)) return true;
+            return !TryPathLength(_blockPoint, _blockExit, out float blockToExit) || targetToExit < blockToExit;
+        }
+
+        void FaceTargetWhileHolding(Transform target)
+        {
+            if (_agent.pathPending || _agent.remainingDistance > config.arrivalTolerance) return;
+            Vector3 toTarget = Flat(target.position - transform.position);
+            if (toTarget.sqrMagnitude < 1e-4f) return;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation,
+                Quaternion.LookRotation(toTarget, Vector3.up), config.chaseAngularSpeed * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Point de barrage sur le chemin de la cible vers la sortie la plus proche : à
+        /// <see cref="VisitorConfig.blockAheadDistance"/> devant elle, assez loin d'elle et de la sortie,
+        /// et autour duquel un contournement reste possible.
+        /// </summary>
+        bool TryPlanBlock(Vector3 targetPos, out Vector3 point, out Vector3 exit)
+        {
+            point = exit = default;
+            if (!NavMesh.SamplePosition(targetPos, out NavMeshHit onTarget, config.navMeshSampleRadius,
+                    NavMesh.AllAreas)) return false;
+            Vector3 from = onTarget.position;
+
+            Vector3[] route = null;
+            float routeLength = float.MaxValue;
+            foreach (SceneExit sceneExit in FindObjectsByType<SceneExit>())
+            {
+                if (!sceneExit.isActiveAndEnabled || !TrySampleExit(sceneExit, out Vector3 e)) continue;
+                if (!NavMesh.CalculatePath(from, e, NavMesh.AllAreas, _path)
+                    || _path.status != NavMeshPathStatus.PathComplete) continue;
+                Vector3[] corners = _path.corners;
+                float length = PathLength(corners);
+                if (length >= routeLength) continue;
+                route = corners;
+                routeLength = length;
+                exit = e;
+            }
+            if (route == null) return false;
+
+            float ahead = Mathf.Min(config.blockAheadDistance, routeLength - config.blockMinExitDistance);
+            if (ahead < config.blockRadius + config.chaseCatchDistance) return false; // trop près de la sortie
+            if (!NavMesh.SamplePosition(PointAlong(route, ahead), out NavMeshHit onRoute, config.blockBypassWidth,
+                    NavMesh.AllAreas)) return false;
+            point = onRoute.position;
+            if (FlatDistance(point, from) < config.blockRadius || FlatDistance(point, exit) < config.blockRadius)
+                return false;
+            return HasBypass(from, point, exit);
+        }
+
+        bool TrySampleExit(SceneExit sceneExit, out Vector3 point)
+        {
+            point = default;
+            if (NavMesh.SamplePosition(sceneExit.transform.position, out NavMeshHit hit, config.navMeshSampleRadius,
+                    NavMesh.AllAreas)
+                || NavMesh.SamplePosition(sceneExit.SpawnPosition, out hit, config.navMeshSampleRadius,
+                    NavMesh.AllAreas))
+            {
+                point = hit.position;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Vrai s'il existe, autour de la zone barrée (rayon <see cref="VisitorConfig.blockRadius"/>), un point de
+        /// passage du NavMesh par lequel la cible rejoint la sortie sans jamais entrer dans cette zone.
+        /// </summary>
+        bool HasBypass(Vector3 from, Vector3 block, Vector3 exit)
+        {
+            const int directions = 8;
+            float r = config.blockRadius;
+            float offset = r + config.blockBypassWidth;
+            for (int i = 0; i < directions; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, i * 360f / directions, 0f) * Vector3.forward;
+                if (!NavMesh.SamplePosition(block + dir * offset, out NavMeshHit hit, config.blockBypassWidth * 0.5f,
+                        NavMesh.AllAreas)) continue;
+                if (FlatDistance(hit.position, block) < r) continue;
+                if (PathAvoids(from, hit.position, block, r) && PathAvoids(hit.position, exit, block, r))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Chemin complet de <paramref name="a"/> à <paramref name="b"/> restant hors du disque donné.</summary>
+        bool PathAvoids(Vector3 a, Vector3 b, Vector3 center, float radius)
+        {
+            if (!NavMesh.CalculatePath(a, b, NavMesh.AllAreas, _path)
+                || _path.status != NavMeshPathStatus.PathComplete) return false;
+            Vector3[] corners = _path.corners;
+            if (corners.Length == 0) return false;
+            if (corners.Length == 1) return FlatDistance(corners[0], center) >= radius;
+            for (int i = 1; i < corners.Length; i++)
+                if (FlatSegmentDistance(center, corners[i - 1], corners[i]) < radius) return false;
+            return true;
+        }
+
+        bool TryPathLength(Vector3 a, Vector3 b, out float length)
+        {
+            length = 0f;
+            if (!NavMesh.CalculatePath(a, b, NavMesh.AllAreas, _path)
+                || _path.status != NavMeshPathStatus.PathComplete) return false;
+            length = PathLength(_path.corners);
+            return true;
+        }
+
+        static float PathLength(Vector3[] corners)
+        {
+            float length = 0f;
+            for (int i = 1; i < corners.Length; i++) length += Vector3.Distance(corners[i - 1], corners[i]);
+            return length;
+        }
+
+        static Vector3 PointAlong(Vector3[] corners, float distance)
+        {
+            for (int i = 1; i < corners.Length; i++)
+            {
+                float segment = Vector3.Distance(corners[i - 1], corners[i]);
+                if (distance <= segment)
+                    return Vector3.Lerp(corners[i - 1], corners[i], segment > 1e-6f ? distance / segment : 0f);
+                distance -= segment;
+            }
+            return corners[corners.Length - 1];
         }
 
         /// <summary>La cible est à portée et rien ne coupe la ligne entre son regard et elle.</summary>

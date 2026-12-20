@@ -4,6 +4,7 @@ using Harmont.Morale;
 using Harmont.Visitors;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 #if UNITY_EDITOR
@@ -175,6 +176,92 @@ namespace Harmont.Tests
                 Assert.IsTrue(_visitor == null || _visitor.WasShaken, $"En courant, elle doit le semer (après {elapsed:F1} s).");
                 Assert.IsTrue(_visitor == null || _visitor.State != VisitorState.Aggressive, "Semé : il se dissipe.");
             }
+        }
+
+        /// <summary>
+        /// Une sortie de scène au nord de la cour, la cible au sud : le Visiteur va se placer sur son chemin
+        /// vers la sortie ; arrivé, il coupe la route directe, et un contournement hors de sa zone reste ouvert.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Block_CutsRouteToNearestExit_LeavesBypass()
+        {
+            var target = new GameObject("ChaseTarget").transform;
+            target.position = new Vector3(0f, 0f, -10f);
+            var exitGo = new GameObject("TestExit");
+            exitGo.transform.position = new Vector3(0f, 0f, 20f);
+            exitGo.AddComponent<BoxCollider>().size = new Vector3(2f, 2f, 1f);
+            exitGo.AddComponent<SceneExit>();
+            SceneManager.MoveGameObjectToScene(target.gameObject, _scene);
+            SceneManager.MoveGameObjectToScene(exitGo, _scene);
+            Physics.SyncTransforms();
+
+            _visitor.ChaseTarget = target;
+            SetMoral(50f);
+            yield return null;
+            SetMoral(20f);
+            yield return null;
+            Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite.");
+            var agent = _visitor.GetComponent<NavMeshAgent>();
+            Assert.IsTrue(agent.Warp(new Vector3(12f, 0f, -10f)));
+
+            Assert.IsTrue(_visitor.TryBlockExit(), "Il doit trouver où barrer la route.");
+            Assert.IsTrue(_visitor.IsBlocking);
+            Assert.Less(Vector3.Distance(_visitor.BlockExitPoint, exitGo.transform.position), 1.5f, "Route de la sortie.");
+
+            Time.timeScale = 4f;
+            float elapsed = 0f;
+            while (elapsed < 20f && _visitor.IsBlocking
+                   && Flat(_visitor.transform.position - _visitor.BlockPoint).magnitude > 0.6f)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            Time.timeScale = 1f;
+            Assert.IsTrue(_visitor.IsBlocking, $"Il tient le barrage (après {elapsed:F1} s).");
+
+            VisitorConfig config = _visitor.Config;
+            Vector3 visitor = _visitor.transform.position;
+            Vector3 from = Sample(target.position);
+            Vector3 exit = _visitor.BlockExitPoint;
+            Assert.Less(Flat(visitor - _visitor.BlockPoint).magnitude, 0.7f, "Arrivé au point de barrage.");
+
+            // Il coupe la route : le chemin direct vers la sortie passe dans sa zone.
+            Assert.IsFalse(PathAvoids(from, exit, visitor, config.blockRadius), "Le chemin direct doit être coupé.");
+            Assert.Less(Flat(visitor - from).magnitude, Flat(exit - from).magnitude, "Il est entre la cible et la sortie.");
+
+            // Un contournement reste possible autour de lui.
+            bool bypass = false;
+            for (int i = 0; i < 16 && !bypass; i++)
+            {
+                Vector3 side = visitor + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward
+                    * (config.blockRadius + config.blockBypassWidth);
+                if (!NavMesh.SamplePosition(side, out NavMeshHit hit, 0.5f, NavMesh.AllAreas)) continue;
+                bypass = PathAvoids(from, hit.position, visitor, config.blockRadius)
+                         && PathAvoids(hit.position, exit, visitor, config.blockRadius);
+            }
+            Assert.IsTrue(bypass, "Un contournement doit rester ouvert.");
+        }
+
+        static Vector3 Sample(Vector3 p)
+        {
+            Assert.IsTrue(NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas));
+            return hit.position;
+        }
+
+        static bool PathAvoids(Vector3 a, Vector3 b, Vector3 center, float radius)
+        {
+            var path = new NavMeshPath();
+            if (!NavMesh.CalculatePath(a, b, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+                return false;
+            Vector3[] c = path.corners;
+            for (int i = 1; i < c.Length; i++)
+            {
+                Vector3 ab = Flat(c[i] - c[i - 1]);
+                Vector3 ap = Flat(center - c[i - 1]);
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude) : 0f;
+                if ((ap - ab * t).magnitude < radius) return false;
+            }
+            return true;
         }
 
         void SetMoral(float score) => _moral.ModifyMoral(score - _moral.Score, "test");

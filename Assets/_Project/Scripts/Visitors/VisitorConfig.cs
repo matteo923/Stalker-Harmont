@@ -89,6 +89,22 @@ namespace Harmont.Visitors
         [Tooltip("Intervalle (s) entre deux recalculs du chemin vers le joueur.")]
         [Min(0.02f)] public float chaseRepathInterval = 0.2f;
 
+        [Header("Agressif : barrage")]
+        [Tooltip("Intervalle (s) entre deux tirages, en poursuite, pour aller barrer la sortie la plus proche.")]
+        [Min(0.1f)] public float blockDecisionInterval = 4f;
+        [Tooltip("Chance (0 à 1) qu'un tirage l'envoie barrer la route de la sortie, s'il voit le joueur.")]
+        [Range(0f, 1f)] public float blockChance = 0.35f;
+        [Tooltip("Distance (m, le long du chemin) devant le joueur, vers la sortie, où il se place.")]
+        [Min(0.5f)] public float blockAheadDistance = 6f;
+        [Tooltip("Distance minimale (m, le long du chemin) entre le point de barrage et la sortie.")]
+        [Min(0f)] public float blockMinExitDistance = 3f;
+        [Tooltip("Rayon (m, au sol) de la zone qu'il occupe : la route qui y passe est coupée.")]
+        [Min(0.1f)] public float blockRadius = 2f;
+        [Tooltip("Largeur (m) d'un passage praticable autour de la zone barrée ; sans un tel contournement, il ne barre pas.")]
+        [Min(0.1f)] public float blockBypassWidth = 1.2f;
+        [Tooltip("Durée (s) pendant laquelle il tient le barrage une fois arrivé, avant de reprendre la poursuite.")]
+        [Min(0f)] public float blockHoldTime = 6f;
+
         [Header("Monde : portes")]
         [Tooltip("En passif ou en observation, il ferme une porte ouverte à moins de cette distance (m).")]
         [Min(0f)] public float doorCloseRadius = 6f;
@@ -147,6 +163,7 @@ namespace Harmont.Visitors
             observeDistanceMax = Mathf.Max(observeDistanceMin, observeDistanceMax);
             observeRetreatDistance = Mathf.Min(observeRetreatDistance, observeDistanceMin);
             chaseSpawnDistanceMax = Mathf.Max(chaseSpawnDistanceMin, chaseSpawnDistanceMax);
+            blockMinExitDistance = Mathf.Max(blockMinExitDistance, blockRadius);
         }
     }
 }

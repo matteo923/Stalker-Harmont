@@ -1,5 +1,6 @@
 using Harmont.Core;
 using Harmont.Morale;
+using Harmont.Player;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -11,6 +12,7 @@ namespace Harmont.Visitors
         Idle,
         Passive,
         Observing,
+        Aggressive,
         Dissipating,
         Gone
     }
@@ -27,10 +29,16 @@ namespace Harmont.Visitors
     /// et se replace s'il en sort. Quand un <see cref="NoiseEmitted"/> lui parvient (boulon, course...), il
     /// apparaît au loin dans le champ, immobile, et fixe le joueur un moment, puis s'efface et reprend le guet.
     /// Il s'efface aussitôt si l'observateur s'approche trop.
+    /// Aggressive (morale basse) : il se forme à quelque distance du joueur et le poursuit sur le NavMesh à
+    /// <see cref="VisitorConfig.chaseSpeed"/> (plus vite que la marche, moins vite que la course), vers la
+    /// dernière position où il l'a vu ; il le voit s'il est à portée et qu'aucun obstacle ne coupe la ligne.
+    /// Sans le voir pendant <see cref="VisitorConfig.chaseLoseSightTime"/>, il est semé et se dissipe.
+    /// Au contact, il s'arrête contre lui (<see cref="IsInReach"/>).
     /// Changement de morale (<see cref="MoralManager.OnMoralChanged"/>) : le comportement suit le nouvel état.
     /// En guet caché, la bascule est immédiate ; pendant une apparition, elle attend qu'il se soit effacé ;
     /// pendant une traversée, elle attend la dissipation, après laquelle il reprend le guet au lieu de
-    /// disparaître si la morale le demande.
+    /// disparaître si la morale le demande (ou reprend la poursuite, sauf s'il vient d'être semé) ; en
+    /// poursuite, une morale remontée le fait se dissiper.
     /// L'agent est désactivé dans le prefab et activé seulement une fois posé sur le NavMesh.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(ParticleSystem))]
@@ -41,6 +49,9 @@ namespace Harmont.Visitors
 
         [Tooltip("Observateur dont le Visiteur traverse le champ de vision (vide = caméra principale).")]
         [SerializeField] Transform viewer;
+
+        [Tooltip("Cible poursuivie en morale basse (vide = joueur, PlayerMotor de la scène).")]
+        [SerializeField] Transform chaseTarget;
 
         NavMeshAgent _agent;
         ParticleSystem _particles;
@@ -56,6 +67,13 @@ namespace Harmont.Visitors
         bool _listening;
         MoralManager _moral;
 
+        float _lastSeenTime;
+        Vector3 _lastKnownTarget;
+        float _repathTime;
+        bool _inReach;
+        bool _shaken;
+        float _defaultStoppingDistance;
+
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
 
@@ -68,6 +86,22 @@ namespace Harmont.Visitors
 
         /// <summary>Vrai quand, en observation, il est apparu et fixe le joueur.</summary>
         public bool IsStaring => _state == VisitorState.Observing && _observePhase == ObservePhase.Staring;
+
+        /// <summary>Vrai quand, en poursuite, il a rattrapé la cible.</summary>
+        public bool IsInReach => _state == VisitorState.Aggressive && _inReach;
+
+        /// <summary>Vrai si la dernière poursuite s'est terminée parce que la cible l'a semé.</summary>
+        public bool WasShaken => _shaken;
+
+        /// <summary>Secondes depuis qu'il a vu la cible pour la dernière fois (en poursuite).</summary>
+        public float TimeSinceSeen => Time.time - _lastSeenTime;
+
+        /// <summary>Cible poursuivie ; vide = joueur de la scène.</summary>
+        public Transform ChaseTarget
+        {
+            get => chaseTarget;
+            set => chaseTarget = value;
+        }
 
         /// <summary>Observateur ; vide = caméra principale.</summary>
         public Transform Viewer
@@ -83,6 +117,7 @@ namespace Harmont.Visitors
         {
             _agent = GetComponent<NavMeshAgent>();
             _particles = GetComponent<ParticleSystem>();
+            _defaultStoppingDistance = _agent.stoppingDistance;
             _agent.enabled = false;
         }
 
@@ -111,6 +146,9 @@ namespace Harmont.Visitors
             if (_state == VisitorState.Observing && _observePhase == ObservePhase.Hidden
                 && StateFor(moralState) != VisitorState.Observing)
                 EnterState(StateFor(moralState));
+            // En poursuite, une morale remontée le fait se dissiper.
+            else if (_state == VisitorState.Aggressive && StateFor(moralState) != VisitorState.Aggressive)
+                EnterState(VisitorState.Dissipating);
         }
 
         void Update()
@@ -119,6 +157,7 @@ namespace Harmont.Visitors
             {
                 case VisitorState.Passive: TickPassive(); break;
                 case VisitorState.Observing: TickObserving(); break;
+                case VisitorState.Aggressive: TickAggressive(); break;
                 case VisitorState.Dissipating: TickDissipating(); break;
             }
         }
@@ -130,8 +169,7 @@ namespace Harmont.Visitors
             {
                 case MoralState.High: return VisitorState.Passive;
                 case MoralState.Medium: return VisitorState.Observing;
-                // Morale basse : état propre à venir ; passif en attendant.
-                default: return VisitorState.Passive;
+                default: return VisitorState.Aggressive;
             }
         }
 
@@ -150,6 +188,10 @@ namespace Harmont.Visitors
             {
                 case VisitorState.Observing:
                     if (!BeginObserving())
+                        EnterState(VisitorState.Gone);
+                    break;
+                case VisitorState.Aggressive:
+                    if (!BeginAggressive())
                         EnterState(VisitorState.Gone);
                     break;
                 case VisitorState.Passive:
@@ -192,6 +234,7 @@ namespace Harmont.Visitors
             _agent.enabled = true;
             if (!_agent.isOnNavMesh && !_agent.Warp(_crossingStart))
                 return false;
+            _agent.stoppingDistance = _defaultStoppingDistance;
             _agent.speed = config.passiveSpeed;
             _agent.angularSpeed = config.passiveAngularSpeed;
             _agent.acceleration = config.passiveAcceleration;
@@ -437,13 +480,136 @@ namespace Harmont.Visitors
                 toEye.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toEye, Vector3.up) : transform.rotation);
         }
 
+        // ---------- Aggressive ----------
+
+        bool BeginAggressive()
+        {
+            Transform target = ResolveChaseTarget();
+            if (target == null)
+            {
+                Debug.LogWarning("[Visitors] Aggressive : aucune cible (ni chaseTarget ni PlayerMotor).", this);
+                return false;
+            }
+            if (!TryFindChaseSpawn(target.position, out Vector3 spawn))
+            {
+                Debug.LogWarning("[Visitors] Aggressive : aucun point de départ sur le NavMesh.", this);
+                return false;
+            }
+
+            Vector3 toTarget = Flat(target.position - spawn);
+            transform.SetPositionAndRotation(spawn,
+                toTarget.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toTarget, Vector3.up) : transform.rotation);
+            _agent.enabled = true;
+            if (!_agent.isOnNavMesh && !_agent.Warp(spawn))
+                return false;
+            _agent.speed = config.chaseSpeed;
+            _agent.angularSpeed = config.chaseAngularSpeed;
+            _agent.acceleration = config.chaseAcceleration;
+            // S'arrête un peu en deçà de la portée pour l'atteindre malgré le retard du chemin.
+            _agent.stoppingDistance = config.chaseCatchDistance * 0.5f;
+            _agent.isStopped = false;
+
+            // Il sait où est la cible en se formant ; le décompte pour le semer part de là.
+            _lastSeenTime = Time.time;
+            _lastKnownTarget = target.position;
+            _repathTime = 0f;
+            _inReach = false;
+            _shaken = false;
+
+            var main = _particles.main;
+            main.prewarm = false;
+            _particles.Play(true);
+            return true;
+        }
+
+        void TickAggressive()
+        {
+            Transform target = ResolveChaseTarget();
+            if (target == null)
+            {
+                EnterState(VisitorState.Dissipating);
+                return;
+            }
+
+            bool seen = CanSee(target);
+            if (seen)
+            {
+                _lastSeenTime = Time.time;
+                _lastKnownTarget = target.position;
+            }
+            else if (Time.time - _lastSeenTime >= config.chaseLoseSightTime)
+            {
+                // Semé : il a perdu la cible de vue trop longtemps.
+                _shaken = true;
+                _inReach = false;
+                EnterState(VisitorState.Dissipating);
+                return;
+            }
+
+            _inReach = seen && FlatDistance(target.position, transform.position) <= config.chaseCatchDistance;
+
+            if (Time.time < _repathTime) return;
+            _repathTime = Time.time + config.chaseRepathInterval;
+            Vector3 goal = _lastKnownTarget;
+            if (NavMesh.SamplePosition(goal, out NavMeshHit hit, config.navMeshSampleRadius, NavMesh.AllAreas))
+                goal = hit.position;
+            _agent.SetDestination(goal);
+        }
+
+        /// <summary>La cible est à portée et rien ne coupe la ligne entre son regard et elle.</summary>
+        bool CanSee(Transform target)
+        {
+            Vector3 eye = transform.position + Vector3.up * config.chaseEyeHeight;
+            Vector3 aim = target.position + Vector3.up * config.chaseTargetHeight;
+            if ((aim - eye).sqrMagnitude > config.chaseSightRange * config.chaseSightRange) return false;
+            if (!Physics.Linecast(eye, aim, out RaycastHit hit, config.chaseSightMask, QueryTriggerInteraction.Ignore))
+                return true;
+            return hit.transform == target || hit.transform.IsChildOf(target);
+        }
+
+        /// <summary>Point du NavMesh à distance de départ de la cible, d'où un chemin complet la rejoint.</summary>
+        bool TryFindChaseSpawn(Vector3 targetPos, out Vector3 spawn)
+        {
+            spawn = default;
+            if (!NavMesh.SamplePosition(targetPos, out NavMeshHit onTarget, config.navMeshSampleRadius,
+                    NavMesh.AllAreas)) return false;
+            var path = new NavMeshPath();
+            for (int i = 0; i < config.observePlanAttempts; i++)
+            {
+                float distance = Random.Range(config.chaseSpawnDistanceMin, config.chaseSpawnDistanceMax);
+                Vector3 candidate = targetPos
+                                    + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * distance;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, config.navMeshSampleRadius,
+                        NavMesh.AllAreas)) continue;
+                float d = FlatDistance(targetPos, hit.position);
+                if (d < config.chaseSpawnDistanceMin || d > config.chaseSpawnDistanceMax) continue;
+                if (!NavMesh.CalculatePath(hit.position, onTarget.position, NavMesh.AllAreas, path)
+                    || path.status != NavMeshPathStatus.PathComplete) continue;
+                spawn = hit.position;
+                return true;
+            }
+            return false;
+        }
+
+        Transform ResolveChaseTarget()
+        {
+            if (chaseTarget == null)
+            {
+                PlayerMotor player = FindAnyObjectByType<PlayerMotor>();
+                if (player != null) chaseTarget = player.transform;
+            }
+            return chaseTarget;
+        }
+
         // ---------- Dissipating ----------
 
         void TickDissipating()
         {
             if (_particles.particleCount > 0 && Time.time < _dissipateEnd) return;
-            // Après une traversée, la morale a pu passer en observation : il reprend le guet.
-            EnterState(DesiredState() == VisitorState.Observing ? VisitorState.Observing : VisitorState.Gone);
+            // La morale a pu changer pendant ce temps : il reprend le guet, ou la poursuite s'il n'a pas été semé.
+            VisitorState next = DesiredState();
+            bool resume = next == VisitorState.Observing || (next == VisitorState.Aggressive && !_shaken);
+            EnterState(resume ? next : VisitorState.Gone);
         }
 
         // ---------- Outils ----------

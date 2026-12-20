@@ -63,6 +63,32 @@ namespace Harmont.Visitors
         [Tooltip("Si l'observateur s'approche à moins de cette distance (m, au sol), il s'efface aussitôt.")]
         [Min(0f)] public float observeRetreatDistance = 12f;
 
+        [Header("Agressif : poursuite")]
+        [Tooltip("Vitesse de poursuite (m/s) : plus vite que la marche du joueur, moins vite que sa course.")]
+        [Min(0.1f)] public float chaseSpeed = 1.8f;
+        [Tooltip("Vitesse de rotation de l'agent en poursuite (°/s).")]
+        [Min(1f)] public float chaseAngularSpeed = 360f;
+        [Tooltip("Accélération de l'agent en poursuite (m/s²).")]
+        [Min(0.1f)] public float chaseAcceleration = 4f;
+        [Tooltip("Durée (s) sans voir le joueur au bout de laquelle il est semé et se dissipe.")]
+        [Min(0.1f)] public float chaseLoseSightTime = 8f;
+        [Tooltip("Au-delà de cette distance (m), il ne voit plus le joueur, même à découvert.")]
+        [Min(1f)] public float chaseSightRange = 30f;
+        [Tooltip("Hauteur (m) de son regard au-dessus de sa position.")]
+        [Min(0f)] public float chaseEyeHeight = 1.6f;
+        [Tooltip("Hauteur (m) visée sur le joueur pour savoir s'il le voit.")]
+        [Min(0f)] public float chaseTargetHeight = 1.2f;
+        [Tooltip("Couches qui bloquent sa vue (le joueur doit en faire partie pour être vu).")]
+        public LayerMask chaseSightMask = ~0;
+        [Tooltip("Distance minimale (m, au sol) au joueur du point où il se forme pour la poursuite.")]
+        [Min(1f)] public float chaseSpawnDistanceMin = 14f;
+        [Tooltip("Distance maximale (m, au sol) au joueur du point où il se forme pour la poursuite.")]
+        [Min(1f)] public float chaseSpawnDistanceMax = 20f;
+        [Tooltip("Distance (m, au sol) à laquelle il a rattrapé le joueur et s'arrête contre lui.")]
+        [Min(0.1f)] public float chaseCatchDistance = 1.2f;
+        [Tooltip("Intervalle (s) entre deux recalculs du chemin vers le joueur.")]
+        [Min(0.02f)] public float chaseRepathInterval = 0.2f;
+
         [Header("Monde : portes")]
         [Tooltip("En passif ou en observation, il ferme une porte ouverte à moins de cette distance (m).")]
         [Min(0f)] public float doorCloseRadius = 6f;
@@ -120,6 +146,7 @@ namespace Harmont.Visitors
             passiveRetreatDistance = Mathf.Min(passiveRetreatDistance, passiveMinViewerDistance);
             observeDistanceMax = Mathf.Max(observeDistanceMin, observeDistanceMax);
             observeRetreatDistance = Mathf.Min(observeRetreatDistance, observeDistanceMin);
+            chaseSpawnDistanceMax = Mathf.Max(chaseSpawnDistanceMin, chaseSpawnDistanceMax);
         }
     }
 }

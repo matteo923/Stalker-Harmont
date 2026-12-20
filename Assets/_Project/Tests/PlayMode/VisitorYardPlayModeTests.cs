@@ -97,7 +97,7 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator MoraleLow_WhileLurking_SwitchesToPassive()
+        public IEnumerator MoraleLow_WhileLurking_SwitchesToChase()
         {
             SetMoral(50f);
             yield return null;
@@ -105,7 +105,76 @@ namespace Harmont.Tests
 
             SetMoral(20f);
             yield return null;
-            Assert.AreEqual(VisitorState.Passive, _visitor.State, "Morale basse : passif en attendant son état propre.");
+            Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite aussitôt.");
+            Assert.IsTrue(_visitor.GetComponent<ParticleSystem>().isEmitting, "Le nuage se forme pour la poursuite.");
+        }
+
+        [UnityTest]
+        public IEnumerator Chase_Walking_VisitorCatchesUp()
+        {
+            yield return RunChaseCourse(walk: true);
+        }
+
+        [UnityTest]
+        public IEnumerator Chase_Running_BreakingSight_ShakesVisitorOff()
+        {
+            yield return RunChaseCourse(walk: false);
+        }
+
+        /// <summary>
+        /// La cible fuit le long du mur nord (36 m vers l'est) puis tourne vers le sud derrière un écran qui
+        /// coupe la vue ; le Visiteur part 4 m derrière elle. Marcher : il la rattrape avant le virage.
+        /// Courir : elle disparaît derrière l'écran assez loin devant lui pour le semer.
+        /// </summary>
+        IEnumerator RunChaseCourse(bool walk)
+        {
+            var target = new GameObject("ChaseTarget").transform;
+            Vector3 corner = new Vector3(18f, 0f, 18f);
+            target.position = new Vector3(-18f, 0f, 18f);
+            var screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            screen.name = "SightScreen";
+            screen.transform.position = new Vector3(-4.5f, 1.5f, 16f); // de x = -24 à x = 15
+            screen.transform.localScale = new Vector3(39f, 3f, 0.5f);
+            SceneManager.MoveGameObjectToScene(target.gameObject, _scene);
+            SceneManager.MoveGameObjectToScene(screen, _scene);
+            Physics.SyncTransforms();
+
+            _visitor.ChaseTarget = target;
+            SetMoral(50f);
+            yield return null;
+            SetMoral(20f);
+            yield return null;
+            Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite.");
+            Assert.IsTrue(_visitor.GetComponent<UnityEngine.AI.NavMeshAgent>().Warp(new Vector3(-22f, 0f, 18f)));
+
+            float speed = walk ? 1.6f : 3.6f; // PlayerMotorConfig : marche et course
+            Time.timeScale = 4f;
+            bool caught = false;
+            float elapsed = 0f;
+            while (elapsed < 40f && _visitor != null && _visitor.State == VisitorState.Aggressive)
+            {
+                float step = speed * Time.deltaTime;
+                Vector3 p = target.position;
+                if (p.x < corner.x) p.x = Mathf.Min(corner.x, p.x + step);
+                else p.z = Mathf.Max(-18f, p.z - step);
+                target.position = p;
+                elapsed += Time.deltaTime;
+                if (_visitor.IsInReach) { caught = true; break; }
+                yield return null;
+            }
+            Time.timeScale = 1f;
+
+            if (walk)
+            {
+                Assert.IsTrue(caught, $"À la marche, il doit la rattraper (après {elapsed:F1} s).");
+                Assert.Less(target.position.x, corner.x, "Rattrapée avant le virage.");
+            }
+            else
+            {
+                Assert.IsFalse(caught, "En courant, il ne doit pas la rattraper.");
+                Assert.IsTrue(_visitor == null || _visitor.WasShaken, $"En courant, elle doit le semer (après {elapsed:F1} s).");
+                Assert.IsTrue(_visitor == null || _visitor.State != VisitorState.Aggressive, "Semé : il se dissipe.");
+            }
         }
 
         void SetMoral(float score) => _moral.ModifyMoral(score - _moral.Score, "test");

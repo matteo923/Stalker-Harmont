@@ -10,7 +10,9 @@ namespace Harmont.Editor
     /// <summary>
     /// Build local pour l'OS courant dans Builds/Harmont_&lt;sprint&gt;/ (build de développement :
     /// Builds/Harmont_&lt;sprint&gt;_Dev/). Menus Tools/Harmont/Build Local et Build Local (Dev), ou en ligne de commande :
-    /// <c>Unity -batchmode -quit -projectPath . -executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint S02] [-development]</c>
+    /// <c>Unity -batchmode -quit -projectPath . -executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint S02] [-development] [-startScene Test_Visitor]</c>
+    /// <c>-startScene</c> (ou le menu Build Visitor Test (Dev)) place une scène de la liste en tête, le temps de ce build
+    /// seulement, dans Builds/Harmont_&lt;sprint&gt;[_Dev]_&lt;scène&gt;/.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class BuildScript
@@ -23,6 +25,9 @@ namespace Harmont.Editor
         const string DefaultSprint = "S08";
         const string SprintArgument = "-sprint";
         const string DevelopmentArgument = "-development";
+        const string StartSceneArgument = "-startScene";
+        const string VisitorTestMenuPath = "Tools/Harmont/Build Visitor Test (Dev)";
+        const string VisitorTestScene = "Test_Visitor";
 
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
         public static System.Collections.Generic.IReadOnlyList<string> SceneList => Scenes;
@@ -33,6 +38,7 @@ namespace Harmont.Editor
             "Assets/_Project/Scenes/AnomalyField.unity",
             "Assets/_Project/Scenes/TestRoom.unity",
             "Assets/_Project/Scenes/Dev_Look.unity",
+            "Assets/_Project/Scenes/Test_Visitor.unity",
         };
 
         [MenuItem(MenuPath)]
@@ -41,9 +47,12 @@ namespace Harmont.Editor
         [MenuItem(DevMenuPath)]
         static void BuildDevFromMenu() => BuildAndReveal(true);
 
-        static void BuildAndReveal(bool development)
+        [MenuItem(VisitorTestMenuPath)]
+        static void BuildVisitorTestFromMenu() => BuildAndReveal(true, VisitorTestScene);
+
+        static void BuildAndReveal(bool development, string startScene = null)
         {
-            BuildReport report = Build(DefaultSprint, development);
+            BuildReport report = Build(DefaultSprint, development, startScene);
             if (report.summary.result == BuildResult.Succeeded)
                 EditorUtility.RevealInFinder(report.summary.outputPath);
         }
@@ -51,7 +60,8 @@ namespace Harmont.Editor
         /// <summary>Point d'entrée -executeMethod ; code de sortie 0 si le build réussit, 1 sinon.</summary>
         public static void BuildFromCommandLine()
         {
-            BuildReport report = Build(ReadSprintArgument() ?? DefaultSprint, HasArgument(DevelopmentArgument));
+            BuildReport report = Build(ReadArgument(SprintArgument) ?? DefaultSprint, HasArgument(DevelopmentArgument),
+                ReadArgument(StartSceneArgument));
             if (Application.isBatchMode)
                 EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
         }
@@ -63,7 +73,13 @@ namespace Harmont.Editor
         /// Construit le joueur pour l'OS de l'éditeur et renvoie le rapport. En développement
         /// (BuildOptions.Development, Debug.isDebugBuild vrai), écrit dans un dossier _Dev séparé.
         /// </summary>
-        public static BuildReport Build(string sprint, bool development)
+        public static BuildReport Build(string sprint, bool development) => Build(sprint, development, null);
+
+        /// <summary>
+        /// Comme <see cref="Build(string, bool)"/>, avec <paramref name="startScene"/> (nom d'une scène de la liste)
+        /// chargée au démarrage pour ce build seulement ; dossier de sortie suffixé du nom de la scène.
+        /// </summary>
+        public static BuildReport Build(string sprint, bool development, string startScene)
         {
             foreach (string scene in Scenes)
             {
@@ -71,13 +87,15 @@ namespace Harmont.Editor
                     throw new FileNotFoundException($"[BuildScript] Scène introuvable : {scene}", scene);
             }
 
+            string[] scenes = OrderScenes(startScene);
             BuildTarget target = CurrentStandaloneTarget();
-            string folder = Path.Combine(BuildsFolder, $"{BuildPrefix}_{sprint}{(development ? DevSuffix : "")}");
+            string suffix = (development ? DevSuffix : "") + (string.IsNullOrEmpty(startScene) ? "" : "_" + startScene);
+            string folder = Path.Combine(BuildsFolder, $"{BuildPrefix}_{sprint}{suffix}");
             string output = Path.Combine(folder, BuildPrefix + ExecutableExtension(target));
 
             var options = new BuildPlayerOptions
             {
-                scenes = Scenes,
+                scenes = scenes,
                 locationPathName = output,
                 target = target,
                 targetGroup = BuildTargetGroup.Standalone,
@@ -115,12 +133,27 @@ namespace Harmont.Editor
             }
         }
 
-        static string ReadSprintArgument()
+        /// <summary>Liste des scènes, <paramref name="startScene"/> (nom sans extension) déplacée en tête.</summary>
+        static string[] OrderScenes(string startScene)
+        {
+            var scenes = new System.Collections.Generic.List<string>(Scenes);
+            if (string.IsNullOrEmpty(startScene)) return scenes.ToArray();
+            int index = scenes.FindIndex(s => string.Equals(Path.GetFileNameWithoutExtension(s), startScene,
+                StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+                throw new ArgumentException($"[BuildScript] Scène de départ absente de la liste : {startScene}", nameof(startScene));
+            string first = scenes[index];
+            scenes.RemoveAt(index);
+            scenes.Insert(0, first);
+            return scenes.ToArray();
+        }
+
+        static string ReadArgument(string name)
         {
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
-                if (string.Equals(args[i], SprintArgument, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
                     return args[i + 1];
             }
             return null;

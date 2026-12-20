@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 4159349403563510258}
   - component: {fileID: 6568449744551549432}
   - component: {fileID: 3105056486909034917}
+  - component: {fileID: 7584727301253600842}
+  - component: {fileID: 5542480082608087502}
   m_Layer: 0
   m_Name: Visitor_Entity
   m_TagString: Untagged
@@ -3358,3 +3360,39 @@ MonoBehaviour:
   baseNoiseStrength: 0.12
   baseNoiseFrequency: 0.8
   baseNoiseScrollSpeed: 0.25
+--- !u!195 &7584727301253600842
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2699174182457620268}
+  m_Enabled: 0
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 3.5
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 120
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 0
+--- !u!114 &5542480082608087502
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2699174182457620268}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1115419572cf2a4dadb8d995d53a6d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Visitors.VisitorAI
+  config: {fileID: 11400000, guid: 27bbdb5e7e1278c4f939efa68b61bb99, type: 2}
+  viewer: {fileID: 0}

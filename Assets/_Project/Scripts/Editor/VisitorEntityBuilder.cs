@@ -2,6 +2,7 @@ using Harmont.Visitors;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 
 namespace Harmont.Editor
@@ -10,7 +11,9 @@ namespace Harmont.Editor
     /// Crée ou met à jour Art/Materials/M_VisitorDust.mat (URP Particles/Unlit additif, lueur
     /// grise légèrement HDR pour accrocher le bloom) et (ré)écrit Prefabs/Visitor_Entity.prefab :
     /// ParticleSystem de fines poussières en nuage ellipsoïdal à hauteur d'homme, lente rotation
-    /// orbitale, turbulence, scintillement par l'alpha, sans ombre ; VisitorVisualController.
+    /// orbitale, turbulence, scintillement par l'alpha, sans ombre ; VisitorVisualController ;
+    /// NavMeshAgent désactivé (activé par l'IA une fois posé sur le NavMesh) et VisitorAI relié à
+    /// ScriptableObjects/Visitors/VisitorConfig.asset (créé s'il est absent).
     /// Le matériau existant garde son GUID. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -24,6 +27,12 @@ namespace Harmont.Editor
         const string ShaderName = "Universal Render Pipeline/Particles/Unlit";
         const string ParticleTextureName = "Default-Particle.psd";
         const string TargetModelPath = "Assets/_Project/Art/Models/SM_Visitor_Target.fbx";
+        const string ConfigFolder = "Assets/_Project/ScriptableObjects/Visitors";
+        public const string ConfigPath = ConfigFolder + "/VisitorConfig.asset";
+
+        // Agent : gabarit d'un homme, sans évitement (il ne croise personne au loin).
+        const float AgentRadius = 0.35f;
+        const float AgentHeight = 1.8f;
 
         // Lueur du matériau : gris froid au-dessus de 1 pour un léger bloom en additif.
         static readonly Color DustGlow = new Color(2.6f, 2.7f, 2.8f, 1f);
@@ -42,6 +51,7 @@ namespace Harmont.Editor
         {
             Material material = LoadOrUpdateMaterial();
             if (material == null) return;
+            VisitorConfig config = LoadOrCreateConfig();
 
             TestRoomBuilder.EnsureFolder(PrefabFolder);
             var root = new GameObject("Visitor_Entity");
@@ -58,6 +68,16 @@ namespace Harmont.Editor
                 so.ApplyModifiedPropertiesWithoutUndo();
                 BakeSilhouette(controller);
                 controller.Apply();
+
+                var agent = root.AddComponent<NavMeshAgent>();
+                agent.radius = AgentRadius;
+                agent.height = AgentHeight;
+                agent.baseOffset = 0f;
+                agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+                agent.autoBraking = true;
+                agent.enabled = false;
+
+                root.AddComponent<VisitorAI>().Initialize(config);
 
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
                 if (success)
@@ -163,6 +183,18 @@ namespace Harmont.Editor
             renderer.sortMode = ParticleSystemSortMode.None;
             renderer.minParticleSize = 0.002f; // reste visible au loin
             renderer.maxParticleSize = 0.08f;
+        }
+
+        /// <summary>Crée ScriptableObjects/Visitors/VisitorConfig.asset s'il est absent (valeurs par défaut).</summary>
+        static VisitorConfig LoadOrCreateConfig()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<VisitorConfig>(ConfigPath);
+            if (config != null) return config;
+            TestRoomBuilder.EnsureFolder(ConfigFolder);
+            config = ScriptableObject.CreateInstance<VisitorConfig>();
+            AssetDatabase.CreateAsset(config, ConfigPath);
+            AssetDatabase.SaveAssets();
+            return config;
         }
 
         /// <summary>Particles/Unlit transparent additif, disque doux intégré, lueur grise HDR.</summary>

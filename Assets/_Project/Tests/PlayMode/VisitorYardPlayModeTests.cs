@@ -242,6 +242,116 @@ namespace Harmont.Tests
             Assert.IsTrue(bypass, "Un contournement doit rester ouvert.");
         }
 
+        /// <summary>
+        /// Contact du vrai joueur : ralentissement de 40 % sur son PlayerMotor, PV perdus en Void, son assourdi ;
+        /// une morale remontée (dissipation) rend la vitesse.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Contact_Player_SlowedHurtAndMuffled()
+        {
+            var motor = Object.FindAnyObjectByType<Harmont.Player.PlayerMotor>();
+            var health = Object.FindAnyObjectByType<Harmont.Player.PlayerHealth>();
+            Assert.IsNotNull(motor);
+            Assert.IsNotNull(health);
+            float walk = motor.CurrentMaxSpeed;
+            DamageType? lastType = null;
+            System.Action<DamageTaken> onHit = e => lastType = e.type;
+            EventBus.Subscribe(onHit);
+            try
+            {
+                yield return StartChase(motor.transform, motor.transform.position + motor.transform.forward * 1f);
+                float elapsed = 0f;
+                while (elapsed < 2f && !_visitor.IsInContact) { elapsed += Time.deltaTime; yield return null; }
+                Assert.IsTrue(_visitor.IsInContact, "Il doit toucher le joueur immobile.");
+                float before = health.Current;
+                yield return new WaitForSeconds(1f);
+
+                Assert.IsTrue(motor.HasSpeedModifier(VisitorAI.ContactModifierId), "Ralentissement posé.");
+                Assert.AreEqual(walk * 0.6f, motor.CurrentMaxSpeed, 0.01f, "Vitesse réduite de 40 %.");
+                Assert.AreEqual(8f, before - health.Current, 1f, "Environ 8 PV par seconde.");
+                Assert.AreEqual(DamageType.Void, lastType, "Dégâts de type Void.");
+                Assert.AreEqual(1f, _visitor.MuffleLevel, 1e-3f, "Son pleinement assourdi.");
+                var filter = Object.FindAnyObjectByType<AudioListener>().GetComponent<AudioLowPassFilter>();
+                Assert.IsNotNull(filter);
+                Assert.IsTrue(filter.enabled);
+                Assert.Less(filter.cutoffFrequency, 1000f, "Passe-bas sur l'auditeur.");
+
+                SetMoral(80f); // morale remontée : il se dissipe
+                yield return null;
+                Assert.IsFalse(_visitor.IsInContact);
+                Assert.IsFalse(motor.HasSpeedModifier(VisitorAI.ContactModifierId), "Vitesse rendue.");
+            }
+            finally
+            {
+                EventBus.Unsubscribe(onHit);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Contact_StayingStill_Kills()
+        {
+            var target = ContactTarget(new Vector3(0f, 0f, 0f), out var health);
+            yield return StartChase(target, new Vector3(1f, 0f, 0f));
+            Time.timeScale = 4f;
+            float elapsed = 0f;
+            while (elapsed < 20f && !health.IsDead) { elapsed += Time.deltaTime; yield return null; }
+            Time.timeScale = 1f;
+            Assert.IsTrue(health.IsDead, $"Rester au contact doit tuer (après {elapsed:F1} s, {health.Current:F0} PV).");
+            Assert.Greater(elapsed, 100f / 8f - 1f, "Environ 8 PV/s : pas plus vite.");
+        }
+
+        [UnityTest]
+        public IEnumerator Contact_RunningSlowed_BreaksFree()
+        {
+            var target = ContactTarget(new Vector3(-16f, 0f, -16f), out var health);
+            yield return StartChase(target, new Vector3(-17f, 0f, -16f));
+            float elapsed = 0f;
+            while (elapsed < 2f && !_visitor.IsInContact) { elapsed += Time.deltaTime; yield return null; }
+            Assert.IsTrue(_visitor.IsInContact, "Il doit d'abord la toucher.");
+
+            float speed = 3.6f * 0.6f; // course du PlayerMotorConfig, ralentie de 40 %
+            Vector3 dir = new Vector3(1f, 0f, 1f).normalized;
+            Time.timeScale = 4f;
+            elapsed = 0f;
+            float contactTime = 0f;
+            while (elapsed < 12f)
+            {
+                target.position += dir * speed * Time.deltaTime;
+                if (_visitor.IsInContact) contactTime += Time.deltaTime;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            Time.timeScale = 1f;
+            float hp = health.Current;
+            Assert.IsFalse(_visitor.IsInContact, "En courant, elle doit se dégager.");
+            Assert.Less(contactTime, 3f, $"Dégagée vite (contact {contactTime:F1} s).");
+            Assert.Greater(hp, 70f, "Elle survit.");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(hp, health.Current, 1e-3f, "Dégagée, elle ne perd plus de PV.");
+        }
+
+        /// <summary>Cible factice dotée de PV, sans PlayerMotor.</summary>
+        Transform ContactTarget(Vector3 position, out Harmont.Player.PlayerHealth health)
+        {
+            var go = new GameObject("ContactTarget");
+            go.transform.position = position;
+            health = go.AddComponent<Harmont.Player.PlayerHealth>();
+            SceneManager.MoveGameObjectToScene(go, _scene);
+            return go.transform;
+        }
+
+        /// <summary>Passe en poursuite de <paramref name="target"/> et place le Visiteur en <paramref name="at"/>.</summary>
+        IEnumerator StartChase(Transform target, Vector3 at)
+        {
+            _visitor.ChaseTarget = target;
+            SetMoral(50f);
+            yield return null;
+            SetMoral(20f);
+            yield return null;
+            Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite.");
+            Assert.IsTrue(_visitor.GetComponent<NavMeshAgent>().Warp(Sample(at)));
+        }
+
         static Vector3 Sample(Vector3 p)
         {
             Assert.IsTrue(NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas));

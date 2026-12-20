@@ -8,7 +8,9 @@ namespace Harmont.Core
         Physical,
         Gravity,
         Chemical,
-        Web
+        Web,
+        /// <summary>Contact d'un Visiteur agressif.</summary>
+        Void
     }
 
     /// <summary>Description d'un coup reçu : quantité, type, auteur (peut être null) et point d'impact.</summary>

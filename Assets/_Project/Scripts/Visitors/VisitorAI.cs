@@ -33,7 +33,8 @@ namespace Harmont.Visitors
     /// <see cref="VisitorConfig.chaseSpeed"/> (plus vite que la marche, moins vite que la course), vers la
     /// dernière position où il l'a vu ; il le voit s'il est à portée et qu'aucun obstacle ne coupe la ligne.
     /// Sans le voir pendant <see cref="VisitorConfig.chaseLoseSightTime"/>, il est semé et se dissipe.
-    /// Au contact, il s'arrête contre lui (<see cref="IsInReach"/>).
+    /// Au contact, il s'arrête contre lui (<see cref="IsInReach"/>) : le joueur est ralenti, perd des PV
+    /// (<see cref="DamageType.Void"/>) et le son s'assourdit, jusqu'à ce qu'il se dégage (à la course) ou meure.
     /// Barrage : en poursuite, tant qu'il voit le joueur, un tirage périodique (<see cref="VisitorConfig.blockChance"/>)
     /// l'envoie se placer sur le chemin du joueur vers la <see cref="SceneExit"/> la plus proche, quelques mètres
     /// devant lui, et y tenir la place un moment ; il n'y va que si un contournement praticable reste ouvert autour
@@ -86,6 +87,15 @@ namespace Harmont.Visitors
         float _nextBlockDecision;
         NavMeshPath _path;
 
+        const string ContactModifier = "VisitorContact";
+        const float OpenCutoff = 22000f;
+        bool _contact;
+        PlayerMotor _contactMotor;
+        Transform _damageOwner;
+        IDamageable _damageTarget;
+        float _muffle;
+        AudioLowPassFilter _muffleFilter;
+
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
 
@@ -116,6 +126,15 @@ namespace Harmont.Visitors
 
         /// <summary>Point du NavMesh de la sortie dont il barre la route (valide quand <see cref="IsBlocking"/>).</summary>
         public Vector3 BlockExitPoint => _blockExit;
+
+        /// <summary>Vrai tant qu'il touche la cible : ralentie, blessée (Void) et son assourdi.</summary>
+        public bool IsInContact => _contact;
+
+        /// <summary>Niveau d'assourdissement du son, 0..1 (monte au contact, retombe une fois dégagé).</summary>
+        public float MuffleLevel => _muffle;
+
+        /// <summary>Identifiant du ralentissement posé sur le PlayerMotor au contact.</summary>
+        public static string ContactModifierId => ContactModifier;
 
         /// <summary>Cible poursuivie ; vide = joueur de la scène.</summary>
         public Transform ChaseTarget
@@ -182,6 +201,7 @@ namespace Harmont.Visitors
                 case VisitorState.Aggressive: TickAggressive(); break;
                 case VisitorState.Dissipating: TickDissipating(); break;
             }
+            if (config != null) TickContact(Time.deltaTime);
         }
 
         /// <summary>Comportement associé à un état de morale.</summary>
@@ -198,8 +218,84 @@ namespace Harmont.Visitors
         void OnDestroy()
         {
             StopListening();
+            SetContact(false);
+            if (_muffle > 0f) ApplyMuffle(0f);
             if (_moral != null) _moral.OnMoralChanged -= HandleMoralChanged;
             _moral = null;
+        }
+
+        void OnDisable()
+        {
+            SetContact(false);
+            if (_muffle > 0f) ApplyMuffle(0f);
+        }
+
+        // ---------- Contact ----------
+
+        /// <summary>
+        /// Au contact (<see cref="IsInReach"/>) : ralentissement de <see cref="VisitorConfig.contactSlowPercent"/> sur
+        /// le PlayerMotor, <see cref="VisitorConfig.contactDamagePerSecond"/> PV/s de type <see cref="DamageType.Void"/>
+        /// et son assourdi (passe-bas sur l'auditeur, en fondu). Dégagé ou hors poursuite, tout cesse.
+        /// </summary>
+        void TickContact(float dt)
+        {
+            SetContact(IsInReach);
+            if (_contact && dt > 0f && config.contactDamagePerSecond > 0f)
+            {
+                IDamageable body = ResolveDamageTarget();
+                body?.TakeDamage(new DamageInfo(config.contactDamagePerSecond * dt, DamageType.Void, gameObject,
+                    chaseTarget.position));
+            }
+
+            float fade = _contact ? config.contactMuffleFadeIn : config.contactMuffleFadeOut;
+            float muffle = Mathf.MoveTowards(_muffle, _contact ? 1f : 0f, dt / fade);
+            if (muffle != _muffle) ApplyMuffle(muffle);
+        }
+
+        void SetContact(bool contact)
+        {
+            if (contact == _contact) return;
+            _contact = contact;
+            if (contact)
+            {
+                _contactMotor = chaseTarget != null ? chaseTarget.GetComponentInParent<PlayerMotor>() : null;
+                if (_contactMotor != null)
+                    _contactMotor.AddSpeedModifier(ContactModifier, 1f - config.contactSlowPercent / 100f);
+            }
+            else
+            {
+                if (_contactMotor != null) _contactMotor.RemoveSpeedModifier(ContactModifier);
+                _contactMotor = null;
+            }
+        }
+
+        IDamageable ResolveDamageTarget()
+        {
+            if (chaseTarget == null) return null;
+            if (_damageOwner != chaseTarget)
+            {
+                _damageOwner = chaseTarget;
+                _damageTarget = chaseTarget.GetComponentInParent<IDamageable>();
+            }
+            return _damageTarget;
+        }
+
+        /// <summary>Filtre passe-bas sur l'auditeur : coupure de 22 kHz (ouvert, éteint) à contactMuffleCutoff.</summary>
+        void ApplyMuffle(float level)
+        {
+            _muffle = level;
+            if (_muffleFilter == null)
+            {
+                if (level <= 0f) return;
+                AudioListener listener = FindAnyObjectByType<AudioListener>();
+                if (listener == null) return;
+                _muffleFilter = listener.GetComponent<AudioLowPassFilter>();
+                if (_muffleFilter == null) _muffleFilter = listener.gameObject.AddComponent<AudioLowPassFilter>();
+            }
+            float cutoff = config != null ? config.contactMuffleCutoff : OpenCutoff;
+            // Interpolation logarithmique : la coupure perçue descend régulièrement.
+            _muffleFilter.cutoffFrequency = Mathf.Exp(Mathf.Lerp(Mathf.Log(OpenCutoff), Mathf.Log(cutoff), level));
+            _muffleFilter.enabled = level > 0f;
         }
 
         void EnterState(VisitorState next)

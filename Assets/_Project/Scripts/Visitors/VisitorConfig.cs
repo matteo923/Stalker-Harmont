@@ -89,6 +89,18 @@ namespace Harmont.Visitors
         [Tooltip("Intervalle (s) entre deux recalculs du chemin vers le joueur.")]
         [Min(0.02f)] public float chaseRepathInterval = 0.2f;
 
+        [Header("Agressif : contact")]
+        [Tooltip("Au contact, la vitesse du joueur baisse de ce pourcentage (40 = 60 % de sa vitesse).")]
+        [Range(0f, 100f)] public float contactSlowPercent = 40f;
+        [Tooltip("Dégâts (PV/s, type Void) infligés au joueur tant qu'il est au contact.")]
+        [Min(0f)] public float contactDamagePerSecond = 8f;
+        [Tooltip("Fréquence de coupure (Hz) du filtre passe-bas posé sur l'auditeur au plus fort du contact (son assourdi).")]
+        [Range(10f, 22000f)] public float contactMuffleCutoff = 700f;
+        [Tooltip("Durée (s) pour que le son s'assourdisse au contact.")]
+        [Min(0.01f)] public float contactMuffleFadeIn = 0.4f;
+        [Tooltip("Durée (s) pour que le son revienne une fois dégagé.")]
+        [Min(0.01f)] public float contactMuffleFadeOut = 1.2f;
+
         [Header("Agressif : barrage")]
         [Tooltip("Intervalle (s) entre deux tirages, en poursuite, pour aller barrer la sortie la plus proche.")]
         [Min(0.1f)] public float blockDecisionInterval = 4f;

@@ -16,8 +16,9 @@ namespace Harmont.Editor
     /// NavMeshSurface cuite, 2 portes battantes (murs nord et ouest, chacune ouvrant sur un réduit clos),
     /// 2 lampadaires encadrant le Visiteur, lumière faible, Player muni de l'Éclat (StartingLoadout),
     /// GameState + HUD (overlay F1 et son curseur de morale), BoltPool, MoralManager relié à MoralConfig.
-    /// Le Visiteur est posé immobile à 14 m devant le joueur, VisitorAI désactivé : son aspect suit la morale
-    /// (curseur de l'overlay F1, souris libre en pause). Réexécutable : écrase la scène et la NavMesh.
+    /// Le Visiteur est posé à 14 m devant le joueur, VisitorAI actif : son aspect et son
+    /// comportement suivent la morale (curseur de l'overlay F1, souris libre en pause) ; morale moyenne : guet
+    /// caché, apparition au loin sur un bruit ; haute ou basse : traversée passive. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class VisitorTestBuilder
@@ -232,7 +233,7 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Visiteur immobile face au joueur, entre les lampadaires ; VisitorAI désactivé (vitrine de l'aspect).</summary>
+        /// <summary>Visiteur face au joueur, entre les lampadaires ; VisitorAI actif (observateur : caméra principale).</summary>
         static void BuildVisitor(GameObject prefab, Scene scene, Transform player)
         {
             var visitor = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
@@ -241,7 +242,7 @@ namespace Harmont.Editor
             toPlayer.y = 0f;
             visitor.transform.SetPositionAndRotation(VisitorPosition, Quaternion.LookRotation(toPlayer, Vector3.up));
             var ai = visitor.GetComponent<VisitorAI>();
-            if (ai != null) ai.enabled = false;
+            if (ai != null) ai.enabled = true; // observateur : caméra principale (regard du joueur)
         }
 
         static void BakeNavMesh(GameObject environment, int layer)

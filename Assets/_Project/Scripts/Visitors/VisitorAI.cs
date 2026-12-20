@@ -27,6 +27,10 @@ namespace Harmont.Visitors
     /// et se replace s'il en sort. Quand un <see cref="NoiseEmitted"/> lui parvient (boulon, course...), il
     /// apparaît au loin dans le champ, immobile, et fixe le joueur un moment, puis s'efface et reprend le guet.
     /// Il s'efface aussitôt si l'observateur s'approche trop.
+    /// Changement de morale (<see cref="MoralManager.OnMoralChanged"/>) : le comportement suit le nouvel état.
+    /// En guet caché, la bascule est immédiate ; pendant une apparition, elle attend qu'il se soit effacé ;
+    /// pendant une traversée, elle attend la dissipation, après laquelle il reprend le guet au lieu de
+    /// disparaître si la morale le demande.
     /// L'agent est désactivé dans le prefab et activé seulement une fois posé sur le NavMesh.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(ParticleSystem))]
@@ -50,6 +54,7 @@ namespace Harmont.Visitors
         float _observeTimer;
         float _observeCooldownEnd;
         bool _listening;
+        MoralManager _moral;
 
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
@@ -91,8 +96,21 @@ namespace Harmont.Visitors
                 EnterState(VisitorState.Gone);
                 return;
             }
-            MoralManager moral = MoralManager.Instance;
-            EnterState(StateFor(moral != null ? moral.State : MoralState.High));
+            _moral = MoralManager.Instance;
+            if (_moral != null) _moral.OnMoralChanged += HandleMoralChanged;
+            EnterState(DesiredState());
+        }
+
+        /// <summary>Comportement voulu par la morale actuelle (passif sans MoralManager).</summary>
+        VisitorState DesiredState() => StateFor(_moral != null ? _moral.State : MoralState.High);
+
+        void HandleMoralChanged(float score, MoralState moralState)
+        {
+            // En guet caché, il change de comportement aussitôt ; sinon la bascule attend
+            // la fin de l'apparition (TickObserving) ou de la traversée (TickDissipating).
+            if (_state == VisitorState.Observing && _observePhase == ObservePhase.Hidden
+                && StateFor(moralState) != VisitorState.Observing)
+                EnterState(StateFor(moralState));
         }
 
         void Update()
@@ -117,7 +135,12 @@ namespace Harmont.Visitors
             }
         }
 
-        void OnDestroy() => StopListening();
+        void OnDestroy()
+        {
+            StopListening();
+            if (_moral != null) _moral.OnMoralChanged -= HandleMoralChanged;
+            _moral = null;
+        }
 
         void EnterState(VisitorState next)
         {
@@ -262,6 +285,8 @@ namespace Harmont.Visitors
             }
 
             // Pas de déplacement visible en observation : l'agent reste éteint, il se replace caché.
+            _agent.enabled = false;
+            _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             PlaceFacing(spot, eye);
             _observePhase = ObservePhase.Hidden;
             _observeTimer = Time.time + config.observeRepositionInterval;
@@ -289,6 +314,11 @@ namespace Harmont.Visitors
             switch (_observePhase)
             {
                 case ObservePhase.Hidden:
+                    if (DesiredState() != VisitorState.Observing)
+                    {
+                        EnterState(DesiredState());
+                        return;
+                    }
                     if (Time.time < _observeTimer) break;
                     _observeTimer = Time.time + config.observeRepositionInterval;
                     if (!IsGoodLurkSpot(eye, transform.position) && TryFindLurkSpot(eye, out Vector3 spot))
@@ -411,8 +441,9 @@ namespace Harmont.Visitors
 
         void TickDissipating()
         {
-            if (_particles.particleCount == 0 || Time.time >= _dissipateEnd)
-                EnterState(VisitorState.Gone);
+            if (_particles.particleCount > 0 && Time.time < _dissipateEnd) return;
+            // Après une traversée, la morale a pu passer en observation : il reprend le guet.
+            EnterState(DesiredState() == VisitorState.Observing ? VisitorState.Observing : VisitorState.Gone);
         }
 
         // ---------- Outils ----------

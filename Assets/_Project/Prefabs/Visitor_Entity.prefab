@@ -2314,6 +2314,17 @@ MonoBehaviour:
   density: 1
   color: {r: 0.72, g: 0.74, b: 0.76, a: 0.85}
   turbulence: 1
+  nervousness: 1
+  followMorale: 1
+  moraleResponseTime: 1.5
+  highMoraleColor: {r: 0.86, g: 0.88, b: 0.9, a: 0.6}
+  lowMoraleColor: {r: 0.28, g: 0.29, b: 0.31, a: 0.95}
+  highMoraleTurbulence: 0.7
+  lowMoraleTurbulence: 2.6
+  highMoraleNervousness: 0.6
+  lowMoraleNervousness: 2.8
   baseRate: 380
   baseMaxParticles: 2000
   baseNoiseStrength: 0.12
+  baseNoiseFrequency: 0.8
+  baseNoiseScrollSpeed: 0.25

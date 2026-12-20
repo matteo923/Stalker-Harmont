@@ -23,6 +23,7 @@ namespace Harmont.Editor
         public const string MaterialPath = MaterialsFolder + "/M_VisitorDust.mat";
         const string ShaderName = "Universal Render Pipeline/Particles/Unlit";
         const string ParticleTextureName = "Default-Particle.psd";
+        const string TargetModelPath = "Assets/_Project/Art/Models/SM_Visitor_Target.fbx";
 
         // Lueur du matériau : gris froid au-dessus de 1 pour un léger bloom en additif.
         static readonly Color DustGlow = new Color(2.6f, 2.7f, 2.8f, 1f);
@@ -55,6 +56,7 @@ namespace Harmont.Editor
                 so.FindProperty("baseMaxParticles").intValue = BaseMaxParticles;
                 so.FindProperty("baseNoiseStrength").floatValue = BaseNoiseStrength;
                 so.ApplyModifiedPropertiesWithoutUndo();
+                BakeSilhouette(controller);
                 controller.Apply();
 
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
@@ -67,6 +69,23 @@ namespace Harmont.Editor
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        /// <summary>Échantillonne la surface de SM_Visitor_Target (pieds à l'origine) dans le contrôleur.</summary>
+        static void BakeSilhouette(VisitorVisualController controller)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(TargetModelPath);
+            MeshFilter filter = model != null ? model.GetComponentInChildren<MeshFilter>() : null;
+            if (filter == null || filter.sharedMesh == null)
+            {
+                Debug.LogError($"[Harmont] Build Visitor Entity : silhouette {TargetModelPath} introuvable ; condensation désactivée.");
+                controller.BakeTargetPoints(null, Matrix4x4.identity);
+                return;
+            }
+
+            Matrix4x4 meshToLocal = model.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            controller.BakeTargetPoints(filter.sharedMesh, meshToLocal);
+            Debug.Log($"[Harmont] Build Visitor Entity : {controller.TargetPointCount} points de silhouette échantillonnés.");
         }
 
         static void ConfigureParticles(ParticleSystem particles, Material material)

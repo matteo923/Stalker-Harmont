@@ -11,6 +11,10 @@ namespace Harmont.Visitors
     /// En jeu, s'il suit la morale, couleur et turbulence glissent progressivement entre l'aspect
     /// « morale haute » (clair, diffus, turbulence douce) et « morale basse » (gris sombre,
     /// turbulence nerveuse), selon la place du score entre les bornes de <see cref="MoralConfig"/>.
+    /// Condensation : les particules sont attirées vers des points de la surface de la silhouette
+    /// cible (SM_Visitor_Target, échantillonnée par Build Visitor Entity), de 0 % au seuil haut de
+    /// la morale (70) à 100 % au seuil bas (35) ; elles rejoignent la forme chacune à son tour,
+    /// pour une silhouette d'abord esquissée puis nette.
     /// </summary>
     [RequireComponent(typeof(ParticleSystem))]
     [DisallowMultipleComponent]
@@ -46,6 +50,24 @@ namespace Harmont.Visitors
         [SerializeField, Range(0.1f, 4f)] float highMoraleNervousness = 0.6f;
         [SerializeField, Range(0.1f, 4f)] float lowMoraleNervousness = 2.8f;
 
+        [Header("Condensation en silhouette")]
+        [Tooltip("Part des particules attirées vers la silhouette cible (0 = nuage libre, 1 = silhouette nette). Suit la morale en jeu.")]
+        [SerializeField, Range(0f, 1f)] float condensation;
+
+        [Tooltip("Vitesse d'attraction (1/s) d'une particule pleinement condensée vers son point de surface.")]
+        [SerializeField, Min(0f)] float condensationPullRate = 14f;
+
+        [Tooltip("Étalement de l'arrivée des particules : plus large = transition plus progressive entre nuage et silhouette.")]
+        [SerializeField, Range(0.05f, 1f)] float condensationSpread = 0.25f;
+
+        [Tooltip("Silhouette cible (référence ; les points sont échantillonnés par Build Visitor Entity).")]
+        [SerializeField] Mesh targetMesh;
+
+        [Tooltip("Nombre de points échantillonnés sur la surface de la silhouette.")]
+        [SerializeField, Min(16)] int targetPointCount = 1024;
+
+        [SerializeField, HideInInspector] Vector3[] targetPoints = System.Array.Empty<Vector3>();
+
         [Header("Valeurs de base (posées par Build Visitor Entity)")]
         [SerializeField, Min(0f)] float baseRate = 380f;
         [SerializeField, Min(1)] int baseMaxParticles = 2000;
@@ -58,6 +80,7 @@ namespace Harmont.Visitors
         float _targetBlend = -1f;   // 1 = morale haute, 0 = basse ; < 0 : pas encore lié
         float _blend;
         float _blendVelocity;
+        ParticleSystem.Particle[] _buffer;
 
         public float Density
         {
@@ -83,6 +106,16 @@ namespace Harmont.Visitors
             set { nervousness = Mathf.Clamp(value, 0.1f, 4f); Apply(); }
         }
 
+        /// <summary>Part des particules attirées vers la silhouette (0 à 1).</summary>
+        public float Condensation
+        {
+            get => condensation;
+            set => condensation = Mathf.Clamp01(value);
+        }
+
+        /// <summary>Nombre de points de surface (espace local) de la silhouette cible.</summary>
+        public int TargetPointCount => targetPoints != null ? targetPoints.Length : 0;
+
         /// <summary>Suivi de la morale en jeu (couleur, turbulence, nervosité).</summary>
         public bool FollowMorale
         {
@@ -105,6 +138,38 @@ namespace Harmont.Visitors
             _blend = Mathf.SmoothDamp(_blend, _targetBlend, ref _blendVelocity, moraleResponseTime);
             if (!Mathf.Approximately(previous, _blend))
                 ApplyBlend();
+        }
+
+        void LateUpdate()
+        {
+            if (condensation <= 0f || targetPoints == null || targetPoints.Length == 0) return;
+            if (_particles == null && !TryGetComponent(out _particles)) return;
+
+            int max = _particles.main.maxParticles;
+            if (_buffer == null || _buffer.Length < max) _buffer = new ParticleSystem.Particle[max];
+            int count = _particles.GetParticles(_buffer);
+            if (count == 0) return;
+
+            // Chaque particule tire de sa graine un rang d'arrivée : à condensation c, celles dont le
+            // rang est sous c rejoignent la forme ; à 1, toutes. Point de surface fixe par particule.
+            const uint RankSteps = 1021u;
+            float reach = condensation * (1f + condensationSpread);
+            float dt = Time.deltaTime;
+            uint pointCount = (uint)targetPoints.Length;
+            for (int i = 0; i < count; i++)
+            {
+                ref ParticleSystem.Particle p = ref _buffer[i];
+                uint seed = p.randomSeed;
+                float rank = (seed % RankSteps) / (float)RankSteps;
+                float w = Mathf.Clamp01((reach - rank) / condensationSpread);
+                if (w <= 0f) continue;
+                w = w * w * (3f - 2f * w);
+
+                Vector3 target = targetPoints[(seed / RankSteps) % pointCount];
+                p.position = Vector3.Lerp(p.position, target, 1f - Mathf.Exp(-condensationPullRate * w * dt));
+                p.velocity *= 1f - w;
+            }
+            _particles.SetParticles(_buffer, count);
         }
 
         bool TryBind()
@@ -141,6 +206,12 @@ namespace Harmont.Visitors
             color = Color.Lerp(lowMoraleColor, highMoraleColor, _blend);
             turbulence = Mathf.Lerp(lowMoraleTurbulence, highMoraleTurbulence, _blend);
             nervousness = Mathf.Lerp(lowMoraleNervousness, highMoraleNervousness, _blend);
+            MoralConfig config = _moral != null ? _moral.Config : null;
+            if (config != null)
+            {
+                float score = Mathf.Lerp(config.min, config.max, _blend);
+                condensation = Mathf.InverseLerp(config.highThreshold, config.lowThreshold, score);
+            }
             Apply();
         }
 
@@ -164,5 +235,54 @@ namespace Harmont.Visitors
             noise.frequency = baseNoiseFrequency * nervousness;
             noise.scrollSpeed = baseNoiseScrollSpeed * nervousness;
         }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Échantillonne <see cref="targetPointCount"/> points répartis selon l'aire des triangles
+        /// de <paramref name="mesh"/>, ramenés dans l'espace local du Visiteur par
+        /// <paramref name="meshToLocal"/>. Tirage déterministe. Editor seulement (le mesh importé
+        /// n'est pas lisible en build).
+        /// </summary>
+        public void BakeTargetPoints(Mesh mesh, Matrix4x4 meshToLocal)
+        {
+            targetMesh = mesh;
+            targetPoints = System.Array.Empty<Vector3>();
+            if (mesh == null) return;
+
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            int triCount = triangles.Length / 3;
+            if (triCount == 0) return;
+
+            var cumulative = new float[triCount];
+            float total = 0f;
+            for (int t = 0; t < triCount; t++)
+            {
+                Vector3 a = vertices[triangles[t * 3]];
+                Vector3 b = vertices[triangles[t * 3 + 1]];
+                Vector3 c = vertices[triangles[t * 3 + 2]];
+                total += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
+                cumulative[t] = total;
+            }
+
+            var rng = new System.Random(9173);
+            var points = new Vector3[targetPointCount];
+            for (int i = 0; i < points.Length; i++)
+            {
+                float pick = (float)rng.NextDouble() * total;
+                int t = System.Array.BinarySearch(cumulative, pick);
+                if (t < 0) t = ~t;
+                t = Mathf.Min(t, triCount - 1);
+
+                float r1 = Mathf.Sqrt((float)rng.NextDouble());
+                float r2 = (float)rng.NextDouble();
+                Vector3 a = vertices[triangles[t * 3]];
+                Vector3 b = vertices[triangles[t * 3 + 1]];
+                Vector3 c = vertices[triangles[t * 3 + 2]];
+                points[i] = meshToLocal.MultiplyPoint3x4((1f - r1) * a + r1 * (1f - r2) * b + r1 * r2 * c);
+            }
+            targetPoints = points;
+        }
+#endif
     }
 }

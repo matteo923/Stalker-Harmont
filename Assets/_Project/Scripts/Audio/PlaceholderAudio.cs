@@ -11,6 +11,7 @@ namespace Harmont.Audio
         Hum,
         Heartbeat,
         Static,
+        Drone,
     }
 
     /// <summary>
@@ -48,6 +49,7 @@ namespace Harmont.Audio
                 PlaceholderSound.Hum => Hum(),
                 PlaceholderSound.Heartbeat => Heartbeat(),
                 PlaceholderSound.Static => Static(),
+                PlaceholderSound.Drone => Drone(),
                 _ => new float[1],
             };
 
@@ -154,6 +156,47 @@ namespace Harmont.Audio
             return Normalize(data, 0.7f);
         }
 
+        // Bourdonnement grave et statique : fondamentale 36 Hz battant contre 36,5 Hz, harmoniques pour
+        // rester audible sur de petits haut-parleurs, souffle sourd grésillant ; bouclable (4 s, périodes
+        // entières, souffle fondu de sa suite vers le début).
+        static float[] Drone()
+        {
+            var data = Buffer(4f);
+            int length = data.Length;
+            int overlap = SampleRate / 2;
+            var rng = new System.Random(37);
+            var noise = new float[length + overlap];
+            float low = 0f, lower = 0f;
+            for (int i = 0; i < noise.Length; i++)
+            {
+                low += 0.02f * (Noise(rng) - low);
+                lower += 0.05f * (low - lower);
+                float crackle = rng.NextDouble() < 0.0004 ? Noise(rng) * 0.25f : 0f;
+                noise[i] = lower * 6f + crackle;
+            }
+
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / SampleRate;
+                float n = noise[i];
+                if (i < overlap)
+                {
+                    float w = (float)i / overlap;
+                    n = noise[i] * w + noise[length + i] * (1f - w);
+                }
+
+                float swell = 1f + 0.2f * Mathf.Sin(TwoPi * 0.25f * t);
+                float v = 0.55f * Mathf.Sin(TwoPi * 36f * t)
+                        + 0.45f * Mathf.Sin(TwoPi * 36.5f * t)
+                        + 0.35f * Mathf.Sin(TwoPi * 72f * t)
+                        + 0.2f * Mathf.Sin(TwoPi * 108.25f * t)
+                        + 0.12f * Mathf.Sin(TwoPi * 144f * t)
+                        + 0.06f * Mathf.Sin(TwoPi * 217f * t);
+                data[i] = v * swell + n * 0.35f;
+            }
+            return Normalize(data, 0.8f);
+        }
+
         static float[] Buffer(float seconds) => new float[Mathf.CeilToInt(seconds * SampleRate)];
 
         static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);
@@ -188,10 +231,14 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Static")]
         static void TestStatic() => Play2D(PlaceholderSound.Static);
 
+        [UnityEditor.MenuItem(MenuRoot + "Drone")]
+        static void TestDrone() => Play2D(PlaceholderSound.Drone);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
         [UnityEditor.MenuItem(MenuRoot + "Static", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Drone", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

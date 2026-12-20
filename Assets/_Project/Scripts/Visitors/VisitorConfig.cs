@@ -93,6 +93,16 @@ namespace Harmont.Visitors
         [Tooltip("Durée (s) pour que les sons reviennent quand il s'éloigne ou disparaît.")]
         [Min(0.01f)] public float ambientSilenceFadeOut = 2.5f;
 
+        [Header("Monde : bourdonnement")]
+        [Tooltip("Volume du bourdonnement grave émis par le Visiteur au plus fort du silence (il suit le silence).")]
+        [Range(0f, 1f)] public float droneVolume = 0.7f;
+        [Tooltip("Hauteur du bourdonnement quand le silence s'installe à peine ; monte jusqu'à 1 au silence complet.")]
+        [Range(0.5f, 1f)] public float droneLowPitch = 0.85f;
+        [Tooltip("Part spatialisée du bourdonnement (0 = dans la tête, 1 = vient du Visiteur).")]
+        [Range(0f, 1f)] public float droneSpatialBlend = 0.6f;
+        [Tooltip("Distance (m) au-delà de laquelle la part spatialisée du bourdonnement s'éteint.")]
+        [Min(0.1f)] public float droneMaxDistance = 15f;
+
         [Header("Navigation")]
         [Tooltip("Rayon (m) de recherche du NavMesh autour d'un point voulu.")]
         [Min(0.1f)] public float navMeshSampleRadius = 3f;

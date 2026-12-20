@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.Audio;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -11,6 +12,8 @@ namespace Harmont.Visitors
     /// <see cref="VisitorConfig.ambientSilenceFloor"/> à <see cref="VisitorConfig.ambientSilenceInnerRadius"/>,
     /// puis reviennent quand il s'éloigne, change d'état ou disparaît (fondus réglables).
     /// Plusieurs Visiteurs : le plus proche l'emporte.
+    /// À mesure que le silence tombe, le Visiteur émet un bourdonnement grave et statique
+    /// (<see cref="PlaceholderSound.Drone"/>) qui monte en volume et en hauteur avec lui.
     /// </summary>
     [RequireComponent(typeof(VisitorAI))]
     [DisallowMultipleComponent]
@@ -18,6 +21,7 @@ namespace Harmont.Visitors
     {
         VisitorAI _ai;
         AudioListener _listener;
+        AudioSource _drone;
         float _silence;
 
         /// <summary>Force du silence imposé, de 0 (aucun) à 1 (plein), après fondu.</summary>
@@ -33,13 +37,28 @@ namespace Harmont.Visitors
             }
         }
 
-        void Awake() => _ai = GetComponent<VisitorAI>();
+        /// <summary>Source du bourdonnement grave, créée à l'éveil.</summary>
+        public AudioSource Drone => _drone;
+
+        void Awake()
+        {
+            _ai = GetComponent<VisitorAI>();
+            _drone = gameObject.AddComponent<AudioSource>();
+            _drone.clip = PlaceholderAudio.Get(PlaceholderSound.Drone);
+            _drone.loop = true;
+            _drone.playOnAwake = false;
+            _drone.volume = 0f;
+            _drone.rolloffMode = AudioRolloffMode.Linear;
+            _drone.minDistance = 1f;
+            _drone.dopplerLevel = 0f;
+        }
 
         void OnEnable() => AmbientAudioGroup.AddPresence(this);
 
         void OnDisable()
         {
             _silence = 0f;
+            if (_drone != null) { _drone.volume = 0f; _drone.Stop(); }
             AmbientAudioGroup.RemovePresence(this);
         }
 
@@ -60,6 +79,24 @@ namespace Harmont.Visitors
 
             float fade = target > _silence ? config.ambientSilenceFadeIn : config.ambientSilenceFadeOut;
             _silence = Mathf.MoveTowards(_silence, target, Time.deltaTime / fade);
+            UpdateDrone(config);
+        }
+
+        // Le bourdonnement monte quand le silence tombe (courbe quadratique : discret au bord, net au contact).
+        void UpdateDrone(VisitorConfig config)
+        {
+            if (_silence <= 0f)
+            {
+                if (_drone.isPlaying) _drone.Stop();
+                _drone.volume = 0f;
+                return;
+            }
+
+            _drone.spatialBlend = config.droneSpatialBlend;
+            _drone.maxDistance = Mathf.Max(config.droneMaxDistance, _drone.minDistance + 0.1f);
+            _drone.volume = config.droneVolume * _silence * _silence;
+            _drone.pitch = Mathf.Lerp(config.droneLowPitch, 1f, _silence);
+            if (!_drone.isPlaying) _drone.Play();
         }
 
         void LateUpdate() => AmbientAudioGroup.Apply();

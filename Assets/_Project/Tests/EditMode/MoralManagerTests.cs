@@ -89,6 +89,38 @@ namespace Harmont.Tests
             manager.ModifyMoral(-30f, "perte");
             manager.Initialize(config);
             Assert.AreEqual(60f, manager.Score);
+            Assert.AreEqual(0, manager.History.Count, "historique vidé");
+        }
+
+        [Test]
+        public void History_RecordsReasonAndAppliedDelta()
+        {
+            manager.ModifyMoral(-10f, "cadavre");
+            manager.ModifyMoral(100f, "repos"); // borné : +50
+            manager.ModifyMoral(5f, "déjà au max"); // aucun changement, rien d'enregistré
+            Assert.AreEqual(2, manager.History.Count);
+            Assert.AreEqual("cadavre", manager.History[0].reason);
+            Assert.AreEqual(-10f, manager.History[0].delta);
+            Assert.AreEqual("repos", manager.History[1].reason);
+            Assert.AreEqual(50f, manager.History[1].delta);
+        }
+
+        [Test]
+        public void Snapshot_RestoresScoreAndHistory()
+        {
+            manager.ModifyMoral(-10f, "avant");
+            MoralSnapshot snapshot = manager.CaptureSnapshot();
+            manager.ModifyMoral(-30f, "après");
+            changes.Clear();
+
+            manager.RestoreSnapshot(snapshot);
+            Assert.AreEqual(50f, manager.Score);
+            Assert.AreEqual(1, manager.History.Count);
+            Assert.AreEqual("avant", manager.History[0].reason);
+            CollectionAssert.AreEqual(new[] { (50f, MoralState.Medium) }, changes, "événement levé à la restauration");
+
+            manager.ModifyMoral(-5f, "encore");
+            Assert.AreEqual(1, snapshot.history.Count, "la copie enregistrée ne suit pas l'historique vivant");
         }
     }
 }

@@ -1,9 +1,36 @@
 using System;
+using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Harmont.Morale
 {
+    /// <summary>Un changement de morale : raison et delta réellement appliqué (après bornes).</summary>
+    public readonly struct MoralChange
+    {
+        public readonly string reason;
+        public readonly float delta;
+
+        public MoralChange(string reason, float delta)
+        {
+            this.reason = reason;
+            this.delta = delta;
+        }
+    }
+
+    /// <summary>Morale enregistrée au point de contrôle : score et copie figée de l'historique.</summary>
+    public sealed class MoralSnapshot
+    {
+        public readonly float score;
+        public readonly IReadOnlyList<MoralChange> history;
+
+        public MoralSnapshot(float score, IReadOnlyList<MoralChange> history)
+        {
+            this.score = score;
+            this.history = history;
+        }
+    }
+
     /// <summary>
     /// Morale du joueur : un seul exemplaire, persistant entre les scènes (DontDestroyOnLoad en jeu).
     /// Le score est borné par <see cref="MoralConfig"/> et ne sert qu'à la logique : le joueur ne voit jamais le chiffre,
@@ -17,6 +44,7 @@ namespace Harmont.Morale
         static MoralManager s_instance;
 
         float moralScore;
+        readonly List<MoralChange> history = new();
 
         /// <summary>Exemplaire actif, null s'il n'y en a pas.</summary>
         public static MoralManager Instance => s_instance;
@@ -29,6 +57,9 @@ namespace Harmont.Morale
 
         /// <summary>Vrai sous le seuil d'instabilité.</summary>
         public bool IsUnstable => config != null && moralScore < config.instabilityThreshold;
+
+        /// <summary>Changements de score dans l'ordre (raison, delta appliqué).</summary>
+        public IReadOnlyList<MoralChange> History => history;
 
         /// <summary>Réglages utilisés.</summary>
         public MoralConfig Config => config;
@@ -59,13 +90,14 @@ namespace Harmont.Morale
                 s_instance = null;
         }
 
-        /// <summary>Applique les réglages et remet le score à la valeur de départ, sans lever d'événement.</summary>
+        /// <summary>Applique les réglages, remet le score à la valeur de départ et vide l'historique, sans lever d'événement.</summary>
         public void Initialize(MoralConfig moralConfig)
         {
             if (moralConfig == null)
                 throw new ArgumentNullException(nameof(moralConfig));
             config = moralConfig;
             moralScore = Mathf.Clamp(config.start, config.min, config.max);
+            history.Clear();
             if (s_instance == null)
                 s_instance = this;
         }
@@ -83,11 +115,28 @@ namespace Harmont.Morale
             if (Mathf.Approximately(previous, moralScore))
                 return;
 
+            history.Add(new MoralChange(reason, moralScore - previous));
             MoralState state = State;
 #if UNITY_EDITOR
             Debug.Log($"[Morale] {delta:+0.##;-0.##} ({reason}) : {previous:0.##} → {moralScore:0.##}, {state}", this);
 #endif
             OnMoralChanged?.Invoke(moralScore, state);
+        }
+
+        /// <summary>Copie du score et de l'historique, pour le point de contrôle.</summary>
+        public MoralSnapshot CaptureSnapshot() => new(moralScore, history.ToArray());
+
+        /// <summary>Remet le score (borné) et l'historique enregistrés ; lève OnMoralChanged si le score change.</summary>
+        public void RestoreSnapshot(MoralSnapshot snapshot)
+        {
+            if (snapshot == null)
+                throw new ArgumentNullException(nameof(snapshot));
+            float previous = moralScore;
+            moralScore = config != null ? Mathf.Clamp(snapshot.score, config.min, config.max) : snapshot.score;
+            history.Clear();
+            history.AddRange(snapshot.history);
+            if (!Mathf.Approximately(previous, moralScore))
+                OnMoralChanged?.Invoke(moralScore, State);
         }
 
         MoralState ComputeState(float score)

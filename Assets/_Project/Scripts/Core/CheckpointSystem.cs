@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
 using UnityEngine;
 
@@ -10,7 +11,7 @@ namespace Harmont.Core
     /// <summary>
     /// Points de contrôle : enregistre position, orientation, PV, boulons et inventaire du joueur, l'artefact porté
     /// et les charges des répulsifs, ainsi que le contenu de chaque LootContainer et les artefacts déjà pris de chaque
-    /// ArtifactSpawner de la scène
+    /// ArtifactSpawner de la scène, ainsi que le score et l'historique de la morale (MoralManager)
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested,
     /// restaure cet état et repasse en Playing.
     /// </summary>
@@ -38,6 +39,7 @@ namespace Harmont.Core
         ArtifactData _worn;
         Dictionary<ArtifactData, int> _charges;
         readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
+        MoralSnapshot _moral;
 
         public bool HasSave { get; private set; }
         public Checkpoint Last { get; private set; }
@@ -48,6 +50,8 @@ namespace Harmont.Core
         public InventorySnapshot SavedInventory => _inventory;
         /// <summary>Artefact porté enregistré (null si aucun).</summary>
         public ArtifactData SavedWorn => _worn;
+        /// <summary>Morale enregistrée (null sans MoralManager).</summary>
+        public MoralSnapshot SavedMoral => _moral;
 
         /// <summary>Charges restantes enregistrées de <paramref name="artifact"/> (0 sans répulsif sur le joueur).</summary>
         public int SavedChargesLeft(ArtifactData artifact)
@@ -114,6 +118,7 @@ namespace Harmont.Core
                 else Equip.Unequip();
             }
             if (Repulsor != null) Repulsor.RestoreCharges(_charges);
+            if (_moral != null && MoralManager.Instance != null) MoralManager.Instance.RestoreSnapshot(_moral);
 
             Transform player = health.transform;
             var controller = player.GetComponent<CharacterController>();
@@ -142,6 +147,7 @@ namespace Harmont.Core
                 _artifactsTaken[spawner] = spawner.CaptureTaken();
             _worn = Equip != null ? Equip.Worn : null;
             _charges = Repulsor != null ? Repulsor.CaptureCharges() : null;
+            _moral = MoralManager.Instance != null ? MoralManager.Instance.CaptureSnapshot() : null;
             HasSave = true;
         }
 

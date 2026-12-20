@@ -5,6 +5,8 @@ namespace Harmont.Visitors
     /// <summary>
     /// Réglages du comportement d'un Visiteur (<see cref="VisitorAI"/>). État passif : il traverse
     /// le champ de vision au loin, perpendiculairement au regard, sans jamais approcher, puis se dissipe.
+    /// État observation : il guette caché à distance, hors champ si possible ; un bruit le fait apparaître
+    /// au loin, immobile, fixant le joueur.
     /// </summary>
     [CreateAssetMenu(fileName = "VisitorConfig", menuName = "Harmont/Visitors/Visitor Config")]
     public sealed class VisitorConfig : ScriptableObject
@@ -35,6 +37,32 @@ namespace Harmont.Visitors
         [Tooltip("Si l'observateur s'approche à moins de cette distance (m, au sol), le Visiteur se dissipe aussitôt.")]
         [Min(0f)] public float passiveRetreatDistance = 9f;
 
+        [Header("Observation : guet")]
+        [Tooltip("Distance minimale (m, au sol) entre l'observateur et le point de guet.")]
+        [Min(1f)] public float observeDistanceMin = 24f;
+        [Tooltip("Distance maximale (m, au sol) entre l'observateur et le point de guet.")]
+        [Min(1f)] public float observeDistanceMax = 38f;
+        [Tooltip("Demi-angle (°) du champ de l'observateur : le guet se tient hors de ce cône si possible.")]
+        [Range(10f, 90f)] public float observeFieldHalfAngle = 55f;
+        [Tooltip("Intervalle (s) entre deux vérifications du point de guet pendant qu'il est caché.")]
+        [Min(0.1f)] public float observeRepositionInterval = 1f;
+        [Tooltip("Nombre de tirages pour trouver un point de guet.")]
+        [Min(1)] public int observePlanAttempts = 24;
+
+        [Header("Observation : apparition")]
+        [Tooltip("Portée (m) à laquelle il entend un bruit, au minimum ; un bruit plus fort porte jusqu'à son propre rayon.")]
+        [Min(0f)] public float observeHearingRange = 45f;
+        [Tooltip("Demi-angle (°) autour du regard où il apparaît après un bruit, pour être aperçu au loin.")]
+        [Range(0f, 60f)] public float observeAppearViewAngle = 30f;
+        [Tooltip("Durée (s) pendant laquelle il se tient immobile et fixe le joueur.")]
+        [Min(0.5f)] public float observeStareDuration = 6f;
+        [Tooltip("Délai (s) après une apparition avant qu'un nouveau bruit le fasse reparaître.")]
+        [Min(0f)] public float observeCooldown = 4f;
+        [Tooltip("Vitesse de rotation (°/s) quand il se tourne vers le joueur.")]
+        [Min(1f)] public float observeTurnSpeed = 120f;
+        [Tooltip("Si l'observateur s'approche à moins de cette distance (m, au sol), il s'efface aussitôt.")]
+        [Min(0f)] public float observeRetreatDistance = 12f;
+
         [Header("Navigation")]
         [Tooltip("Rayon (m) de recherche du NavMesh autour d'un point voulu.")]
         [Min(0.1f)] public float navMeshSampleRadius = 3f;
@@ -50,6 +78,8 @@ namespace Harmont.Visitors
             passiveDistanceMax = Mathf.Max(passiveDistanceMin, passiveDistanceMax);
             passiveMinViewerDistance = Mathf.Min(passiveMinViewerDistance, passiveDistanceMin);
             passiveRetreatDistance = Mathf.Min(passiveRetreatDistance, passiveMinViewerDistance);
+            observeDistanceMax = Mathf.Max(observeDistanceMin, observeDistanceMax);
+            observeRetreatDistance = Mathf.Min(observeRetreatDistance, observeDistanceMin);
         }
     }
 }

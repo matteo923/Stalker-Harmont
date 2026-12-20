@@ -1,4 +1,5 @@
 using Harmont.Core.Rendering;
+using Harmont.Morale;
 using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -11,7 +12,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -104,6 +105,7 @@ namespace Harmont.Editor
         const string HighPresetId = "High";
 
         const string DamageFeedbackName = "DamageFeedback";
+        const string PsychologicalEffectsName = "PsychologicalEffects";
         const string FeedbackConfigFolder = "Assets/_Project/ScriptableObjects/UI";
         const string FeedbackConfigPath = FeedbackConfigFolder + "/FeedbackConfig.asset";
 
@@ -177,6 +179,14 @@ namespace Harmont.Editor
             var so = new SerializedObject(feedback);
             so.FindProperty("config").objectReferenceValue = config;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            // Cicatrices psychologiques : même FeedbackConfig (intensité globale, réglages de l'effet).
+            var psychGo = new GameObject(PsychologicalEffectsName);
+            psychGo.transform.SetParent(parent, false);
+            var psych = psychGo.AddComponent<PsychologicalEffects>();
+            var psychSo = new SerializedObject(psych);
+            psychSo.FindProperty("config").objectReferenceValue = config;
+            psychSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>

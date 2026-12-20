@@ -49,6 +49,22 @@ namespace Harmont.UI
         [Tooltip("Durée de la vibration, en secondes (temps réel).")]
         [Min(0.01f)] public float rumbleDuration = 0.18f;
 
+        [Header("Cicatrices psychologiques")]
+        [Tooltip("Score de morale où l'effet est à son maximum ; il commence au seuil d'instabilité de MoralConfig.")]
+        public float psychFullScore = 10f;
+        [Tooltip("Inclinaison (Dutch) des caméras à plein effet, en degrés.")]
+        [Range(0f, 15f)] public float psychMaxDutch = 4f;
+        [Tooltip("Part de l'inclinaison qui ondule lentement autour de sa valeur.")]
+        [Range(0f, 1f)] public float psychDutchWobble = 0.35f;
+        [Tooltip("Fréquence de l'ondulation, en Hz.")]
+        [Min(0f)] public float psychWobbleFrequency = 0.12f;
+        [Tooltip("Intensité du grain 16 mm à plein effet (remplace celle de l'étalonnage, mélangée selon l'effet).")]
+        [Range(0f, 1f)] public float psychGrainIntensity = 0.9f;
+        [Tooltip("Réponse du grain à plein effet (bas = grain aussi dans les hautes lumières).")]
+        [Range(0f, 1f)] public float psychGrainResponse = 0.5f;
+        [Tooltip("Vitesse de montée et de retrait de l'effet, en unités par seconde.")]
+        [Min(0.01f)] public float psychFadeSpeed = 0.25f;
+
         [Header("Volume")]
         [Tooltip("Priorité du Volume global dédié, au-dessus des autres.")]
         public float volumePriority = 100f;

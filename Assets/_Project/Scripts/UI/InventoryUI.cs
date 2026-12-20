@@ -56,6 +56,8 @@ namespace Harmont.UI
         [Header("Apparence")]
         [SerializeField] float cellSize = 96f;
         [SerializeField] float cellSpacing = 8f;
+        [Tooltip("Écart entre le bas de la grille et le haut du détail, que la grille dimensionnée laisse grandir.")]
+        [SerializeField, Min(0f)] float detailsGap = 16f;
         [SerializeField] Color cellColor = new Color(0.15f, 0.15f, 0.15f, 0.9f);
         [SerializeField] Color cellHighlightColor = new Color(0.35f, 0.35f, 0.3f, 1f);
         [SerializeField] Color cellSelectedColor = new Color(0.55f, 0.5f, 0.3f, 1f);
@@ -674,6 +676,7 @@ namespace Harmont.UI
             int perRow = PerRow;
             int rows = (count + perRow - 1) / perRow;
             grid.sizeDelta = new Vector2(perRow * cellSize + (perRow - 1) * cellSpacing, rows * cellSize + (rows - 1) * cellSpacing);
+            FitDetailsUnderGrid();
 
             for (int i = 0; i < count; i++) _cells.Add(CreateCell(i));
             for (int i = 0; i < count; i++) LinkNavigation(i, count, perRow);
@@ -841,6 +844,22 @@ namespace Harmont.UI
         {
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(cell);
             ShowDetails(cell);
+        }
+
+        /// <summary>
+        /// Monte le haut du détail jusqu'à <see cref="detailsGap"/> sous la grille (le bas reste fixé au-dessus du rappel
+        /// des touches) : toute la place libre de la fenêtre sert à la description et à la fiche.
+        /// </summary>
+        void FitDetailsUnderGrid()
+        {
+            if (detailsLabel == null || grid == null) return;
+            var rect = detailsLabel.rectTransform;
+            if (!(rect.parent is RectTransform parent) || rect.anchorMax.y > 0f) return; // détail ancré en bas seulement
+            var corners = new Vector3[4];
+            grid.GetWorldCorners(corners);
+            float gridBottom = parent.InverseTransformPoint(corners[0]).y;
+            float top = gridBottom - detailsGap - parent.rect.yMin; // depuis le bas du parent
+            rect.offsetMax = new Vector2(rect.offsetMax.x, Mathf.Max(rect.offsetMin.y, top));
         }
 
         void ShowDetails(GameObject cell)

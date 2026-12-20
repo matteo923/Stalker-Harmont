@@ -74,6 +74,7 @@ namespace Harmont.Editor
         const float InventoryHintHeight = 30f;
         const int InventoryTitleFontSize = 36;
         const int InventoryTextFontSize = 24;
+        const int InventoryDetailsMinFontSize = 14;
         const int InventoryHintFontSize = 20;
         const string InventoryTitle = "Inventaire";
         const string InventoryHint = "Tab / Échap — Fermer";
@@ -376,6 +377,10 @@ namespace Harmont.Editor
 
             Text details = CreateInventoryText("Details", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
             details.supportRichText = true;
+            // Hauteur étendue sous la grille par InventoryUI ; si une fiche déborde encore, le texte rétrécit.
+            details.resizeTextForBestFit = true;
+            details.resizeTextMinSize = InventoryDetailsMinFontSize;
+            details.resizeTextMaxSize = InventoryTextFontSize;
             var detailsRect = (RectTransform)details.transform;
             detailsRect.anchorMin = Vector2.zero;
             detailsRect.anchorMax = new Vector2(1f, 0f);

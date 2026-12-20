@@ -63,6 +63,14 @@ namespace Harmont.Visitors
         [Tooltip("Si l'observateur s'approche à moins de cette distance (m, au sol), il s'efface aussitôt.")]
         [Min(0f)] public float observeRetreatDistance = 12f;
 
+        [Header("Monde : portes")]
+        [Tooltip("En passif ou en observation, il ferme une porte ouverte à moins de cette distance (m).")]
+        [Min(0f)] public float doorCloseRadius = 6f;
+        [Tooltip("Délai (s) après une porte fermée avant qu'il en ferme une autre.")]
+        [Min(0f)] public float doorCloseCooldown = 10f;
+        [Tooltip("Intervalle (s) entre deux recherches de porte ouverte autour de lui.")]
+        [Min(0.05f)] public float worldScanInterval = 0.25f;
+
         [Header("Navigation")]
         [Tooltip("Rayon (m) de recherche du NavMesh autour d'un point voulu.")]
         [Min(0.1f)] public float navMeshSampleRadius = 3f;

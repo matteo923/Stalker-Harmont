@@ -132,6 +132,7 @@ Tests/{EditMode,PlayMode}.
 - `Shaders/HarmontRetroLit.shader` — shader HLSL URP opaque éclairé « Harmont/RetroLit » : _BaseMap × _BaseColor, émission (_EmissionMap × _EmissionColor HDR), Lambert seul + ambiance SH, lumière principale et additionnelles ombrées (Forward+ via LIGHT_LOOP_BEGIN, cookies), brouillard ; effets rétro neutres à 0 : _SnapResolution (accrochage écran des sommets, aussi en DepthOnly/DepthNormals), _AffineAmount (UV affines, 0,3), _UseVertexColor ; passes ForwardLit, ShadowCaster, DepthOnly, DepthNormals ; compatible SRP Batcher
 - `Shaders/NeonGlow.shader` — shader URP « Harmont/NeonGlow » : gaine de lueur du néon en faces arrière, opaque tramée (Bayer 4 × 4, densité selon l'angle de vue) et non éclairée ; passe DepthOnly pour que le brouillard volumétrique la traite à la distance de l'enseigne ; adoucie par le bloom
 - `Scripts/Audio/PlaceholderAudio.cs` — sons provisoires générés par AudioClip.Create (enum PlaceholderSound : MetalImpact, Hum, Heartbeat, Static), Get/Play2D, cache vidé à l'entrée en Play ; menu Tools/Harmont/Test Audio/* (en Play seulement)
+- `Scripts/Morale/MoralConfig.cs` — ScriptableObject de morale : départ 60, seuil haut 70, seuil bas 35, seuil d'instabilité 45, bornes 0 à 100 ; enum MoralState {High, Medium, Low} ; menu Tools/Harmont/Create Moral Config (crée l'asset si absent)
 - `Scripts/UI/DebugOverlay.cs` — overlay de debug basculé par F1 (FPS, PV, vitesse, endurance, batterie, état du jeu) ; Editor et builds de développement seulement
 - `Scripts/UI/Crosshair.cs` — réticule : point central discret affiché seulement tant que Aim est maintenu (PlayerInputReader.IsAiming)
 - `Scripts/UI/FlashlightBatteryDisplay.cs` — jauge de batterie HUD : remplissage = charge, rouge sous le seuil, visible lampe allumée ou batterie faible, clignote à vide
@@ -189,6 +190,7 @@ Tests/{EditMode,PlayMode}.
 - `ScriptableObjects/Items/InventoryConfig.asset` — réglages de l'inventaire du joueur (créé par Build Test Room si absent)
 - `ScriptableObjects/Items/InventoryConfig_Crate.asset` — réglages de la caisse de test : 12 cases, 6 par rangée, 100 kg (créé par Build Test Room si absent)
 - `ScriptableObjects/Items/BoltConfig.asset` — réglages des boulons lancés (créé par Build Test Room si absent)
+- `ScriptableObjects/Morale/MoralConfig.asset` — réglages de morale (créé par Tools/Harmont/Create Moral Config si absent)
 - `ScriptableObjects/UI/FeedbackConfig.asset` — réglages du retour des dégâts (créé par Build HUD si absent)
 - `ScriptableObjects/Items/Notes/Note_TestRoom.asset` — note de la salle de test (créée par Build Test Room si absente)
 - `Settings/Harmont_URP.asset` — asset URP du projet (généré par Setup URP)

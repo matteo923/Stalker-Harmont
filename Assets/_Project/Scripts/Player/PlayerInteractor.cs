@@ -5,8 +5,10 @@ using UnityEngine;
 namespace Harmont.Player
 {
     /// <summary>
-    /// Cherche l'objet interactif visé : SphereCast (rayon 0,2 m, portée 2 m) depuis l'épaule selon le regard caméra.
-    /// Seul le premier obstacle compte, donc jamais à travers un mur. Interact déclenche l'objet visé.
+    /// Cherche l'objet interactif visé : SphereCast (rayon 0,2 m, portée 2 m) depuis l'épaule vers le point sous le
+    /// réticule (rayon de la caméra, décalée sur l'épaule, compté à partir de la hauteur du joueur), pour que les petits
+    /// objets visés au réticule soient trouvés. Seul le premier obstacle compte, donc jamais à travers un mur.
+    /// Interact déclenche l'objet visé.
     /// </summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
@@ -57,7 +59,7 @@ namespace Harmont.Player
             Component found = null;
             IInteractable interactable = null;
             Vector3 start = origin.position;
-            Vector3 direction = viewReference.forward;
+            Vector3 direction = AimDirection(start);
 
             if (Physics.SphereCast(start, radius, direction, out RaycastHit hit, range, mask, QueryTriggerInteraction.Ignore)
                 && hit.collider.GetComponentInParent<IInteractable>() is Component candidate
@@ -72,6 +74,22 @@ namespace Harmont.Player
             }
 
             SetFocus(found, interactable);
+        }
+
+        /// <summary>
+        /// Direction de l'épaule vers le point sous le réticule : rayon de la caméra repris au niveau de l'épaule
+        /// (rien derrière le joueur ne compte) et prolongé de la portée ; à défaut, le regard caméra.
+        /// </summary>
+        Vector3 AimDirection(Vector3 start)
+        {
+            Vector3 forward = viewReference.forward;
+            Vector3 rayStart = viewReference.position + forward * Vector3.Dot(start - viewReference.position, forward);
+            float length = Vector3.Distance(rayStart, start) + range;
+            Vector3 aimPoint = Physics.Raycast(rayStart, forward, out RaycastHit hit, length, mask, QueryTriggerInteraction.Ignore)
+                ? hit.point
+                : rayStart + forward * length;
+            Vector3 toAim = aimPoint - start;
+            return toAim.sqrMagnitude > 1e-4f && Vector3.Dot(toAim, forward) > 0f ? toAim.normalized : forward;
         }
 
         /// <summary>Le centre du lancer voit le point touché sans autre collider entre les deux.</summary>

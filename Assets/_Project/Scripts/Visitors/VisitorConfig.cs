@@ -117,6 +117,15 @@ namespace Harmont.Visitors
         [Tooltip("Durée (s) pendant laquelle il tient le barrage une fois arrivé, avant de reprendre la poursuite.")]
         [Min(0f)] public float blockHoldTime = 6f;
 
+        [Header("Répulsion (Éclat)")]
+        [Tooltip("Durée (s) du recul après une décharge : il part à la force reçue (m/s), freinée jusqu'à l'arrêt.")]
+        [Min(0.05f)] public float repelRecoilTime = 0.5f;
+        [Tooltip("Vitesse (m/s) par unité de force donnée aux poussières soufflées vers l'extérieur.")]
+        [Min(0f)] public float repelScatterPerForce = 0.4f;
+        [Tooltip("Rayon (m) et hauteur (m) de la zone de contact que la décharge touche (déclencheur créé au réveil).")]
+        [Min(0.1f)] public float repelHitRadius = 0.6f;
+        [Min(0.2f)] public float repelHitHeight = 1.9f;
+
         [Header("Monde : portes")]
         [Tooltip("En passif ou en observation, il ferme une porte ouverte à moins de cette distance (m).")]
         [Min(0f)] public float doorCloseRadius = 6f;

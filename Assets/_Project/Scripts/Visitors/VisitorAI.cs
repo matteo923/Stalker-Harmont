@@ -14,6 +14,7 @@ namespace Harmont.Visitors
         Observing,
         Aggressive,
         Dissipating,
+        Repelled,
         Gone
     }
 
@@ -45,11 +46,16 @@ namespace Harmont.Visitors
     /// pendant une traversée, elle attend la dissipation, après laquelle il reprend le guet au lieu de
     /// disparaître si la morale le demande (ou reprend la poursuite, sauf s'il vient d'être semé) ; en
     /// poursuite, une morale remontée le fait se dissiper.
+    /// Répulsion (<see cref="IRepellable"/>, décharge de l'Éclat) : s'il est visible, il recule loin du joueur à la
+    /// force reçue (m/s, freinée en <see cref="VisitorConfig.repelRecoilTime"/>), ses poussières sont soufflées
+    /// vers l'extérieur et cessent d'apparaître, puis il reste inactif le temps de la répulsion. Une poursuite
+    /// prend fin (comme s'il avait été semé) : ensuite il reprend le guet si la morale le demande, sinon disparaît.
+    /// Un déclencheur (couche Ignore Raycast) créé au réveil permet à la décharge de le toucher.
     /// L'agent est désactivé dans le prefab et activé seulement une fois posé sur le NavMesh.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(ParticleSystem))]
     [DisallowMultipleComponent]
-    public sealed class VisitorAI : MonoBehaviour
+    public sealed class VisitorAI : MonoBehaviour, IRepellable
     {
         [SerializeField] VisitorConfig config;
 
@@ -96,6 +102,13 @@ namespace Harmont.Visitors
         float _muffle;
         AudioLowPassFilter _muffleFilter;
 
+        const int IgnoreRaycastLayer = 2;
+        Vector3 _repelDirection;
+        float _repelSpeed;
+        float _repelStart;
+        float _repelEnd;
+        ParticleSystem.Particle[] _scatterBuffer;
+
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
 
@@ -133,6 +146,9 @@ namespace Harmont.Visitors
         /// <summary>Niveau d'assourdissement du son, 0..1 (monte au contact, retombe une fois dégagé).</summary>
         public float MuffleLevel => _muffle;
 
+        /// <summary>Vrai tant qu'il est repoussé par une décharge (recul puis inactivité).</summary>
+        public bool IsRepelled => _state == VisitorState.Repelled;
+
         /// <summary>Identifiant du ralentissement posé sur le PlayerMotor au contact.</summary>
         public static string ContactModifierId => ContactModifier;
 
@@ -160,6 +176,19 @@ namespace Harmont.Visitors
             _defaultStoppingDistance = _agent.stoppingDistance;
             _agent.enabled = false;
             _path = new NavMeshPath();
+            CreateRepelHitbox();
+        }
+
+        /// <summary>Déclencheur enfant que la décharge (OverlapSphere) touche ; hors des rayons par défaut.</summary>
+        void CreateRepelHitbox()
+        {
+            var go = new GameObject("RepelHitbox") { layer = IgnoreRaycastLayer };
+            go.transform.SetParent(transform, false);
+            var hitbox = go.AddComponent<CapsuleCollider>();
+            hitbox.isTrigger = true;
+            hitbox.radius = config != null ? config.repelHitRadius : 0.6f;
+            hitbox.height = config != null ? config.repelHitHeight : 1.9f;
+            hitbox.center = Vector3.up * hitbox.height * 0.5f;
         }
 
         void Start()
@@ -200,6 +229,7 @@ namespace Harmont.Visitors
                 case VisitorState.Observing: TickObserving(); break;
                 case VisitorState.Aggressive: TickAggressive(); break;
                 case VisitorState.Dissipating: TickDissipating(); break;
+                case VisitorState.Repelled: TickRepelled(); break;
             }
             if (config != null) TickContact(Time.deltaTime);
         }
@@ -883,6 +913,83 @@ namespace Harmont.Visitors
                 if (player != null) chaseTarget = player.transform;
             }
             return chaseTarget;
+        }
+
+        // ---------- Repelled ----------
+
+        /// <summary>
+        /// Décharge de l'Éclat : visible (traversée, apparition, poursuite), il recule à <paramref name="force"/> m/s
+        /// loin du joueur, se disperse et reste inactif <paramref name="duration"/> s ; une poursuite prend fin.
+        /// Sans effet s'il est caché, déjà en train de se dissiper ou repoussé.
+        /// </summary>
+        public void RepelByArtifact(float force, float duration)
+        {
+            if (config == null) return;
+            bool visible = _state == VisitorState.Passive || _state == VisitorState.Aggressive
+                           || (_state == VisitorState.Observing && _observePhase != ObservePhase.Hidden);
+            if (!visible) return;
+
+            if (_state == VisitorState.Aggressive) _shaken = true; // la poursuite ne reprendra pas
+            StopListening();
+            _inReach = false;
+            _blocking = false;
+            SetContact(false);
+            _state = VisitorState.Repelled;
+
+            Transform source = ResolveChaseTarget();
+            if (source == null) source = ResolveViewer();
+            Vector3 away = source != null ? Flat(transform.position - source.position) : Vector3.zero;
+            _repelDirection = away.sqrMagnitude > 1e-4f ? away.normalized : -ViewForward(transform);
+            _repelSpeed = Mathf.Max(0f, force);
+            _repelStart = Time.time;
+            _repelEnd = Time.time + Mathf.Max(config.repelRecoilTime, duration);
+
+            if (_agent.enabled && _agent.isOnNavMesh)
+            {
+                _agent.isStopped = true;
+                _agent.ResetPath();
+            }
+            Scatter(force);
+        }
+
+        /// <summary>Souffle les poussières vers l'extérieur et coupe l'émission : le nuage se défait.</summary>
+        void Scatter(float force)
+        {
+            _particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            int count = _particles.particleCount;
+            if (count == 0) return;
+            if (_scatterBuffer == null || _scatterBuffer.Length < count)
+                _scatterBuffer = new ParticleSystem.Particle[count];
+            count = _particles.GetParticles(_scatterBuffer, count);
+            bool local = _particles.main.simulationSpace == ParticleSystemSimulationSpace.Local;
+            Vector3 middle = Vector3.up * config.repelHitHeight * 0.5f;
+            Vector3 center = local ? middle : transform.position + middle;
+            Vector3 push = local ? transform.InverseTransformDirection(_repelDirection) : _repelDirection;
+            float speed = force * config.repelScatterPerForce;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 outward = _scatterBuffer[i].position - center;
+                outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : Random.onUnitSphere;
+                _scatterBuffer[i].velocity += (outward + push) * speed;
+            }
+            _particles.SetParticles(_scatterBuffer, count);
+        }
+
+        void TickRepelled()
+        {
+            float t = (Time.time - _repelStart) / config.repelRecoilTime;
+            if (t < 1f && _repelSpeed > 0f)
+            {
+                // Recul freiné jusqu'à l'arrêt, contraint au NavMesh quand l'agent est actif.
+                Vector3 step = _repelDirection * (_repelSpeed * (1f - t) * Time.deltaTime);
+                if (_agent.enabled && _agent.isOnNavMesh) _agent.Move(step);
+                else transform.position += step;
+            }
+            if (Time.time < _repelEnd) return;
+
+            // Inactivité finie : guet si la morale le demande, sinon il disparaît (jamais de reprise de poursuite).
+            _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            EnterState(DesiredState() == VisitorState.Observing ? VisitorState.Observing : VisitorState.Gone);
         }
 
         // ---------- Dissipating ----------

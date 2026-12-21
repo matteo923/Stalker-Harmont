@@ -330,6 +330,41 @@ namespace Harmont.Tests
             Assert.AreEqual(hp, health.Current, 1e-3f, "Dégagée, elle ne perd plus de PV.");
         }
 
+        [UnityTest]
+        public IEnumerator Repel_EclatDischarge_EndsChase()
+        {
+            var motor = Object.FindAnyObjectByType<Harmont.Player.PlayerMotor>();
+            var repulsor = Object.FindAnyObjectByType<Harmont.Items.ArtifactRepulsor>();
+            var inventory = Object.FindAnyObjectByType<Harmont.Items.InventoryManager>();
+            Assert.IsNotNull(motor);
+            Assert.IsNotNull(repulsor, "ArtifactRepulsor absent du joueur.");
+            Harmont.Items.ArtifactData eclat = null;
+            foreach (var stack in inventory.Stacks)
+                if (stack.Item is Harmont.Items.ArtifactData a && a.Repulse.IsRepulsor) eclat = a;
+            Assert.IsNotNull(eclat, "L'Éclat doit être dans l'inventaire de départ.");
+
+            yield return StartChase(motor.transform, motor.transform.position + motor.transform.forward * 2.5f);
+            float elapsed = 0f;
+            while (elapsed < 2f && !_visitor.IsInContact) { elapsed += Time.deltaTime; yield return null; }
+            Assert.IsTrue(_visitor.IsInContact, "Il doit d'abord toucher le joueur.");
+            float before = Vector3.Distance(motor.transform.position, _visitor.transform.position);
+
+            Assert.IsTrue(repulsor.Discharge(eclat), "La décharge doit partir.");
+            Assert.AreEqual(VisitorState.Repelled, _visitor.State, "Touché par l'Éclat : repoussé.");
+            Assert.IsFalse(_visitor.IsInContact, "Contact rompu.");
+            Assert.IsFalse(motor.HasSpeedModifier(VisitorAI.ContactModifierId), "Vitesse rendue.");
+
+            yield return new WaitForSeconds(eclat.Repulse.duration * 0.5f);
+            Assert.AreEqual(VisitorState.Repelled, _visitor.State, "Inactif pendant la répulsion.");
+            Assert.Greater(Vector3.Distance(motor.transform.position, _visitor.transform.position), before + 1.5f,
+                "Il a reculé loin du joueur.");
+            Assert.IsFalse(_visitor.GetComponent<ParticleSystem>().isEmitting, "Dispersé : le nuage ne se reforme pas.");
+
+            elapsed = 0f;
+            while (elapsed < eclat.Repulse.duration + 2f && _visitor != null) { elapsed += Time.deltaTime; yield return null; }
+            Assert.IsTrue(_visitor == null, "Morale basse : la poursuite est finie, il disparaît sans reprendre.");
+        }
+
         /// <summary>Cible factice dotée de PV, sans PlayerMotor.</summary>
         Transform ContactTarget(Vector3 position, out Harmont.Player.PlayerHealth health)
         {

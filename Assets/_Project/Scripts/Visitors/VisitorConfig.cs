@@ -126,6 +126,36 @@ namespace Harmont.Visitors
         [Min(0.1f)] public float repelHitRadius = 0.6f;
         [Min(0.2f)] public float repelHitHeight = 1.9f;
 
+        [Header("Directeur d'apparitions")]
+        [Tooltip("Intervalle (s) entre deux décisions du directeur.")]
+        [Min(0.1f)] public float directorTickInterval = 2f;
+        [Tooltip("Repos (s) après chaque apparition, compté depuis l'apparition puis à nouveau depuis la disparition.")]
+        [Min(0f)] public float directorRestTime = 90f;
+        [Tooltip("Délai (s) avant la première apparition possible après le chargement de la scène.")]
+        [Min(0f)] public float directorStartDelay = 45f;
+        [Tooltip("Chances d'apparition par minute (hors repos) quand la morale est haute.")]
+        [Range(0f, 5f)] public float directorChanceHigh = 0.12f;
+        [Tooltip("Chances d'apparition par minute (hors repos) quand la morale est moyenne.")]
+        [Range(0f, 5f)] public float directorChanceMedium = 0.3f;
+        [Tooltip("Chances d'apparition par minute (hors repos) quand la morale est basse.")]
+        [Range(0f, 5f)] public float directorChanceLow = 0.5f;
+        [Tooltip("Chances par minute ajoutées quand le bruit récent est au plus fort.")]
+        [Range(0f, 5f)] public float directorNoiseBonus = 0.6f;
+        [Tooltip("Bruit récent ajouté par chaque NoiseEmitted entendu près du joueur (le total plafonne à 1).")]
+        [Range(0f, 1f)] public float directorNoisePerEvent = 0.25f;
+        [Tooltip("Durée (s) en laquelle un bruit récent au plus fort retombe à zéro.")]
+        [Min(0.1f)] public float directorNoiseMemory = 30f;
+        [Tooltip("Un bruit compte s'il est émis à moins de cette distance (m) du joueur.")]
+        [Min(0f)] public float directorNoiseRange = 25f;
+        [Tooltip("Distance minimale (m, au sol) entre le joueur et le point d'apparition.")]
+        [Min(0f)] public float directorSpawnDistanceMin = 16f;
+        [Tooltip("Distance maximale (m, au sol) entre le joueur et le point d'apparition.")]
+        [Min(1f)] public float directorSpawnDistanceMax = 45f;
+        [Tooltip("Marge (fraction de l'écran) ajoutée autour du champ de la caméra : un point à peine hors cadre compte comme vu.")]
+        [Range(0f, 0.5f)] public float directorViewMargin = 0.15f;
+        [Tooltip("Délai (s) avant un nouvel essai quand une apparition est annulée parce qu'elle serait vue.")]
+        [Min(0f)] public float directorRetryDelay = 5f;
+
         [Header("Monde : portes")]
         [Tooltip("En passif ou en observation, il ferme une porte ouverte à moins de cette distance (m).")]
         [Min(0f)] public float doorCloseRadius = 6f;
@@ -185,6 +215,7 @@ namespace Harmont.Visitors
             observeRetreatDistance = Mathf.Min(observeRetreatDistance, observeDistanceMin);
             chaseSpawnDistanceMax = Mathf.Max(chaseSpawnDistanceMin, chaseSpawnDistanceMax);
             blockMinExitDistance = Mathf.Max(blockMinExitDistance, blockRadius);
+            directorSpawnDistanceMax = Mathf.Max(directorSpawnDistanceMin, directorSpawnDistanceMax);
         }
     }
 }

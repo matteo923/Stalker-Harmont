@@ -18,7 +18,8 @@ namespace Harmont.Editor
     /// GameState + HUD (overlay F1 et son curseur de morale), BoltPool, MoralManager relié à MoralConfig.
     /// Le Visiteur est posé à 14 m devant le joueur, VisitorAI actif : son aspect et son
     /// comportement suivent la morale (curseur de l'overlay F1, souris libre en pause) ; morale moyenne : guet
-    /// caché, apparition au loin sur un bruit ; haute ou basse : traversée passive. Réexécutable : écrase la scène et la NavMesh.
+    /// caché, apparition au loin sur un bruit ; haute ou basse : traversée passive.
+    /// VisitorDirector : zone « Yard » couvrant la cour et 8 points d'apparition le long des murs. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class VisitorTestBuilder
@@ -51,6 +52,14 @@ namespace Harmont.Editor
 
         static readonly Vector3 PlayerSpawn = new Vector3(0f, 0f, -20f);
         static readonly Vector3 VisitorPosition = new Vector3(0f, 0f, -6f);
+        // Points d'apparition du directeur : coins et milieux des murs, en retrait de SpawnInset.
+        const float SpawnInset = 3f;
+        static readonly Vector2[] SpawnPointDirections =
+        {
+            new(-1f, -1f), new(0f, -1f), new(1f, -1f), new(1f, 0f),
+            new(1f, 1f), new(0f, 1f), new(-1f, 1f), new(-1f, 0f),
+        };
+
         static readonly (Vector3 position, float yaw)[] Lamps =
         {
             (new Vector3(-3f, 0f, -6f), 90f),
@@ -138,6 +147,7 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildBoltPool();
 
             BuildVisitor(visitorPrefab, scene, player.transform);
+            BuildDirector(visitorPrefab);
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -243,6 +253,35 @@ namespace Harmont.Editor
             visitor.transform.SetPositionAndRotation(VisitorPosition, Quaternion.LookRotation(toPlayer, Vector3.up));
             var ai = visitor.GetComponent<VisitorAI>();
             if (ai != null) ai.enabled = true; // observateur : caméra principale (regard du joueur)
+        }
+
+        /// <summary>
+        /// VisitorDirector : une zone « Yard » couvrant la cour et ses 8 points d'apparition (enfants). Il reste muet
+        /// tant que le Visiteur posé à la main occupe la cour, puis suit repos, délai de départ et tirages.
+        /// </summary>
+        static void BuildDirector(GameObject prefab)
+        {
+            var go = new GameObject("VisitorDirector");
+            var director = go.AddComponent<VisitorDirector>();
+            float reach = YardSize * 0.5f - SpawnInset;
+            var points = new Transform[SpawnPointDirections.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var point = new GameObject($"SpawnPoint_{i + 1}").transform;
+                point.SetParent(go.transform, false);
+                point.localPosition = new Vector3(SpawnPointDirections[i].x * reach, 0f, SpawnPointDirections[i].y * reach);
+                points[i] = point;
+            }
+            var zone = new VisitorDirector.Zone
+            {
+                name = "Yard",
+                area = new Bounds(Vector3.up * WallHeight * 0.5f, new Vector3(YardSize, WallHeight, YardSize)),
+                spawnPoints = points,
+            };
+            // Rechargé : NewScene a déchargé les assets sans référence.
+            var config = AssetDatabase.LoadAssetAtPath<VisitorConfig>(VisitorEntityBuilder.ConfigPath);
+            director.Configure(config, prefab, new[] { zone });
+            EditorUtility.SetDirty(director);
         }
 
         static void BakeNavMesh(GameObject environment, int layer)

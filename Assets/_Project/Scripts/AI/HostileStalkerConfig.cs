@@ -53,6 +53,18 @@ namespace Harmont.AI
         [Tooltip("Secondes de visée, arme épaulée, avant de pouvoir tirer.")]
         [Min(0f)] public float aimTime = 0.5f;
 
+        [Header("Fuite")]
+        [Tooltip("En dessous de cette part de ses PV, il lâche son arme et fuit ; 0 : jamais.")]
+        [Range(0f, 1f)] public float fleeHealthRatio = 0.2f;
+        [Tooltip("Il court jusqu'à cette distance (m) du joueur ou du dernier bruit.")]
+        [Min(0f)] public float fleeDistance = 30f;
+        [Tooltip("Longueur (m) de chaque étape de sa course.")]
+        [Min(1f)] public float fleeStep = 12f;
+        [Tooltip("Morale perdue par le joueur qui achève un fuyard.")]
+        [Min(0f)] public float fleeingKillMoralLoss = 5f;
+        [Tooltip("Raison inscrite dans l'historique de morale.")]
+        public string fleeingKillReason = "Fuyard achevé";
+
         void OnValidate() => maxCombatDistance = Mathf.Max(maxCombatDistance, minCombatDistance);
     }
 }

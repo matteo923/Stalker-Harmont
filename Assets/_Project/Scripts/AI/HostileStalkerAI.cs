@@ -2,6 +2,8 @@ using System;
 using Harmont.Audio;
 using Harmont.Combat;
 using Harmont.Core;
+using Harmont.Morale;
+using Harmont.Player;
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
@@ -14,6 +16,7 @@ namespace Harmont.AI
         Patrol,
         Alert,
         Combat,
+        Flee,
     }
 
     /// <summary>Étape d'une ronde : où aller, et combien de temps y rester.</summary>
@@ -35,7 +38,8 @@ namespace Harmont.AI
     /// le retard de sa visée laissent une chance à qui bouge. Joueur perdu de vue, il tient l'endroit en joue, puis
     /// passe en Alert. Une couverture libre à portée (<see cref="CoverPoint"/>) qui le cache du joueur prime sur les
     /// distances : il y court, s'y abrite, en sort d'un pas de côté pour tirer, y revient, et la quitte dès qu'elle ne
-    /// le cache plus. Mort (<see cref="NPCHealth"/>), il n'agit plus.
+    /// le cache plus. Flee : presque mort, il lâche son arme et court loin du joueur ou du dernier bruit, sans jamais
+    /// reprendre le combat ; le joueur qui l'achève perd de la morale. Mort (<see cref="NPCHealth"/>), il n'agit plus.
     /// </summary>
     [RequireComponent(typeof(NPCLocomotion), typeof(NPCPerception))]
     public sealed class HostileStalkerAI : MonoBehaviour
@@ -57,6 +61,13 @@ namespace Harmont.AI
         /// <summary>Un recul qui éloigne de moins que cela (m) n'en vaut pas la peine : dos au mur, il tient sa place.</summary>
         const float MinRetreatGain = 0.5f;
         static readonly float[] RetreatAngles = { 0f, 40f, -40f, 80f, -80f };
+        /// <summary>En fuite, détour maximal d'une étape (fois sa longueur) et rapprochement maximal (m) du danger en chemin.</summary>
+        const float MaxEscapeDetour = 2f;
+        const float EscapeApproach = 1f;
+        /// <summary>En fuite, distance (m) avant la fin d'une étape où il choisit la suivante, sans s'arrêter.</summary>
+        const float EscapeLookAhead = 3f;
+        /// <summary>En fuite, déplacement (m) du danger qui fait choisir un autre chemin.</summary>
+        const float ThreatShift = 2f;
 
         /// <summary>Hauteurs (m) des yeux du joueur et de ceux du PNJ, debout.</summary>
         const float EyeHeight = 1.65f;
@@ -98,7 +109,8 @@ namespace Harmont.AI
         CoverPhase _coverPhase;
         bool _runToCover, _seenFromCover;
         float _nextCoverCheck, _coverPhaseEnd;
-        NavMeshPath _coverPath;
+        NavMeshPath _path;
+        Vector3 _threat, _escape; // en fuite : danger, et fin de l'étape en cours
 
         /// <summary>Levé au cri d'entrée en combat.</summary>
         public event Action Shouted;
@@ -121,15 +133,21 @@ namespace Harmont.AI
             _perception = GetComponent<NPCPerception>();
             _health = GetComponent<NPCHealth>();
             _weapon = GetComponent<NPCWeapon>();
-            _coverPath = new NavMeshPath();
+            _path = new NavMeshPath();
             SetPatrol(patrolPoints);
             if (config != null && config.weapon != null && voice != null) return;
             Debug.LogError("[HostileStalkerAI] Réglages, arme ou voix manquants.", this);
             enabled = false;
         }
 
+        void OnEnable()
+        {
+            if (_health != null) _health.Changed += OnHealthChanged;
+        }
+
         void OnDisable()
         {
+            if (_health != null) _health.Changed -= OnHealthChanged;
             _locomotion.StopAiming();
             LeaveCover();
             ResumePatrol();
@@ -164,7 +182,9 @@ namespace Harmont.AI
                 enabled = false;
                 return;
             }
-            if (State != HostileStalkerState.Combat)
+            if (State != HostileStalkerState.Flee && _health != null
+                && _health.Current < _health.Max * config.fleeHealthRatio) EnterFlee();
+            if (State is HostileStalkerState.Patrol or HostileStalkerState.Alert)
             {
                 if (_perception.HasDetectedPlayer && _perception.CanSeePlayer) EnterCombat();
                 else if (TryGetClue(out Vector3 clue)) Investigate(clue);
@@ -179,6 +199,9 @@ namespace Harmont.AI
                     break;
                 case HostileStalkerState.Combat:
                     UpdateCombat();
+                    break;
+                case HostileStalkerState.Flee:
+                    UpdateFlee();
                     break;
             }
         }
@@ -205,11 +228,12 @@ namespace Harmont.AI
 
         /// <summary>
         /// Indice plus récent que le dernier suivi : bruit entendu, ou joueur détecté. Un joueur seulement entrevu ne
-        /// compte pas ; en vue et détecté, il prime sur les bruits.
+        /// compte pas, sauf en fuite ; en vue et détecté, il prime sur les bruits.
         /// </summary>
         bool TryGetClue(out Vector3 position)
         {
-            bool detected = _perception.HasDetectedPlayer && _perception.LastSeenPosition.HasValue;
+            bool detected = (_perception.HasDetectedPlayer || State == HostileStalkerState.Flee)
+                && _perception.LastSeenPosition.HasValue;
             bool seen = detected && _perception.LastSeenTime > _clueTime;
             bool heard = _perception.LastHeardPosition.HasValue && _perception.LastHeardTime > _clueTime
                 && !(detected && _perception.CanSeePlayer);
@@ -437,9 +461,9 @@ namespace Harmont.AI
         /// <summary>Longueur du trajet à pied ; infinie si la destination est hors d'atteinte.</summary>
         float PathLength(Vector3 destination)
         {
-            if (!NavMesh.CalculatePath(transform.position, destination, NavMesh.AllAreas, _coverPath)
-                || _coverPath.status != NavMeshPathStatus.PathComplete) return float.PositiveInfinity;
-            Vector3[] corners = _coverPath.corners;
+            if (!NavMesh.CalculatePath(transform.position, destination, NavMesh.AllAreas, _path)
+                || _path.status != NavMeshPathStatus.PathComplete) return float.PositiveInfinity;
+            Vector3[] corners = _path.corners;
             float length = 0f;
             for (int i = 1; i < corners.Length; i++) length += Vector3.Distance(corners[i - 1], corners[i]);
             return length;
@@ -467,27 +491,25 @@ namespace Harmont.AI
             _nextPathTime = Time.time + RepathInterval;
             _pathTarget = _targetPosition;
             if (_spacing == Spacing.Approach) Travel(OnNavMesh(_targetPosition));
-            else if (TryGetRetreat(out Vector3 retreat)) Travel(retreat);
+            else if (TryGetRetreat(_targetPosition, config.minCombatDistance + 2f * DistanceMargin - distance,
+                out Vector3 retreat)) Travel(retreat);
             else StopTravel();
         }
 
-        /// <summary>Endroit en ligne droite, le plus loin possible du joueur, à l'opposé de lui ou de biais.</summary>
-        bool TryGetRetreat(out Vector3 position)
+        /// <summary>Endroit en ligne droite, à <paramref name="step"/> m au plus, le plus loin possible du danger, à l'opposé de lui ou de biais.</summary>
+        bool TryGetRetreat(Vector3 threat, float step, out Vector3 position)
         {
-            Vector3 from = transform.position, away = from - _targetPosition;
+            Vector3 from = transform.position, away = from - threat;
             away.y = 0f;
             float distance = away.magnitude;
             away = distance > 0.01f ? away / distance : -transform.forward;
-            float step = config.minCombatDistance + 2f * DistanceMargin - distance;
             float best = distance + MinRetreatGain;
             position = from;
             foreach (float angle in RetreatAngles)
             {
                 NavMesh.Raycast(from, from + Quaternion.Euler(0f, angle, 0f) * away * step, out NavMeshHit edge,
                     NavMesh.AllAreas);
-                Vector3 offset = edge.position - _targetPosition;
-                offset.y = 0f;
-                float reached = offset.magnitude;
+                float reached = FlatDistance(edge.position, threat);
                 if (!float.IsFinite(reached) || reached <= best) continue;
                 best = reached;
                 position = edge.position;
@@ -539,6 +561,72 @@ namespace Harmont.AI
             Fired?.Invoke();
         }
 
+        /// <summary>Lâche son arme et fuit l'auteur du dernier coup, à défaut le joueur combattu.</summary>
+        void EnterFlee()
+        {
+            _threat = _health.LastAttacker != null ? _health.LastAttacker.transform.position
+                : State == HostileStalkerState.Combat ? _targetPosition
+                : transform.position + transform.forward;
+            _locomotion.StopAiming();
+            LeaveCover();
+            StopTravel();
+            if (_weapon != null) _weapon.Drop();
+            _nextPathTime = 0f;
+            State = HostileStalkerState.Flee;
+        }
+
+        /// <summary>Court d'étape en étape jusqu'à être assez loin du danger ; s'y arrête tant que rien ne l'inquiète.</summary>
+        void UpdateFlee()
+        {
+            if (TryGetClue(out Vector3 clue)) _threat = clue;
+            bool enRoute = IsEnRoute();
+            if (Time.time < _nextPathTime || FlatDistance(transform.position, _threat) >= config.fleeDistance) return;
+            if (enRoute && FlatDistance(transform.position, _escape) > EscapeLookAhead
+                && FlatDistance(_threat, _pathTarget) <= ThreatShift) return;
+
+            _nextPathTime = Time.time + RepathInterval;
+            _pathTarget = _threat;
+            if (!TryGetEscape(out _escape) && !TryGetRetreat(_threat, config.fleeStep, out _escape)) return; // acculé
+            if (Travel(_escape)) _locomotion.Gait = NPCGait.Run;
+        }
+
+        /// <summary>Fin d'étape la plus éloignée du danger, par un chemin sans long détour ni passage près de lui.</summary>
+        bool TryGetEscape(out Vector3 position)
+        {
+            Vector3 from = transform.position, away = from - _threat;
+            away.y = 0f;
+            float distance = away.magnitude;
+            away = distance > 0.01f ? away / distance : -transform.forward;
+            float best = distance + MinRetreatGain;
+            position = from;
+            foreach (float angle in RetreatAngles)
+            {
+                Vector3 target = from + Quaternion.Euler(0f, angle, 0f) * away * config.fleeStep;
+                if (!NavMesh.SamplePosition(target, out NavMeshHit hit, NavMeshReach, NavMesh.AllAreas)) continue;
+                float reached = FlatDistance(hit.position, _threat);
+                if (reached <= best || PathLength(hit.position) > config.fleeStep * MaxEscapeDetour
+                    || Array.Exists(_path.corners, c => FlatDistance(c, _threat) < distance - EscapeApproach)) continue;
+                best = reached;
+                position = hit.position;
+            }
+            return position != from;
+        }
+
+        /// <summary>Achevé en fuite par le joueur : sa morale baisse.</summary>
+        void OnHealthChanged(float health)
+        {
+            if (health > 0f || State != HostileStalkerState.Flee || _health.LastAttacker == null
+                || _health.LastAttacker.GetComponentInParent<PlayerMotor>() == null) return;
+            if (MoralManager.Instance != null)
+                MoralManager.Instance.ModifyMoral(-config.fleeingKillMoralLoss, config.fleeingKillReason);
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = b.y;
+            return Vector3.Distance(a, b);
+        }
+
         static Vector3 OnNavMesh(Vector3 position) =>
             NavMesh.SamplePosition(position, out NavMeshHit hit, NavMeshReach, NavMesh.AllAreas) ? hit.position : position;
 
@@ -578,7 +666,7 @@ namespace Harmont.AI
         }
 
 #if UNITY_EDITOR
-        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta ; en combat, ligne de visée et distances gardées en rouge, couverture prise en cyan.</summary>
+        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta ; en combat, ligne de visée et distances gardées en rouge, couverture prise en cyan ; en fuite, danger en blanc.</summary>
         void OnDrawGizmosSelected()
         {
             Vector3[] route = Application.isPlaying
@@ -603,6 +691,12 @@ namespace Harmont.AI
             {
                 Gizmos.color = Color.cyan;
                 Gizmos.DrawLine(transform.position, _cover.transform.position);
+            }
+            if (State == HostileStalkerState.Flee)
+            {
+                Gizmos.color = Color.white;
+                Gizmos.DrawLine(transform.position, _threat);
+                Gizmos.DrawWireSphere(_threat, 0.35f);
             }
             if (State != HostileStalkerState.Alert) return;
             Gizmos.color = Color.magenta;

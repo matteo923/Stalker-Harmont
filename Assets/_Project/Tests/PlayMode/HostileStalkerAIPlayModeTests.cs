@@ -4,11 +4,16 @@ using Harmont.AI;
 using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
+using Harmont.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -21,6 +26,7 @@ namespace Harmont.Tests
     /// Alerte : bruit ou joueur perdu de vue, recherche de 10 s puis reprise de la ronde.
     /// Combat : cri avant le premier tir, distances gardées, taux de coups au but selon que le joueur bouge ou non ;
     /// couverture : il s'y cache, en sort pour tirer et y revient, la quitte si elle ne cache plus ou si le joueur est parti.
+    /// Fuite : sous 20 % de PV, arme lâchée, course loin du joueur, morale perdue par le joueur qui l'achève (lue dans l'overlay F1).
     /// </summary>
     public sealed class HostileStalkerAIPlayModeTests
     {
@@ -41,6 +47,7 @@ namespace Harmont.Tests
         NPCLocomotion _locomotion;
         HostileStalkerConfig _fastConfig; // asset à la cadence modifiée, à rétablir
         float _shotsPerMinute;
+        MoralConfig _moralConfig;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -61,6 +68,7 @@ namespace Harmont.Tests
             _navMesh = NavMesh.AddNavMeshData(data);
 
             _npc = Object.Instantiate(prefab, Origin, Quaternion.identity);
+            _objects.Add(_npc.GetComponent<NPCWeapon>().Muzzle.parent.gameObject); // arme : détachée s'il la lâche
             _objects.Add(_npc);
             _ai = _npc.GetComponent<HostileStalkerAI>();
             _locomotion = _npc.GetComponent<NPCLocomotion>();
@@ -76,6 +84,7 @@ namespace Harmont.Tests
             _fastConfig = null;
             foreach (GameObject go in _objects) Object.Destroy(go);
             _objects.Clear();
+            if (_moralConfig != null) Object.Destroy(_moralConfig);
             _navMesh.Remove();
             yield return null;
         }
@@ -427,6 +436,111 @@ namespace Harmont.Tests
             while (_ai.State == HostileStalkerState.Combat && Time.time < limit) yield return null;
             Assert.AreEqual(HostileStalkerState.Alert, _ai.State, "alterne sans fin face à personne");
             Assert.IsNull(_ai.Cover);
+        }
+
+        [UnityTest]
+        public IEnumerator Flee_BelowTwentyPercent_DropsWeaponAndRuns()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 8f), 80f);
+            var health = _npc.GetComponent<NPCHealth>();
+            Transform weapon = _npc.GetComponent<NPCWeapon>().Muzzle.parent;
+            int shots = 0;
+            _ai.Fired += () => shots++;
+            float limit = Time.time + 10f;
+            while (shots == 0 && Time.time < limit) yield return null;
+            Assert.Greater(shots, 0, "ne combat pas");
+
+            Hurt(health, health.Max * 0.79f, player); // 21 % : pas encore
+            yield return null;
+            Assert.AreEqual(HostileStalkerState.Combat, _ai.State);
+            Hurt(health, health.Max * 0.02f, player);
+            yield return null;
+            Assert.AreEqual(HostileStalkerState.Flee, _ai.State);
+            Assert.IsNull(weapon.parent, "arme encore en main");
+            Assert.IsFalse(_locomotion.IsAiming);
+            int before = shots;
+            float fastest = 0f;
+            limit = Time.time + 20f;
+            while (Vector3.Distance(_npc.transform.position, player.transform.position) < 28f && Time.time < limit)
+            {
+                yield return null;
+                fastest = Mathf.Max(fastest, _locomotion.Velocity.magnitude);
+            }
+            Assert.Greater(Vector3.Distance(_npc.transform.position, player.transform.position), 27.9f, "ne s'enfuit pas");
+            Assert.Greater(fastest, 3f, "ne court pas");
+            Assert.AreEqual(before, shots, "tire sans arme");
+            Assert.AreEqual(HostileStalkerState.Flee, _ai.State);
+            Assert.That(weapon.position.y - Origin.y, Is.InRange(-0.05f, 0.4f), "arme pas au sol");
+        }
+
+        [UnityTest]
+        public IEnumerator Flee_FinishedByPlayer_CostsMoral_ShownInF1Overlay()
+        {
+            MoralManager moral = CreateMoral();
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 8f), 80f);
+            var text = new GameObject("Overlay", typeof(Canvas), typeof(Text));
+            _objects.Add(text);
+            text.AddComponent<DebugOverlay>();
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F1));
+                yield return null;
+                yield return null;
+                Assert.IsTrue(text.GetComponent<Text>().enabled, "F1 n'ouvre pas l'overlay");
+                StringAssert.Contains("Medium (60)", text.GetComponent<Text>().text);
+
+                var health = _npc.GetComponent<NPCHealth>();
+                Hurt(health, health.Max * 0.85f, player);
+                yield return null;
+                Assert.AreEqual(HostileStalkerState.Flee, _ai.State);
+                Assert.AreEqual(60f, moral.Score, "blesser ne coûte rien");
+                Hurt(health, 1000f, player);
+                Assert.AreEqual(55f, moral.Score);
+                Assert.AreEqual(1, moral.History.Count);
+                Hurt(health, 1000f, player);
+                yield return new WaitForSecondsRealtime(0.5f);
+                Assert.AreEqual(55f, moral.Score, "compté deux fois");
+                StringAssert.Contains("Medium (55)", text.GetComponent<Text>().text);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Flee_KilledInCombatOrByOther_CostsNothing()
+        {
+            MoralManager moral = CreateMoral();
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 8f), 80f);
+            GameObject other = Object.Instantiate(_npc, Origin + new Vector3(3f, 0f, 0f), Quaternion.identity);
+            _objects.Add(other);
+            _objects.Add(other.GetComponent<NPCWeapon>().Muzzle.parent.gameObject);
+            yield return null;
+            Hurt(other.GetComponent<NPCHealth>(), 1000f, player); // tué d'un coup, sans avoir fui
+
+            var health = _npc.GetComponent<NPCHealth>();
+            Hurt(health, health.Max * 0.85f, player);
+            yield return null;
+            Assert.AreEqual(HostileStalkerState.Flee, _ai.State);
+            Hurt(health, 1000f, CreateOccupant()); // achevé par un autre que le joueur
+            Assert.AreEqual(60f, moral.Score);
+        }
+
+        static void Hurt(NPCHealth health, float amount, GameObject source) =>
+            health.TakeDamage(new DamageInfo(amount, DamageType.Physical, source, health.transform.position));
+
+        MoralManager CreateMoral()
+        {
+            var go = new GameObject("TestMoral");
+            _objects.Add(go);
+            var moral = go.AddComponent<MoralManager>();
+            _moralConfig = ScriptableObject.CreateInstance<MoralConfig>(); // départ 60
+            moral.Initialize(_moralConfig);
+            Assert.AreSame(moral, MoralManager.Instance);
+            return moral;
         }
 
         /// <summary>Mur de 2 m de large et 2,5 m de haut, à l'écart de la ligne entre PNJ et joueur.</summary>

@@ -146,8 +146,8 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", PlayerSpawn);
             TestRoomBuilder.BuildBoltPool();
 
-            BuildVisitor(visitorPrefab, scene, player.transform);
-            BuildDirector(visitorPrefab);
+            BuildVisitor(visitorPrefab, scene, player.transform, VisitorPosition);
+            BuildDirector(visitorPrefab, YardSize);
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -243,27 +243,27 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Visiteur face au joueur, entre les lampadaires ; VisitorAI actif (observateur : caméra principale).</summary>
-        static void BuildVisitor(GameObject prefab, Scene scene, Transform player)
+        /// <summary>Visiteur posé face au joueur ; VisitorAI actif (observateur : caméra principale).</summary>
+        internal static void BuildVisitor(GameObject prefab, Scene scene, Transform player, Vector3 position)
         {
             var visitor = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
             visitor.name = "Visitor";
-            Vector3 toPlayer = player.position - VisitorPosition;
+            Vector3 toPlayer = player.position - position;
             toPlayer.y = 0f;
-            visitor.transform.SetPositionAndRotation(VisitorPosition, Quaternion.LookRotation(toPlayer, Vector3.up));
+            visitor.transform.SetPositionAndRotation(position, Quaternion.LookRotation(toPlayer, Vector3.up));
             var ai = visitor.GetComponent<VisitorAI>();
             if (ai != null) ai.enabled = true; // observateur : caméra principale (regard du joueur)
         }
 
         /// <summary>
-        /// VisitorDirector : une zone « Yard » couvrant la cour et ses 8 points d'apparition (enfants). Il reste muet
+        /// VisitorDirector : une zone « Yard » couvrant la cour carrée centrée à l'origine et ses 8 points d'apparition (enfants). Il reste muet
         /// tant que le Visiteur posé à la main occupe la cour, puis suit repos, délai de départ et tirages.
         /// </summary>
-        static void BuildDirector(GameObject prefab)
+        internal static void BuildDirector(GameObject prefab, float yardSize)
         {
             var go = new GameObject("VisitorDirector");
             var director = go.AddComponent<VisitorDirector>();
-            float reach = YardSize * 0.5f - SpawnInset;
+            float reach = yardSize * 0.5f - SpawnInset;
             var points = new Transform[SpawnPointDirections.Length];
             for (int i = 0; i < points.Length; i++)
             {
@@ -275,7 +275,7 @@ namespace Harmont.Editor
             var zone = new VisitorDirector.Zone
             {
                 name = "Yard",
-                area = new Bounds(Vector3.up * WallHeight * 0.5f, new Vector3(YardSize, WallHeight, YardSize)),
+                area = new Bounds(Vector3.up * WallHeight * 0.5f, new Vector3(yardSize, WallHeight, yardSize)),
                 spawnPoints = points,
             };
             // Rechargé : NewScene a déchargé les assets sans référence.

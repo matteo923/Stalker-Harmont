@@ -11,7 +11,7 @@ namespace Harmont.Editor
     /// Build local pour l'OS courant dans Builds/Harmont_&lt;sprint&gt;/ (build de développement :
     /// Builds/Harmont_&lt;sprint&gt;_Dev/). Menus Tools/Harmont/Build Local et Build Local (Dev), ou en ligne de commande :
     /// <c>Unity -batchmode -quit -projectPath . -executeMethod Harmont.Editor.BuildScript.BuildFromCommandLine [-sprint S02] [-development] [-startScene Test_Visitor]</c>
-    /// <c>-startScene</c> (ou les menus Build Visitor Test (Dev) et Build Stalker Test (Dev)) place une scène de la liste en tête, le temps de ce build
+    /// <c>-startScene</c> (ou les menus Build Visitor Test (Dev), Build Stalker Test (Dev) et Build Combat Test (Dev)) place une scène de la liste en tête, le temps de ce build
     /// seulement, dans Builds/Harmont_&lt;sprint&gt;[_Dev]_&lt;scène&gt;/.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -22,7 +22,7 @@ namespace Harmont.Editor
         const string BuildsFolder = "Builds";
         const string BuildPrefix = "Harmont";
         const string DevSuffix = "_Dev";
-        const string DefaultSprint = "S12";
+        const string DefaultSprint = "S13";
         const string SprintArgument = "-sprint";
         const string DevelopmentArgument = "-development";
         const string StartSceneArgument = "-startScene";
@@ -30,6 +30,8 @@ namespace Harmont.Editor
         const string VisitorTestScene = "Test_Visitor";
         const string StalkerTestMenuPath = "Tools/Harmont/Build Stalker Test (Dev)";
         const string StalkerTestScene = "Test_Stalkers";
+        const string CombatTestMenuPath = "Tools/Harmont/Build Combat Test (Dev)";
+        const string CombatTestScene = "Test_Combat";
 
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
         public static System.Collections.Generic.IReadOnlyList<string> SceneList => Scenes;
@@ -42,6 +44,7 @@ namespace Harmont.Editor
             "Assets/_Project/Scenes/Dev_Look.unity",
             "Assets/_Project/Scenes/Test_Visitor.unity",
             "Assets/_Project/Scenes/Test_Stalkers.unity",
+            "Assets/_Project/Scenes/Test_Combat.unity",
         };
 
         [MenuItem(MenuPath)]
@@ -55,6 +58,9 @@ namespace Harmont.Editor
 
         [MenuItem(StalkerTestMenuPath)]
         static void BuildStalkerTestFromMenu() => BuildAndReveal(true, StalkerTestScene);
+
+        [MenuItem(CombatTestMenuPath)]
+        static void BuildCombatTestFromMenu() => BuildAndReveal(true, CombatTestScene);
 
         static void BuildAndReveal(bool development, string startScene = null)
         {

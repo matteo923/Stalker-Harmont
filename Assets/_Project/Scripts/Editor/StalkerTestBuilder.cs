@@ -17,6 +17,9 @@ namespace Harmont.Editor
     /// 2 NPC_Stalker hostiles en ronde (une boucle à l'ouest, une à l'est) réunis en Squad, joueur caché derrière un mur
     /// au sud, avec munitions, soins et conserve (StartingLoadout), un NPC_Stalker_Friendly blessé près de lui, un
     /// NPC_Stalker_Desperate dans l'angle sud-ouest, GameState + HUD, BoltPool, MoralManager.
+    /// Construit aussi Scenes/Test_Combat.unity (Build Combat Test), scène de combat dans la même cour : les 2 Vautours
+    /// en ronde, le Stalker blessé, et à la place du Désespéré un Visiteur en guet (morale moyenne au départ) et son
+    /// VisitorDirector, qui l'envoie observer les coups de feu.
     /// Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -24,9 +27,11 @@ namespace Harmont.Editor
     {
         const string MenuPath = "Tools/Harmont/Build Stalker Test";
         const string SceneFolder = "Assets/_Project/Scenes";
-        public const string ScenePath = SceneFolder + "/Test_Stalkers.unity";
-        const string NavMeshFolder = SceneFolder + "/Test_Stalkers";
-        const string NavMeshPath = NavMeshFolder + "/NavMesh-Test_Stalkers.asset";
+        const string SceneName = "Test_Stalkers";
+        public const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
+        const string CombatMenuPath = "Tools/Harmont/Build Combat Test";
+        const string CombatSceneName = "Test_Combat";
+        public const string CombatScenePath = SceneFolder + "/" + CombatSceneName + ".unity";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string ItemsFolder = "Assets/_Project/ScriptableObjects/Items";
         const string EnvironmentLayer = "Environment";
@@ -44,6 +49,9 @@ namespace Harmont.Editor
 
         // Angle sud-ouest, tourné vers la cour : il ne braque que qui s'approche.
         static readonly Vector3 DesperatePosition = new(-15f, 0f, -15f);
+
+        // Scène de combat : au fond de la cour, face au joueur ; en guet, il choisit lui-même son point d'observation.
+        static readonly Vector3 VisitorPosition = new(0f, 0f, 17f);
 
         // Murets : plus hauts qu'un PNJ debout, assez étroits pour qu'un pas de côté (CoverPoint) le découvre.
         const float CoverWidth = 2.2f;
@@ -83,24 +91,33 @@ namespace Harmont.Editor
         };
 
         [MenuItem(MenuPath)]
-        public static void Run()
+        public static void Run() => Build(SceneName, false);
+
+        [MenuItem(CombatMenuPath)]
+        public static void RunCombat() => Build(CombatSceneName, true);
+
+        /// <summary>Écrit la scène ; <paramref name="combat"/> : Visiteur et VisitorDirector au lieu du Désespéré.</summary>
+        static void Build(string sceneName, bool combat)
         {
+            string scenePath = $"{SceneFolder}/{sceneName}.unity";
+            string navMeshFolder = $"{SceneFolder}/{sceneName}";
+            string log = combat ? "[Harmont] Build Combat Test" : "[Harmont] Build Stalker Test";
             int environmentLayer = LayerMask.NameToLayer(EnvironmentLayer);
             if (environmentLayer < 0)
             {
-                Debug.LogError("[Harmont] Build Stalker Test : layer Environment manquant (Tools/Harmont/Setup Project).");
+                Debug.LogError($"{log} : layer Environment manquant (Tools/Harmont/Setup Project).");
                 return;
             }
             var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
             if (playerPrefab == null)
             {
-                Debug.LogError($"[Harmont] Build Stalker Test : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
+                Debug.LogError($"{log} : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
                 return;
             }
             foreach (var (asset, _) in Loadout)
             {
                 if (LoadItem(asset) != null) continue;
-                Debug.LogError($"[Harmont] Build Stalker Test : {asset} introuvable (Tools/Harmont/Build Items).");
+                Debug.LogError($"{log} : {asset} introuvable (Tools/Harmont/Build Items).");
                 return;
             }
 
@@ -112,16 +129,23 @@ namespace Harmont.Editor
             var woundedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FriendlyStalkerBuilder.PrefabPath);
             if (AssetDatabase.LoadAssetAtPath<GameObject>(FriendlyStalkerBuilder.DesperatePrefabPath) == null) FriendlyStalkerBuilder.Run();
             var desperatePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FriendlyStalkerBuilder.DesperatePrefabPath);
+            if (combat && AssetDatabase.LoadAssetAtPath<GameObject>(VisitorEntityBuilder.PrefabPath) == null) VisitorEntityBuilder.Run();
+            var visitorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(VisitorEntityBuilder.PrefabPath);
+            if (combat && visitorPrefab == null)
+            {
+                Debug.LogError($"{log} : prefab Visitor_Entity introuvable (Tools/Harmont/Build Visitor Entity).");
+                return;
+            }
             if (lampPrefab == null || stalkerPrefab == null || woundedPrefab == null || desperatePrefab == null)
             {
-                Debug.LogError("[Harmont] Build Stalker Test : prefab StreetLamp, NPC_Stalker, NPC_Stalker_Friendly ou NPC_Stalker_Desperate introuvable.");
+                Debug.LogError($"{log} : prefab StreetLamp, NPC_Stalker, NPC_Stalker_Friendly ou NPC_Stalker_Desperate introuvable.");
                 return;
             }
 
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             TestRoomBuilder.EnsureFolder(SceneFolder);
-            TestRoomBuilder.EnsureFolder(NavMeshFolder);
+            TestRoomBuilder.EnsureFolder(navMeshFolder);
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             TestRoomBuilder.SetupLighting();
@@ -130,7 +154,7 @@ namespace Harmont.Editor
             BuildYard(environment.transform, environmentLayer);
             BuildLamps(lampPrefab, environment.transform);
             BuildCovers(environment.transform, environmentLayer);
-            BakeNavMesh(environment, environmentLayer);
+            BakeNavMesh(environment, environmentLayer, $"{navMeshFolder}/NavMesh-{sceneName}.asset");
 
             VisitorTestBuilder.BuildMorale();
 
@@ -146,16 +170,24 @@ namespace Harmont.Editor
             BuildStalkers(stalkerPrefab, scene);
             var wounded = (GameObject)PrefabUtility.InstantiatePrefab(woundedPrefab, scene);
             wounded.transform.SetPositionAndRotation(WoundedPosition, Quaternion.LookRotation(PlayerSpawn - WoundedPosition));
-            var desperate = (GameObject)PrefabUtility.InstantiatePrefab(desperatePrefab, scene);
-            desperate.transform.SetPositionAndRotation(DesperatePosition, Quaternion.LookRotation(-DesperatePosition));
-
-            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            if (combat)
             {
-                Debug.LogError($"[Harmont] Build Stalker Test : échec de l'enregistrement de {ScenePath}.");
+                VisitorTestBuilder.BuildVisitor(visitorPrefab, scene, player.transform, VisitorPosition);
+                VisitorTestBuilder.BuildDirector(visitorPrefab, YardSize);
+            }
+            else
+            {
+                var desperate = (GameObject)PrefabUtility.InstantiatePrefab(desperatePrefab, scene);
+                desperate.transform.SetPositionAndRotation(DesperatePosition, Quaternion.LookRotation(-DesperatePosition));
+            }
+
+            if (!EditorSceneManager.SaveScene(scene, scenePath))
+            {
+                Debug.LogError($"{log} : échec de l'enregistrement de {scenePath}.");
                 return;
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Harmont] Build Stalker Test : {ScenePath} généré.");
+            Debug.Log($"{log} : {scenePath} généré.");
         }
 
         static void BuildYard(Transform parent, int layer)
@@ -269,7 +301,7 @@ namespace Harmont.Editor
 
         static Vector3 Ground(Vector2 position) => new(position.x, 0f, position.y);
 
-        static void BakeNavMesh(GameObject environment, int layer)
+        static void BakeNavMesh(GameObject environment, int layer, string path)
         {
             var surface = environment.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;
@@ -277,9 +309,9 @@ namespace Harmont.Editor
             surface.layerMask = 1 << layer;
             surface.BuildNavMesh();
 
-            AssetDatabase.DeleteAsset(NavMeshPath);
-            AssetDatabase.CreateAsset(surface.navMeshData, NavMeshPath);
-            surface.navMeshData = AssetDatabase.LoadAssetAtPath<NavMeshData>(NavMeshPath);
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(surface.navMeshData, path);
+            surface.navMeshData = AssetDatabase.LoadAssetAtPath<NavMeshData>(path);
         }
     }
 }

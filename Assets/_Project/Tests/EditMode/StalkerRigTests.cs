@@ -6,11 +6,13 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Vérifie le rig de SK_Stalker (gen_stalker.py) : import Humanoid, avatar valide, os requis
-    /// mappés, 4 influences au plus ; et le prefab Player : modèle riggé à la place de la capsule.
+    /// mappés, 4 influences au plus ; de sa variante PNJ (même squelette, masque à gaz séparé) ; et le prefab Player : modèle riggé à la place de la capsule.
     /// </summary>
     public class StalkerRigTests
     {
         const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
+        const string NpcPath = "Assets/_Project/Art/Models/Characters/SK_Stalker_NPC.fbx";
+        const string NpcMaskName = "SK_Stalker_NPC_GasMask";
         const string PlayerPath = "Assets/_Project/Prefabs/Player.prefab";
 
         static readonly HumanBodyBones[] Required =
@@ -25,22 +27,22 @@ namespace Harmont.Tests
         };
 
         [Test]
-        public void Model_IsImportedAsHumanoidWithValidAvatar()
+        public void Model_IsImportedAsHumanoidWithValidAvatar([Values(ModelPath, NpcPath)] string path)
         {
-            var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
-            Assert.IsNotNull(importer, $"{ModelPath} introuvable : lancer gen_stalker.py");
+            var importer = (ModelImporter)AssetImporter.GetAtPath(path);
+            Assert.IsNotNull(importer, $"{path} introuvable : lancer gen_stalker.py");
             Assert.AreEqual(ModelImporterAnimationType.Human, importer.animationType);
 
-            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(ModelPath);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(path);
             Assert.IsNotNull(avatar, "aucun avatar généré");
             Assert.IsTrue(avatar.isValid, "avatar invalide (erreur de configuration)");
             Assert.IsTrue(avatar.isHuman, "avatar non Humanoid");
         }
 
         [Test]
-        public void Model_MapsEveryRigBone()
+        public void Model_MapsEveryRigBone([Values(ModelPath, NpcPath)] string path)
         {
-            var model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath));
+            var model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
             try
             {
                 var animator = model.GetComponent<Animator>();
@@ -59,10 +61,11 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void Model_SkinUsesAtMostFourInfluences()
+        public void Model_SkinUsesAtMostFourInfluences([Values(ModelPath, NpcPath)] string path)
         {
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
-            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var skin = System.Array.Find(model.GetComponentsInChildren<SkinnedMeshRenderer>(true),
+                r => r.name != NpcMaskName);
             Assert.IsNotNull(skin, "aucun SkinnedMeshRenderer");
             Assert.AreEqual(21, skin.bones.Length);
             Mesh mesh = skin.sharedMesh;
@@ -70,6 +73,38 @@ namespace Harmont.Tests
             Assert.AreEqual(mesh.vertexCount, perVertex.Length);
             foreach (byte count in perVertex)
                 Assert.That(count, Is.InRange(1, 4));
+        }
+
+        [Test]
+        public void Npc_SharesPlayerSkeleton()
+        {
+            var player = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath).GetComponent<Animator>();
+            var npc = AssetDatabase.LoadAssetAtPath<GameObject>(NpcPath).GetComponent<Animator>();
+            foreach (HumanBodyBones bone in Required)
+            {
+                Transform expected = System.Array.Find(player.GetComponentsInChildren<Transform>(), t => t.name == bone.ToString());
+                Transform actual = System.Array.Find(npc.GetComponentsInChildren<Transform>(), t => t.name == bone.ToString());
+                Assert.IsNotNull(actual, $"{bone} absent");
+                Assert.AreEqual(expected.parent.name, actual.parent.name, $"parent de {bone}");
+                Assert.Less(Vector3.Distance(expected.position, actual.position), 1e-4f, $"position de {bone}");
+                Assert.Less(Quaternion.Angle(expected.rotation, actual.rotation), 0.05f, $"rotation de {bone}");
+            }
+        }
+
+        [Test]
+        public void Npc_GasMaskIsSeparateRenderer()
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(NpcPath);
+            var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Assert.AreEqual(2, skins.Length, "corps et masque attendus");
+            var mask = System.Array.Find(skins, r => r.name == NpcMaskName);
+            Assert.IsNotNull(mask, "masque absent");
+            foreach (var skin in skins)
+            {
+                Assert.IsNotNull(skin.sharedMaterial, $"{skin.name} sans matériau");
+                Assert.IsNotNull(skin.sharedMaterial.mainTexture, $"{skin.name} sans texture");
+                Assert.AreEqual("T_Stalker_NPC", skin.sharedMaterial.mainTexture.name);
+            }
         }
 
         [Test]

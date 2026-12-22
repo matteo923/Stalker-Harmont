@@ -9,7 +9,7 @@ namespace Harmont.Combat
 {
     /// <summary>
     /// Tir de l'arme tenue : en visée seulement, un raycast par plomb depuis le centre de l'écran, dévié
-    /// dans le cône de dispersion, inflige les dégâts de l'arme au premier IDamageable touché ;
+    /// dans le cône de dispersion, inflige les dégâts de l'arme (équilibrés par CombatBalance) au premier IDamageable touché ;
     /// un <see cref="IBulletPermeable"/> (Visiteur) est touché sans impact et la balle continue derrière lui.
     /// La cadence de WeaponData est respectée. Chaque coup consomme une munition du chargeur (vide au départ) ;
     /// chargeur vide : clic sec (<see cref="DryFired"/>). Reload prend les munitions (<see cref="WeaponData.Ammo"/>)
@@ -154,7 +154,7 @@ namespace Harmont.Combat
         {
             if (!TriggerReady) return false;
 
-            _nextShotTime = Time.time + weapon.SecondsPerShot;
+            _nextShotTime = Time.time + weapon.SecondsPerShotFor(CombatSide.Player);
             if (_ammoInMagazine <= 0)
             {
                 DryFired?.Invoke();
@@ -224,7 +224,7 @@ namespace Harmont.Combat
                 if (!passes) Impact?.Invoke(hit);
                 if (target != null)
                 {
-                    var info = new DamageInfo(weapon.Damage, DamageType.Physical, gameObject, hit.point);
+                    var info = new DamageInfo(weapon.DamageFor(CombatSide.Player), DamageType.Physical, gameObject, hit.point);
                     target.TakeDamage(info);
                     Hit?.Invoke(target, info);
                 }

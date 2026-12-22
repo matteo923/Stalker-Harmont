@@ -15,6 +15,7 @@ MonoBehaviour:
   id: rifle_ak74
   displayName: Fusil d'assaut AK-74
   description: "Fusil d'assaut de l'arm\xE9e sovi\xE9tique, crosse en bois et garde-main bak\xE9lite. Trente coups de 5,45x39 en rafale, fiable dans la boue comme dans le gel."
+  balance: {fileID: 11400000, guid: e1cb3d0fcda0d6b49a9e4e35c6f73dc9, type: 2}
   damage: 34
   pelletsPerShot: 1
   fireRateRpm: 600

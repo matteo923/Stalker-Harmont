@@ -15,6 +15,7 @@ MonoBehaviour:
   id: pistol_pm
   displayName: Pistolet PM
   description: "Pistolet de service sovi\xE9tique, compact et rustique. Huit coups de 9x18, peu de recul, peu de port\xE9e."
+  balance: {fileID: 11400000, guid: e1cb3d0fcda0d6b49a9e4e35c6f73dc9, type: 2}
   damage: 25
   pelletsPerShot: 1
   fireRateRpm: 240

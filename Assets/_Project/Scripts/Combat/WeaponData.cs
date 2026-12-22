@@ -20,6 +20,9 @@ namespace Harmont.Combat
         [SerializeField] string displayName;
         [SerializeField, TextArea(3, 10)] string description;
 
+        [SerializeField, Tooltip("Équilibrage global du combat (vide : valeurs de l'arme telles quelles).")]
+        CombatBalance balance;
+
         [Header("Tir")]
         [SerializeField, Min(0f), Tooltip("Dégâts d'un plomb (ou d'une balle) au contact, avant atténuation par la distance.")]
         float damage = 20f;
@@ -58,11 +61,18 @@ namespace Harmont.Combat
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;
+        public CombatBalance Balance => balance;
+        /// <summary>Dégâts d'un plomb, avant l'équilibrage (voir <see cref="DamageFor"/>).</summary>
         public float Damage => damage;
+        /// <summary>Dégâts d'un plomb tiré par ce camp, multiplicateur de <see cref="CombatBalance"/> compris.</summary>
+        public float DamageFor(CombatSide side) => balance != null ? damage * balance.DamageMultiplier(side) : damage;
         public int PelletsPerShot => pelletsPerShot;
         public float FireRateRpm => fireRateRpm;
-        /// <summary>Délai minimal entre deux coups, en secondes.</summary>
+        /// <summary>Délai minimal entre deux coups, en secondes, avant l'équilibrage.</summary>
         public float SecondsPerShot => 60f / fireRateRpm;
+        /// <summary>Délai minimal entre deux coups de ce camp, multiplicateur de <see cref="CombatBalance"/> compris.</summary>
+        public float SecondsPerShotFor(CombatSide side) =>
+            balance != null ? SecondsPerShot / balance.FireRateMultiplier(side) : SecondsPerShot;
         public float Range => range;
         /// <summary>Rayon où le coup de feu s'entend, en mètres.</summary>
         public float NoiseRadius => noiseRadius;

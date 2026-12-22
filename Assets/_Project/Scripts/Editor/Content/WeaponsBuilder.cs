@@ -7,12 +7,15 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Tools/Harmont/Build Weapons : crée ou met à jour les armes (WeaponData) dans ScriptableObjects/Weapons,
-    /// reliées à leur munition (ItemData créée par Build Items). Réexécutable : les assets existants gardent leur GUID.
+    /// reliées à leur munition (ItemData créée par Build Items)
+    /// et à ScriptableObjects/Combat/CombatBalance (créé si absent, réglages conservés sinon). Réexécutable : les assets existants gardent leur GUID.
     /// </summary>
     public static class WeaponsBuilder
     {
         const string MenuPath = "Tools/Harmont/Build Weapons";
         const string WeaponsFolder = "Assets/_Project/ScriptableObjects/Weapons";
+        const string CombatFolder = "Assets/_Project/ScriptableObjects/Combat";
+        const string BalancePath = CombatFolder + "/CombatBalance.asset";
         const string ItemsFolder = "Assets/_Project/ScriptableObjects/Items";
 
         sealed class WeaponSpec
@@ -64,14 +67,25 @@ namespace Harmont.Editor
         public static void Run()
         {
             EnsureFolder(WeaponsFolder);
+            CombatBalance balance = LoadOrCreateBalance();
             int built = 0;
             foreach (var spec in Specs)
-                if (BuildWeapon(spec)) built++;
+                if (BuildWeapon(spec, balance)) built++;
             AssetDatabase.SaveAssets();
             Debug.Log($"[Harmont] Build Weapons : {built}/{Specs.Length} armes à jour dans {WeaponsFolder}.");
         }
 
-        static bool BuildWeapon(WeaponSpec spec)
+        static CombatBalance LoadOrCreateBalance()
+        {
+            var balance = AssetDatabase.LoadAssetAtPath<CombatBalance>(BalancePath);
+            if (balance != null) return balance;
+            EnsureFolder(CombatFolder);
+            balance = ScriptableObject.CreateInstance<CombatBalance>();
+            AssetDatabase.CreateAsset(balance, BalancePath);
+            return balance;
+        }
+
+        static bool BuildWeapon(WeaponSpec spec, CombatBalance balance)
         {
             string ammoPath = $"{ItemsFolder}/{spec.AmmoFile}.asset";
             var ammo = AssetDatabase.LoadAssetAtPath<ItemData>(ammoPath);
@@ -93,6 +107,7 @@ namespace Harmont.Editor
             so.FindProperty("id").stringValue = spec.Id;
             so.FindProperty("displayName").stringValue = spec.Name;
             so.FindProperty("description").stringValue = spec.Description;
+            so.FindProperty("balance").objectReferenceValue = balance;
             so.FindProperty("damage").floatValue = spec.Damage;
             so.FindProperty("pelletsPerShot").intValue = spec.PelletsPerShot;
             so.FindProperty("fireRateRpm").floatValue = spec.FireRateRpm;

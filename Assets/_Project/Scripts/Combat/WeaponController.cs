@@ -1,5 +1,6 @@
 using System;
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Player;
 using UnityEngine;
 
@@ -8,7 +9,9 @@ namespace Harmont.Combat
     /// <summary>
     /// Tir de l'arme tenue : en visée seulement, un raycast par plomb depuis le centre de l'écran, dévié
     /// dans le cône de dispersion, inflige les dégâts de l'arme au premier IDamageable touché.
-    /// La cadence de WeaponData est respectée. Munitions illimitées (le chargeur viendra plus tard).
+    /// La cadence de WeaponData est respectée. Chaque coup consomme une munition du chargeur (vide au départ) ;
+    /// chargeur vide : clic sec (<see cref="DryFired"/>). Reload prend les munitions (<see cref="WeaponData.Ammo"/>)
+    /// dans l'InventoryManager du joueur, à la fin de <see cref="WeaponData.ReloadTime"/> ; sans réserve, pas de rechargement.
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
@@ -18,42 +21,102 @@ namespace Harmont.Combat
         Camera viewCamera;
         [SerializeField, Tooltip("Couches touchées par le tir (exclure celle du joueur).")]
         LayerMask hitMask = ~0;
+        [SerializeField, Tooltip("Inventaire d'où viennent les munitions (sinon celui du même objet).")]
+        InventoryManager inventory;
 
         float _nextShotTime;
+        int _ammoInMagazine;
+        bool _reloading;
+        float _reloadEndTime;
 
         /// <summary>Levé à chaque coup tiré.</summary>
         public event Action Fired;
         /// <summary>Levé pour chaque IDamageable touché (une fois par plomb).</summary>
         public event Action<IDamageable, DamageInfo> Hit;
+        /// <summary>Levé quand la détente est pressée chargeur vide (clic sec).</summary>
+        public event Action DryFired;
+        /// <summary>Levé au début d'un rechargement.</summary>
+        public event Action ReloadStarted;
+        /// <summary>Levé quand les munitions sont passées de l'inventaire au chargeur.</summary>
+        public event Action ReloadCompleted;
 
         public WeaponData Weapon => weapon;
         public bool IsAiming => input != null && input.IsAiming;
-        /// <summary>Vrai si l'arme peut tirer maintenant : arme assignée, visée tenue, cadence écoulée.</summary>
-        public bool CanFire => weapon != null && viewCamera != null && IsAiming && Time.time >= _nextShotTime;
+        public InventoryManager Inventory => inventory != null ? inventory : inventory = GetComponent<InventoryManager>();
+        public int AmmoInMagazine => _ammoInMagazine;
+        public bool IsReloading => _reloading;
+        /// <summary>Munitions de l'arme disponibles dans l'inventaire.</summary>
+        public int ReserveAmmo => weapon != null && weapon.Ammo != null && Inventory != null ? Inventory.Count(weapon.Ammo) : 0;
+        /// <summary>Vrai si la détente agit maintenant : arme assignée, visée tenue, pas de rechargement, cadence écoulée.</summary>
+        bool TriggerReady => weapon != null && viewCamera != null && IsAiming && !_reloading && Time.time >= _nextShotTime;
+        /// <summary>Vrai si l'arme peut tirer maintenant : détente prête et chargeur non vide.</summary>
+        public bool CanFire => TriggerReady && _ammoInMagazine > 0;
+        /// <summary>Vrai si un rechargement peut commencer : arme assignée, chargeur incomplet, réserve non vide.</summary>
+        public bool CanReload => weapon != null && !_reloading && _ammoInMagazine < weapon.MagazineSize && ReserveAmmo > 0;
 
         void OnEnable()
         {
-            if (input != null) input.FirePressed += OnFirePressed;
+            if (input == null) return;
+            input.FirePressed += OnFirePressed;
+            input.ReloadPressed += OnReloadPressed;
         }
 
         void OnDisable()
         {
-            if (input != null) input.FirePressed -= OnFirePressed;
+            _reloading = false;
+            if (input == null) return;
+            input.FirePressed -= OnFirePressed;
+            input.ReloadPressed -= OnReloadPressed;
+        }
+
+        void Update()
+        {
+            if (_reloading && Time.time >= _reloadEndTime) CompleteReload();
         }
 
         void OnFirePressed() => TryFire();
 
-        /// <summary>Tire un coup si <see cref="CanFire"/> ; renvoie vrai si le coup est parti.</summary>
+        void OnReloadPressed() => TryReload();
+
+        /// <summary>Tire un coup si <see cref="CanFire"/> ; chargeur vide, clic sec. Renvoie vrai si le coup est parti.</summary>
         public bool TryFire()
         {
-            if (!CanFire) return false;
+            if (!TriggerReady) return false;
 
             _nextShotTime = Time.time + weapon.SecondsPerShot;
+            if (_ammoInMagazine <= 0)
+            {
+                DryFired?.Invoke();
+                return false;
+            }
+
+            _ammoInMagazine--;
             Ray center = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             for (int i = 0; i < weapon.PelletsPerShot; i++)
                 FirePellet(center);
             Fired?.Invoke();
             return true;
+        }
+
+        /// <summary>Commence un rechargement si <see cref="CanReload"/> ; renvoie vrai s'il a commencé.</summary>
+        public bool TryReload()
+        {
+            if (!CanReload) return false;
+            _reloading = true;
+            _reloadEndTime = Time.time + weapon.ReloadTime;
+            ReloadStarted?.Invoke();
+            if (weapon.ReloadTime <= 0f) CompleteReload();
+            return true;
+        }
+
+        /// <summary>Remplit le chargeur avec ce que l'inventaire contient encore (il a pu changer pendant le geste).</summary>
+        void CompleteReload()
+        {
+            _reloading = false;
+            int taken = Mathf.Min(weapon.MagazineSize - _ammoInMagazine, ReserveAmmo);
+            if (taken <= 0 || !Inventory.Remove(weapon.Ammo, taken)) return;
+            _ammoInMagazine += taken;
+            ReloadCompleted?.Invoke();
         }
 
         void FirePellet(Ray center)

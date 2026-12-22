@@ -38,7 +38,7 @@ namespace Harmont.AI
         Flashlight _flashlight;
         Light _flashlightLight;
         Light[] _lights;
-        float _nextLightRefresh, _lastCheck, _nextCheck, _seenTime, _heardTime;
+        float _nextLightRefresh, _lastCheck, _nextCheck;
 
         /// <summary>Vrai si le joueur est en vue au dernier contrôle, détecté ou non.</summary>
         public bool CanSeePlayer { get; private set; }
@@ -48,13 +48,17 @@ namespace Harmont.AI
         public bool HasDetectedPlayer { get; private set; }
         /// <summary>Dernière position (pieds) où le joueur a été en vue ; null s'il a été oublié ou jamais vu.</summary>
         public Vector3? LastSeenPosition { get; private set; }
+        /// <summary>Instant (Time.time) de <see cref="LastSeenPosition"/>.</summary>
+        public float LastSeenTime { get; private set; }
         /// <summary>Origine du dernier bruit entendu ; null si rien entendu ou oublié.</summary>
         public Vector3? LastHeardPosition { get; private set; }
+        /// <summary>Instant (Time.time) de <see cref="LastHeardPosition"/>.</summary>
+        public float LastHeardTime { get; private set; }
         /// <summary>Vrai si le dernier bruit entendu, encore en mémoire, est un coup de feu.</summary>
         public bool HeardGunshot { get; private set; }
         /// <summary>Position à surveiller : le joueur s'il est en vue, sinon la plus récente vue ou entendue ; null si aucune.</summary>
         public Vector3? LastKnownPosition =>
-            LastHeardPosition.HasValue && !CanSeePlayer && (!LastSeenPosition.HasValue || _heardTime > _seenTime)
+            LastHeardPosition.HasValue && !CanSeePlayer && (!LastSeenPosition.HasValue || LastHeardTime > LastSeenTime)
                 ? LastHeardPosition
                 : LastSeenPosition;
         /// <summary>Éclairage du joueur à la dernière vue, hors lampe : 0 dans le noir, 1 en pleine lumière.</summary>
@@ -96,7 +100,7 @@ namespace Harmont.AI
             if (CanSeePlayer)
             {
                 LastSeenPosition = _player.transform.position;
-                _seenTime = Time.time;
+                LastSeenTime = Time.time;
                 Awareness = Mathf.Min(1f, Awareness + elapsed / DetectionTime());
                 if (Awareness >= 1f) HasDetectedPlayer = true;
             }
@@ -105,7 +109,7 @@ namespace Harmont.AI
                 Awareness = Mathf.Max(0f, Awareness - elapsed / config.forgetTime);
                 if (Awareness <= 0f) Forget();
             }
-            if (LastHeardPosition.HasValue && Time.time >= _heardTime + config.noiseMemory) ForgetNoise();
+            if (LastHeardPosition.HasValue && Time.time >= LastHeardTime + config.noiseMemory) ForgetNoise();
         }
 
         void Forget()
@@ -124,7 +128,7 @@ namespace Harmont.AI
         void OnNoise(NoiseEmitted noise)
         {
             // Une arme publie aussi un NoiseEmitted à chaque tir : il ne remplace pas le coup de feu déjà reconnu.
-            if (HeardGunshot && _heardTime == Time.time) return;
+            if (HeardGunshot && LastHeardTime == Time.time) return;
             Hear(noise.position, noise.radius, false);
         }
 
@@ -135,7 +139,7 @@ namespace Harmont.AI
             if ((position - transform.position).sqrMagnitude > radius * radius) return;
             LastHeardPosition = position;
             HeardGunshot = gunshot;
-            _heardTime = Time.time;
+            LastHeardTime = Time.time;
         }
 
         bool FindPlayer()

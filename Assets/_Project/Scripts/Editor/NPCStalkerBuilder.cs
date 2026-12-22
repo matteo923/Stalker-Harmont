@@ -23,6 +23,7 @@ namespace Harmont.Editor
         const string LocomotionConfigPath = ConfigFolder + "/NPCLocomotionConfig.asset";
         const string HealthConfigPath = ConfigFolder + "/NPCHealthConfig.asset";
         const string PerceptionConfigPath = ConfigFolder + "/NPCPerceptionConfig.asset";
+        const string HostileConfigPath = ConfigFolder + "/HostileStalkerConfig.asset";
         const string NpcLayer = "NPC";
         static readonly string[] OccluderLayers = { "Default", "Environment", "Interactable" }; // Interactable : portes
 
@@ -59,6 +60,7 @@ namespace Harmont.Editor
             var healthConfig = LoadOrCreate<NPCHealthConfig>(HealthConfigPath);
             var perceptionConfig = LoadOrCreate<NPCPerceptionConfig>(PerceptionConfigPath,
                 c => c.occluders = LayerMask.GetMask(OccluderLayers));
+            var hostileConfig = LoadOrCreate<HostileStalkerConfig>(HostileConfigPath);
 
             var root = new GameObject("NPC_Stalker");
             try
@@ -116,7 +118,10 @@ namespace Harmont.Editor
                 perceptionSo.FindProperty("eyes").objectReferenceValue = eyes;
                 perceptionSo.ApplyModifiedPropertiesWithoutUndo();
 
-                root.AddComponent<HostileStalkerAI>(); // sans ordre tant que la scène ne lui donne pas de ronde
+                // Ronde vide : à remplir dans la scène.
+                var hostileSo = new SerializedObject(root.AddComponent<HostileStalkerAI>());
+                hostileSo.FindProperty("config").objectReferenceValue = hostileConfig;
+                hostileSo.ApplyModifiedPropertiesWithoutUndo();
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;

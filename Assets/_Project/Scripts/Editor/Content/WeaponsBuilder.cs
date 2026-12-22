@@ -37,6 +37,12 @@ namespace Harmont.Editor
             public float RecoilHorizontal;
             public float RecoilRecoveryTime;
             public WeaponAnimationSet Animation;
+            public bool Automatic;
+            public Vector3 SupportHand;      // poignet gauche, repère de l'arme (m)
+            public Vector3 SupportFingers;   // direction des doigts
+            public Vector3 SupportThumb;     // direction du pouce
+            public Vector3 AimPosition;      // place en visée depuis l'épaule droite (droite, haut, avant)
+            public float RecoilKick;         // recul de l'arme dans les mains (m)
         }
 
         static readonly WeaponSpec[] Specs =
@@ -49,7 +55,10 @@ namespace Harmont.Editor
                 // Rechargement animé : prêt à 1,55 s (Pistol_Reload) ; ReloadTime = délai de secours.
                 MagazineSize = 8, ReloadTime = 1.8f, AmmoFile = "Item_PistolAmmo",
                 Spread = 1.5f, RecoilVertical = 0.8f, RecoilHorizontal = 0.25f, RecoilRecoveryTime = 0.12f,
-                Animation = WeaponAnimationSet.Pistol
+                Animation = WeaponAnimationSet.Pistol,
+                // Main gauche en coupe autour des doigts de la main droite.
+                SupportHand = new Vector3(-0.05f, -0.005f, -0.082f), SupportFingers = new Vector3(0.05f, -0.2f, 1f),
+                SupportThumb = Vector3.up, AimPosition = new Vector3(-0.08f, 0.1f, 0.45f), RecoilKick = 0.02f
             },
             new WeaponSpec
             {
@@ -59,7 +68,10 @@ namespace Harmont.Editor
                 // Rechargement animé : prêt à 2,45 s (Reloading) ; ReloadTime = délai de secours.
                 MagazineSize = 30, ReloadTime = 2.8f, AmmoFile = "Item_RifleAmmo",
                 Spread = 0.8f, RecoilVertical = 1.6f, RecoilHorizontal = 0.6f, RecoilRecoveryTime = 0.2f,
-                Animation = WeaponAnimationSet.Rifle
+                Animation = WeaponAnimationSet.Rifle, Automatic = true,
+                // Paume sous le garde-main, doigts vers la droite, pouce vers le canon ; crosse à l'épaule.
+                SupportHand = new Vector3(-0.078f, 0.046f, 0.225f), SupportFingers = new Vector3(0.87f, 0f, 0.5f),
+                SupportThumb = new Vector3(-0.5f, 0f, 0.87f), AimPosition = new Vector3(0f, -0.09f, 0.36f), RecoilKick = 0.015f
             },
         };
 
@@ -121,6 +133,12 @@ namespace Harmont.Editor
             so.FindProperty("recoilHorizontal").floatValue = spec.RecoilHorizontal;
             so.FindProperty("recoilRecoveryTime").floatValue = spec.RecoilRecoveryTime;
             so.FindProperty("animationSet").enumValueIndex = (int)spec.Animation;
+            so.FindProperty("automatic").boolValue = spec.Automatic;
+            so.FindProperty("supportHandPosition").vector3Value = spec.SupportHand;
+            so.FindProperty("supportHandEuler").vector3Value =
+                Quaternion.LookRotation(spec.SupportFingers, spec.SupportThumb).eulerAngles;
+            so.FindProperty("aimPosition").vector3Value = spec.AimPosition;
+            so.FindProperty("recoilKick").floatValue = spec.RecoilKick;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(weapon);
             return true;

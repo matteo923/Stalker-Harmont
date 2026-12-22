@@ -19,6 +19,7 @@ MonoBehaviour:
   damage: 25
   pelletsPerShot: 1
   fireRateRpm: 240
+  automatic: 0
   range: 40
   noiseRadius: 40
   magazineSize: 8
@@ -29,3 +30,7 @@ MonoBehaviour:
   recoilHorizontal: 0.25
   recoilRecoveryTime: 0.12
   animationSet: 1
+  supportHandPosition: {x: -0.05, y: -0.005, z: -0.082}
+  supportHandEuler: {x: 11.2961855, y: 2.8624055, z: 0}
+  aimPosition: {x: -0.08, y: 0.1, z: 0.45}
+  recoilKick: 0.02

@@ -19,6 +19,9 @@ namespace Harmont.Combat
     /// à la bouche de l'arme ; chaque plomb qui touche une surface lève <see cref="Impact"/> (effets : ShotEffects).
     /// Weapon1/Weapon2 sortent l'arme de l'emplacement correspondant ; un second appui la range (aucune arme en main).
     /// Chaque arme garde son chargeur ; changer d'arme interrompt le rechargement. La lampe n'en dépend pas.
+    /// Arme à sélecteur (<see cref="WeaponData.SupportsAutomatic"/>) : automatique au départ, FireMode bascule en coup par
+    /// coup et retour ; chaque arme garde son mode. En automatique, détente tenue, les coups se suivent à la cadence jusqu'au
+    /// chargeur vide ; relâcher la détente ou la visée, recharger ou changer d'arme arrête la rafale.
     /// Rechargement animé (<c>reloadOnAnimationEvent</c>) : le chargeur se remplit à l'Animation Event ReloadMagazine
     /// du clip de rechargement (relayé par PlayerAnimator, <see cref="OnReloadAnimationEvent"/>), ReloadTime
     /// devenant un délai de secours.
@@ -51,6 +54,8 @@ namespace Harmont.Combat
         bool _reloading;
         float _reloadEndTime;
         readonly Dictionary<WeaponData, int> _storedMagazines = new();
+        readonly HashSet<WeaponData> _semiAutomatic = new();
+        bool _burst;
 
         /// <summary>Levé à chaque coup tiré.</summary>
         public event Action Fired;
@@ -66,6 +71,8 @@ namespace Harmont.Combat
         public event Action ReloadCompleted;
         /// <summary>Levé quand l'arme en main change (null : arme rangée).</summary>
         public event Action<WeaponData> WeaponChanged;
+        /// <summary>Levé quand le mode de tir bascule (vrai : automatique).</summary>
+        public event Action<bool> FireModeChanged;
 
         public WeaponData Weapon => weapon;
         /// <summary>Vrai si une arme est en main.</summary>
@@ -77,6 +84,10 @@ namespace Harmont.Combat
         public Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position;
         /// <summary>Bouche de l'arme (null : ce transform).</summary>
         public Transform Muzzle => muzzle != null ? muzzle : transform;
+        /// <summary>Caméra dont le centre d'écran sert d'origine au tir.</summary>
+        public Camera ViewCamera => viewCamera;
+        /// <summary>Vrai si l'arme en main est réglée sur le tir automatique.</summary>
+        public bool IsAutomatic => weapon != null && weapon.SupportsAutomatic && !_semiAutomatic.Contains(weapon);
         public bool IsAiming => input != null && input.IsAiming;
         public InventoryManager Inventory => inventory != null ? inventory : inventory = GetComponent<InventoryManager>();
         public int AmmoInMagazine => _ammoInMagazine;
@@ -99,24 +110,46 @@ namespace Harmont.Combat
             input.ReloadPressed += OnReloadPressed;
             input.Weapon1Pressed += OnWeapon1Pressed;
             input.Weapon2Pressed += OnWeapon2Pressed;
+            input.FireModePressed += OnFireModePressed;
         }
 
         void OnDisable()
         {
             _reloading = false;
+            _burst = false;
             if (input == null) return;
             input.FirePressed -= OnFirePressed;
             input.ReloadPressed -= OnReloadPressed;
             input.Weapon1Pressed -= OnWeapon1Pressed;
             input.Weapon2Pressed -= OnWeapon2Pressed;
+            input.FireModePressed -= OnFireModePressed;
         }
 
         void Update()
         {
             if (_reloading && Time.time >= _reloadEndTime) CompleteReload();
+            UpdateBurst();
         }
 
-        void OnFirePressed() => TryFire();
+        void OnFirePressed()
+        {
+            TryFire();
+            _burst = IsAutomatic && IsAiming && !_reloading;
+        }
+
+        /// <summary>Tir automatique : coups suivants tant que la détente et la visée sont tenues et le chargeur non vide.</summary>
+        void UpdateBurst()
+        {
+            if (!_burst) return;
+            _burst = IsAutomatic && IsAiming && !_reloading && _ammoInMagazine > 0 && input.IsFireHeld;
+            if (!_burst || !CanFire) return;
+            float due = _nextShotTime;
+            if (!TryFire()) return;
+            // Cadence tenue quelle que soit la fréquence d'images : le retard de moins d'une image est rattrapé.
+            _nextShotTime -= Mathf.Min(Time.time - due, Time.deltaTime);
+        }
+
+        void OnFireModePressed() => ToggleFireMode();
 
         void OnReloadPressed() => TryReload();
 
@@ -135,6 +168,16 @@ namespace Harmont.Combat
             return true;
         }
 
+        /// <summary>Bascule entre automatique et coup par coup ; faux si l'arme en main n'a pas de sélecteur.</summary>
+        public bool ToggleFireMode()
+        {
+            if (weapon == null || !weapon.SupportsAutomatic) return false;
+            if (!_semiAutomatic.Remove(weapon)) _semiAutomatic.Add(weapon);
+            _burst = false;
+            FireModeChanged?.Invoke(IsAutomatic);
+            return true;
+        }
+
         /// <summary>Range l'arme en main.</summary>
         public void Holster() => Equip(null);
 
@@ -144,6 +187,7 @@ namespace Harmont.Combat
             if (next == weapon) return;
             if (weapon != null) _storedMagazines[weapon] = _ammoInMagazine;
             _reloading = false;
+            _burst = false;
             weapon = next;
             _ammoInMagazine = next != null && _storedMagazines.TryGetValue(next, out int stored) ? stored : 0;
             WeaponChanged?.Invoke(weapon);

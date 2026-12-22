@@ -8,7 +8,8 @@ namespace Harmont.UI
     /// <summary>
     /// Compteur de munitions de combat, style PS1 (gros chiffres pleins, contour dur), en bas à droite :
     /// chargeur / réserve de l'arme en main (WeaponController.AmmoInMagazine, ReserveAmmo), affiché seulement
-    /// en visée arme en main, comme le réticule (Crosshair). Morale sous le seuil d'instabilité de MoralConfig
+    /// en visée arme en main, comme le réticule (Crosshair). Arme à sélecteur : le mode de tir (AUTO, SEMI) précède
+    /// les chiffres. Morale sous le seuil d'instabilité de MoralConfig
     /// (MoralManager.IsUnstable) : le compteur vacille parfois (opacité et position tremblées quelques instants),
     /// les chiffres restant justes.
     /// </summary>
@@ -19,6 +20,10 @@ namespace Harmont.UI
         [SerializeField] WeaponController weapon;
         [Tooltip("Format du compteur : {0} = chargeur, {1} = réserve.")]
         [SerializeField] string ammoFormat = "{0:00}<size=30> / {1:000}</size>";
+        [Tooltip("Mode de tir affiché devant le compteur, arme à sélecteur seulement : {0} = nom du mode, {1} = compteur.")]
+        [SerializeField] string fireModeFormat = "<size=26>{0}</size>  {1}";
+        [SerializeField] string automaticName = "AUTO";
+        [SerializeField] string semiAutomaticName = "SEMI";
         [SerializeField] Color normalColor = new Color(0.86f, 0.80f, 0.58f, 1f);
         [Tooltip("Couleur chargeur vide.")]
         [SerializeField] Color emptyColor = new Color(0.85f, 0.22f, 0.16f, 1f);
@@ -39,6 +44,7 @@ namespace Harmont.UI
         RectTransform _rect;
         Vector2 _basePosition;
         int _shownMagazine = -1, _shownReserve = -1;
+        string _shownMode;
         float _nextSearch;
         float _nextFlicker;
         float _flickerEnd;
@@ -49,6 +55,8 @@ namespace Harmont.UI
         public int ShownMagazine => _shownMagazine;
         /// <summary>Réserve affichée.</summary>
         public int ShownReserve => _shownReserve;
+        /// <summary>Mode de tir affiché (null : arme sans sélecteur).</summary>
+        public string ShownFireMode => _shownMode;
         /// <summary>Vrai pendant un vacillement.</summary>
         public bool IsFlickering => Time.unscaledTime < _flickerEnd;
         public string LabelText => _label != null ? _label.text : string.Empty;
@@ -86,16 +94,19 @@ namespace Harmont.UI
                 return;
             }
 
-            Refresh(weapon.AmmoInMagazine, weapon.ReserveAmmo);
+            string mode = !weapon.Weapon.SupportsAutomatic ? null : weapon.IsAutomatic ? automaticName : semiAutomaticName;
+            Refresh(weapon.AmmoInMagazine, weapon.ReserveAmmo, mode);
             UpdateFlicker();
         }
 
-        void Refresh(int magazine, int reserve)
+        void Refresh(int magazine, int reserve, string mode)
         {
-            if (magazine == _shownMagazine && reserve == _shownReserve) return;
+            if (magazine == _shownMagazine && reserve == _shownReserve && mode == _shownMode) return;
             _shownMagazine = magazine;
             _shownReserve = reserve;
-            _label.text = string.Format(ammoFormat, magazine, reserve);
+            _shownMode = mode;
+            string ammo = string.Format(ammoFormat, magazine, reserve);
+            _label.text = mode == null ? ammo : string.Format(fireModeFormat, mode, ammo);
         }
 
         void UpdateFlicker()

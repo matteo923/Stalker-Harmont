@@ -75,6 +75,10 @@ namespace Harmont.Player
         [Range(0f, 1f)] public float lookAtHeadWeight = 0.9f;
         [Tooltip("Limite de rotation (0 = libre, 1 = aucune) de l'orientation vers la cible.")]
         [Range(0f, 1f)] public float lookAtClamp = 0.5f;
+        [Tooltip("Arme en main : part de l'angle de visée vertical prise par le buste, le reste par les bras (WeaponAimRig).")]
+        [Range(0f, 1f)] public float aimTorsoShare = 0.6f;
+        [Tooltip("Arme en main : distance minimale en mètres du point vers lequel le canon s'oriente (évite de loucher sur un obstacle proche).")]
+        [Min(0.5f)] public float aimMinDistance = 4f;
         [Tooltip("Intervalle minimal en secondes entre deux animations de coup reçu (état Hit).")]
         [Min(0f)] public float hitMinInterval = 1f;
 

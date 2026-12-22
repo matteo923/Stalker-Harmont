@@ -122,6 +122,10 @@ namespace Harmont.Tests
                 var clip = (AnimationClip)State(Controller(), AnimatorBuilder.RifleAimState).motion;
                 player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 clip.SampleAnimation(animator.gameObject, 0f);
+                // Clip Mixamo : main tournée par WeaponAimRig (correction écrite par Build Player).
+                var models = new SerializedObject(player.GetComponent<WeaponModels>()).FindProperty("models");
+                Quaternion correction = models.GetArrayElementAtIndex(1).FindPropertyRelative("clipCorrection").quaternionValue;
+                animator.GetBoneTransform(HumanBodyBones.RightHand).localRotation *= correction;
                 Assert.Less(Vector3.Angle(rifle.forward, Vector3.forward), 5f,
                     $"En visée, le canon doit pointer vers l'avant (canon {rifle.forward}).");
                 Assert.Less(Vector3.Angle(rifle.up, Vector3.up), 10f, $"En visée, le fusil doit rester droit (dessus {rifle.up}).");

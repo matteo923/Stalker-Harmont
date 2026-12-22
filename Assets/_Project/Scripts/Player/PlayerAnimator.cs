@@ -5,6 +5,17 @@ using UnityEngine;
 
 namespace Harmont.Player
 {
+    /// <summary>Ce que les mains font de l'arme (WeaponAimRig).</summary>
+    public enum WeaponHold
+    {
+        /// <summary>Aucune arme, ou geste mené par l'animation (rechargement, lancer, coup reçu, mort).</summary>
+        None,
+        /// <summary>Arme portée hors visée.</summary>
+        Carry,
+        /// <summary>Visée ou tir : canon vers le point visé.</summary>
+        Aim,
+    }
+
     /// <summary>
     /// Transmet à l'Animator (AC_Player) la vitesse horizontale de PlayerMotor dans le repère du personnage, amortie
     /// (PlayerMotorConfig.animationDampTime), sans root motion. Les clips du blend tree sont placés à leur vitesse
@@ -35,7 +46,8 @@ namespace Harmont.Player
     /// et l'Animation Event ReloadMagazine du clip remplit le chargeur (AnimatorEventRelay → WeaponController).
     /// Un coup reçu n'interrompt pas un rechargement. Arme en main sans viser : la couche reste pleine sur la pose
     /// de port (RifleCarry, PistolCarry), à l'arrêt comme en déplacement ; le buste ne s'oriente vers le point visé qu'en visée,
-    /// en charge, pendant un geste ou un coup reçu.
+    /// en charge, pendant un geste ou un coup reçu. Arme en main, seule la tête suit le point visé par OnAnimatorIK :
+    /// le buste et les bras sont orientés par WeaponAimRig, selon Hold, pour aligner le canon.
     /// </para>
     /// </summary>
     [DefaultExecutionOrder(100)] // après PlayerMotor
@@ -72,6 +84,8 @@ namespace Harmont.Player
         static readonly int ReloadParam = Animator.StringToHash("Reload");
         static readonly int PistolReloadHash = Animator.StringToHash(PistolReloadState);
         static readonly int RifleReloadHash = Animator.StringToHash(RifleReloadState);
+        static readonly int RifleCarryHash = Animator.StringToHash(RifleCarryState);
+        static readonly int PistolCarryHash = Animator.StringToHash(PistolCarryState);
 
         [SerializeField] PlayerMotor motor;
         [SerializeField] PlayerMotorConfig config;
@@ -94,7 +108,7 @@ namespace Harmont.Player
 
         Vector2 _smoothed, _smoothVelocity;
         int _upperLayer = -1;
-        float _upperWeight, _lookWeight;
+        float _upperWeight, _lookWeight, _weaponStance;
         float _lastHitTime = float.NegativeInfinity;
         bool _dead, _deathAnimationEnded;
         AnimatorUpdateMode _updateMode;
@@ -102,6 +116,31 @@ namespace Harmont.Player
 
         /// <summary>Poids courant de la couche UpperBody (0 sans visée, charge, geste ni arme en main).</summary>
         public float UpperBodyWeight => _upperWeight;
+        /// <summary>Tenue courante de l'arme : guide WeaponAimRig.</summary>
+        public WeaponHold Hold
+        {
+            get
+            {
+                if (_dead || !CarriesWeapon() || thrower.IsCharging || IsThrowing() || IsHit() || IsReloadAnimated())
+                    return WeaponHold.None;
+                return input.IsAiming || IsWeaponAction() ? WeaponHold.Aim : WeaponHold.Carry;
+            }
+        }
+        /// <summary>
+        /// Part des clips d'armes Mixamo dans la pose (0 : pose de port, construite avec la prise de Build Player).
+        /// </summary>
+        public float ClipGripWeight
+        {
+            get
+            {
+                if (_dead || !CarriesWeapon()) return 0f;
+                float clip = ClipGrip(animator.GetCurrentAnimatorStateInfo(_upperLayer));
+                if (animator.IsInTransition(_upperLayer))
+                    clip = Mathf.Lerp(clip, ClipGrip(animator.GetNextAnimatorStateInfo(_upperLayer)),
+                        animator.GetAnimatorTransitionInfo(_upperLayer).normalizedTime);
+                return clip * _upperWeight;
+            }
+        }
         /// <summary>Vrai de PlayerDied à la reprise.</summary>
         public bool IsDead => _dead;
         /// <summary>Vrai une fois l'état Die joué jusqu'au bout.</summary>
@@ -192,6 +231,9 @@ namespace Harmont.Player
 
         static bool IsReloadState(AnimatorStateInfo state) =>
             state.shortNameHash == PistolReloadHash || state.shortNameHash == RifleReloadHash;
+
+        static float ClipGrip(AnimatorStateInfo state) =>
+            state.shortNameHash == RifleCarryHash || state.shortNameHash == PistolCarryHash ? 0f : 1f;
 
         void OnThrowStarted() => animator.SetTrigger(ThrowParam);
 
@@ -288,10 +330,11 @@ namespace Harmont.Player
             float step = Time.deltaTime / config.upperBodyBlendTime;
             _lookWeight = Mathf.MoveTowards(_lookWeight, active ? 1f : 0f, step);
             _upperWeight = Mathf.MoveTowards(_upperWeight, active || CarriesWeapon() ? 1f : 0f, step);
+            _weaponStance = Mathf.MoveTowards(_weaponStance, CarriesWeapon() && !charging && !IsThrowing() ? 1f : 0f, step);
             animator.SetLayerWeight(_upperLayer, _upperWeight);
         }
 
-        /// <summary>Buste et tête tournés vers le point visé, dans la mesure du poids de la couche.</summary>
+        /// <summary>Buste (sans arme) et tête tournés vers le point visé, dans la mesure du poids de la couche.</summary>
         void OnAnimatorIK(int layerIndex)
         {
             if (layerIndex != _upperLayer) return;
@@ -306,7 +349,7 @@ namespace Harmont.Player
                 animator.SetLookAtWeight(0f);
                 return;
             }
-            animator.SetLookAtWeight(weight, config.lookAtBodyWeight, config.lookAtHeadWeight, 0f, config.lookAtClamp);
+            animator.SetLookAtWeight(weight, config.lookAtBodyWeight * (1f - _weaponStance), config.lookAtHeadWeight, 0f, config.lookAtClamp);
             animator.SetLookAtPosition(target);
         }
 

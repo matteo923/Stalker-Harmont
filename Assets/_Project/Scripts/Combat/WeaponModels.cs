@@ -15,6 +15,10 @@ namespace Harmont.Combat
             public WeaponData weapon;
             [Tooltip("Modèle posé dans la main (enfant de l'os de la main).")]
             public GameObject model;
+            [Tooltip("Bout du canon dans le repère du modèle.")]
+            public Vector3 muzzle;
+            [Tooltip("Rotation de la main (repère de l'os) qui rend à l'arme son orientation dans les clips Mixamo.")]
+            public Quaternion clipCorrection;
         }
 
         [SerializeField] WeaponController controller;
@@ -22,6 +26,10 @@ namespace Harmont.Combat
 
         /// <summary>Modèle affiché (null : aucun).</summary>
         public GameObject Current { get; private set; }
+        /// <summary>Bout du canon du modèle affiché, dans son repère.</summary>
+        public Vector3 CurrentMuzzle { get; private set; }
+        /// <summary>Correction de la main droite pendant les clips Mixamo de l'arme affichée.</summary>
+        public Quaternion CurrentClipCorrection { get; private set; } = Quaternion.identity;
 
         void OnEnable()
         {
@@ -42,7 +50,10 @@ namespace Harmont.Combat
                 if (entry.model == null) continue;
                 bool active = weapon != null && entry.weapon == weapon;
                 entry.model.SetActive(active);
-                if (active) Current = entry.model;
+                if (!active) continue;
+                Current = entry.model;
+                CurrentMuzzle = entry.muzzle;
+                CurrentClipCorrection = entry.clipCorrection;
             }
         }
     }

@@ -15,6 +15,8 @@ namespace Harmont.Combat
         public float flashSize = 0.35f;
         [ColorUsage(false, true)] public Color flashColor = new Color(1f, 0.75f, 0.4f) * 2f;
         [Min(0f)] public float flashLightIntensity = 3f;
+        [Range(0f, 1f), Tooltip("Part de cette intensité en tir automatique : une rafale ne doit pas aveugler ni faire stroboscope.")]
+        public float automaticLightFactor = 0.15f;
         [Min(0f), Tooltip("Portée de la lumière du flash, en mètres.")]
         public float flashLightRange = 6f;
 

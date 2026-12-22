@@ -149,6 +149,15 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "FireMode",
+                                         "type":  "Button",
+                                         "id":  "5d0c8e27-94b1-4a63-b7f2-e8136ad94c70",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -545,6 +554,17 @@
                                           "processors":  "",
                                           "groups":  "Gamepad",
                                           "action":  "Weapon2",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "8b47f3a1-60de-4c95-a2d8-17e5c09b3f64",
+                                          "path":  "<Keyboard>/b",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "FireMode",
                                           "isComposite":  false,
                                           "isPartOfComposite":  false
                                       }

@@ -1,6 +1,6 @@
 """S06-T06 — Modèle provisoire du Stalker (le modèle définitif viendra au sprint d'art).
 
-Humanoïde low-poly de 1 500 à 2 500 triangles, pose en T, regard vers -Y (avant Blender) :
+Humanoïde low-poly de 1 500 à 3 000 triangles, pose en T, regard vers -Y (avant Blender) :
 veste, pantalon, bottes, gants, capuche épaisse (deux coques et un bord), masque à gaz
 (plaque, deux oculaires, cartouche filtrante), sac à dos (corps, rabat, poches, couchage
 roulé, bretelles), ceinturon à poches et conteneurs.
@@ -41,7 +41,7 @@ PREVIEW = os.path.join(ROOT, "Docs", "stalker_preview.png")
 
 NAME = "SK_Stalker"
 RIG_NAME = "SK_Stalker_Rig"
-TRI_MIN, TRI_MAX = 1500, 2500
+TRI_MIN, TRI_MAX = 1500, 3000
 TEX_SIZE = 512
 GRID = 4
 SEED = 606
@@ -139,6 +139,7 @@ class Builder:
         self.soft = []  # sommet d'une partie souple : poids automatiques
         self.auto = False
         self.follow = {}  # sommet d'une protection -> sommet du tissu dont il recopie les poids finaux
+        self.rigid = set()  # sommets des mains : exclus de la diffusion de chaleur
 
     def vert(self, p, w):
         self.verts.append(Vector(p))
@@ -332,6 +333,50 @@ def build_torso(b):
         sbox(b, side, 0.03, 0.10, -0.128, -0.10, 1.20, 1.31, {"Chest": 1}, "pads")
 
 
+# Mains : pose en T, paume vers le bas (-Z), pouce vers l'avant (-Y), en mètres côté gauche (x > 0). Pas d'os de doigts :
+# la main gauche s'ouvre en C (garde-main du fusil, main qui tient l'arme), la droite se referme sur une poignée.
+FINGERS = [  # nom, y de la base, rayon, longueur relative
+    ("index", -0.0305, 0.0098, 0.96), ("middle", -0.0100, 0.0102, 1.0),
+    ("ring", 0.0105, 0.0098, 0.95), ("pinky", 0.0295, 0.0084, 0.80),
+]
+FINGER_BASE = (0.794, 1.410)  # (x, z) des articulations de base
+FINGER_PATHS = {  # (x, z) du dessus des doigts : base, phalanges, bout
+    "support": [(0.794, 1.410), (0.830, 1.409), (0.853, 1.398), (0.868, 1.378), (0.868, 1.355), (0.860, 1.338)],
+    "grip": [(0.794, 1.410), (0.820, 1.405), (0.831, 1.391), (0.830, 1.370), (0.818, 1.355), (0.799, 1.352)],
+}
+TRIGGER_PATH = [(0.794, 1.410), (0.828, 1.408), (0.847, 1.400), (0.858, 1.387), (0.860, 1.372), (0.856, 1.360)]
+THUMB_PATHS = {
+    "support": [(0.738, -0.020, 1.403), (0.744, -0.034, 1.392), (0.750, -0.046, 1.374), (0.760, -0.053, 1.352),
+                (0.770, -0.056, 1.334)],
+    "grip": [(0.738, -0.020, 1.403), (0.745, -0.034, 1.388), (0.755, -0.042, 1.364), (0.777, -0.046, 1.352),
+             (0.803, -0.047, 1.349)],
+}
+THUMB_RADII = (0.0165, 0.0150, 0.0125, 0.0115, 0.0100)
+FINGER_TAPER = (0.95, 1.06, 1.05, 0.98, 0.92, 0.80)
+
+
+def build_hand(b, side, w):
+    """Main gantée : paume ovale galbée, quatre doigts courbés et un pouce, sections arrondies, bouts en pôle."""
+    shape = "support" if side > 0 else "grip"
+    palm = [(0.700, 0.027, 0.023), (0.728, 0.029, 0.022), (0.752, 0.036, 0.0205), (0.780, 0.0415, 0.0175),
+            (0.804, 0.0420, 0.0150), (0.816, 0.0360, 0.0105)]
+    tube(b, [((side * x, 0.0, 1.411), ry, rz, w) for x, ry, rz in palm], (0, 1, 0), "gloves", 10,
+         "flat", (side * 0.822, 0.0, 1.411))
+
+    def digit(points, radii):
+        pts = [Vector((side * x, y, z)) for x, y, z in points]
+        tip = pts[-1] + (pts[-1] - pts[-2]).normalized() * radii[-1] * 0.75
+        tube(b, [(p, r, r, w) for p, r in zip(pts, radii)], (0, 1, 0), "gloves", 6, None, tip)
+
+    for name, y, radius, length in FINGERS:
+        path = TRIGGER_PATH if shape == "grip" and name == "index" else FINGER_PATHS[shape]
+        # Doigts plus courts : même courbe, ramenée vers la base ; ils s'écartent légèrement en éventail.
+        points = [(FINGER_BASE[0] + (x - FINGER_BASE[0]) * length, y * (1 + 0.04 * i),
+                   FINGER_BASE[1] + (z - FINGER_BASE[1]) * length) for i, (x, z) in enumerate(path)]
+        digit(points, [radius * t for t in FINGER_TAPER])
+    digit(THUMB_PATHS[shape], THUMB_RADII)
+
+
 def build_arm(b, side):
     sh, ua, la, hand = (side_name(side, k) for k in ("Shoulder", "UpperArm", "LowerArm", "Hand"))
 
@@ -353,11 +398,12 @@ def build_arm(b, side):
     ]
     ids, centers = soft(b, tube, sleeve, (0, 0, 1), "sleeve", 10, at(0.02), "flat")
     pad_shell(b, ids, centers, (4, 5, 6), Vector((0, 1, 0)), 4, 0.012, "pads")  # coudière
-    soft(b, tube, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.72), 0.050, 0.050, {la: 0.3, hand: 0.7})],
-         (0, 0, 1), "gloves", 8, "flat", None)
-    sbox(b, side, 0.715, 0.815, -0.045, 0.045, 1.39, 1.43, {hand: 1}, "gloves")   # paume
-    sbox(b, side, 0.815, 0.90, -0.042, 0.040, 1.395, 1.425, {hand: 1}, "gloves")  # doigts
-    sbox(b, side, 0.73, 0.79, -0.085, -0.045, 1.395, 1.42, {hand: 1}, "gloves")   # pouce
+    # Poignet du gant, refermé autour de la main (jamais creux).
+    soft(b, tube, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.708), 0.049, 0.049, {la: 0.4, hand: 0.6}),
+                   (at(0.722), 0.034, 0.034, {la: 0.2, hand: 0.8})], (0, 0, 1), "gloves", 8, "flat", at(0.726))
+    first = len(b.verts)
+    build_hand(b, side, {hand: 1})
+    b.rigid.update(range(first, len(b.verts)))
 
 
 def build_leg(b, side):
@@ -692,7 +738,7 @@ def make_stalker():
     bpy.context.collection.objects.link(obj)
 
     rig = make_rig()
-    auto = auto_weights(obj, rig)
+    auto = auto_weights(obj, rig, b.rigid)
     weights, stats = correct_weights(b, auto)
     for i, src in b.follow.items():  # protections : poids finaux du tissu dessous
         weights[i] = dict(weights[src])
@@ -715,17 +761,38 @@ MIRROR_TOL = 1e-5
 FALLBACK_MAX = 0.10     # part maximale de sommets souples sans solution de diffusion
 
 
-def auto_weights(obj, rig):
-    """Parente le maillage à l'armature avec poids automatiques ; renvoie {os: poids} par sommet."""
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    rig.select_set(True)
-    bpy.context.view_layer.objects.active = rig
-    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+def auto_weights(obj, rig, rigid):
+    """Parente le maillage à l'armature ; renvoie {os: poids} par sommet (diffusion de chaleur de Blender).
+
+    La diffusion se calcule sur une copie sans les sommets `rigid` (mains : les doigts, qu'aucun os ne traverse,
+    rendraient le système sans solution pour tout le corps) ; ils reçoivent {} et gardent leurs poids dessinés."""
+    keep = [i for i in range(len(obj.data.vertices)) if i not in rigid]
+    index = {v: k for k, v in enumerate(keep)}
+    me = bpy.data.meshes.new("HeatCopy")
+    me.from_pydata([tuple(obj.data.vertices[i].co) for i in keep], [],
+                   [[index[i] for i in p.vertices] for p in obj.data.polygons if all(i in index for i in p.vertices)])
+    copy = bpy.data.objects.new("HeatCopy", me)
+    bpy.context.collection.objects.link(copy)
+
+    def parent(child, kind):
+        bpy.ops.object.select_all(action="DESELECT")
+        child.select_set(True)
+        rig.select_set(True)
+        bpy.context.view_layer.objects.active = rig
+        bpy.ops.object.parent_set(type=kind)
+
+    parent(copy, "ARMATURE_AUTO")
+    names = {g.index: g.name for g in copy.vertex_groups}
+    weights = [{} for _ in obj.data.vertices]
+    for k, v in enumerate(me.vertices):
+        weights[keep[k]] = {names[g.group]: g.weight for g in v.groups if g.weight > 0}
+    bpy.data.objects.remove(copy)
+    bpy.data.meshes.remove(me)
+
+    parent(obj, "ARMATURE")
     if obj.parent != rig or not any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers):
-        raise AssertionError("parentage ARMATURE_AUTO non appliqué")
-    names = {g.index: g.name for g in obj.vertex_groups}
-    return [{names[g.group]: g.weight for g in v.groups if g.weight > 0} for v in obj.data.vertices]
+        raise AssertionError("parentage ARMATURE non appliqué")
+    return weights
 
 
 def bone_side(name):
@@ -903,7 +970,8 @@ def check_stalker(obj, rig):
         errors.append(f"origine hors sol (z min {min(zs):.4f})")
     if not 1.70 <= height <= 1.90:
         errors.append(f"hauteur {height:.3f} m")
-    if abs(min(xs) + max(xs)) > 1e-4:
+    arms = [x for x in xs if abs(x) < 0.70]  # mains exclues : prises différentes à gauche et à droite
+    if abs(min(arms) + max(arms)) > 1e-4:
         errors.append("silhouette non symétrique en X")
     for side in ("Left", "Right"):  # pose en T : bras horizontaux, dans l'axe X
         for n in ("UpperArm", "LowerArm", "Hand"):

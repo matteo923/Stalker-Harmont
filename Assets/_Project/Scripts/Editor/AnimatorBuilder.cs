@@ -228,6 +228,8 @@ namespace Harmont.Editor
         public const string RifleAimClip = "Rifle_Aiming_Idle";
         public const string RifleFireClip = "Firing_Rifle";
         public const string RifleReloadClip = "Reloading";
+        const string PistolPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_Pistol.asset";
+        const string RiflePath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_AssaultRifle.asset";
         const string PistolAimClip = "PistolAim_Pose";
         /// <summary>Début du tir au pistolet dans Shooting (image) : le recul part aussitôt.</summary>
         const float PistolFireFirstFrame = 8f;
@@ -341,21 +343,19 @@ namespace Harmont.Editor
                 return null;
 
             AnimatorController controller = LoadOrCreateController();
-            AnimationClip rifleAim = CreateTwistedClip(clips[RifleAimClip], RifleAimClip, twist);
-            // Armes portées hors visée : fusil (canon de la main droite vers la main gauche) et pistolet (prise de
-            // Build Player : canon dans l'axe de l'avant-bras en pose en T, dessus vers le pouce).
-            Quaternion pistolInHand = PistolInHand(model, avatar);
-            AnimationClip pistolAim = CreatePoseClip(clips[PistolFireClip], PistolAimClip, PoseLength);
-            var carries = new Dictionary<int, AnimationClip>
+            // Armes portées hors visée : mêmes prises que Build Player et WeaponAimRig.
+            HandGrip grip = MeasureHandGrip(model, avatar);
+            var carries = new Dictionary<int, AnimationClip>();
+            foreach ((CarrySpec spec, string weaponPath) in new[] { (RifleCarry, RiflePath), (PistolCarry, PistolPath) })
             {
-                [(int)Combat.WeaponAnimationSet.Rifle] = CreateCarryClip(RifleCarry, clips[IdleClip], rifleAim, model, avatar,
-                    a => Quaternion.LookRotation(Vector3.ProjectOnPlane(a.GetBoneTransform(HumanBodyBones.LeftHand).position
-                        - a.GetBoneTransform(HumanBodyBones.RightHand).position, Vector3.up).normalized, Vector3.up)),
-                [(int)Combat.WeaponAnimationSet.Pistol] = CreateCarryClip(PistolCarry, clips[IdleClip], pistolAim, model, avatar,
-                    a => a.GetBoneTransform(HumanBodyBones.RightHand).rotation * pistolInHand),
-            };
-            Object.DestroyImmediate(rifleAim);
-            Object.DestroyImmediate(pistolAim);
+                var weapon = AssetDatabase.LoadAssetAtPath<Combat.WeaponData>(weaponPath);
+                if (weapon == null)
+                {
+                    Debug.LogError($"[Harmont] Build Animator : {weaponPath} absent (Tools/Harmont/Build Weapons).");
+                    return null;
+                }
+                carries[(int)weapon.AnimationSet] = CreateCarryClip(spec, weapon, grip, clips[IdleClip], model, avatar);
+            }
             if (carries.Values.Any(c => c == null))
                 return null;
 
@@ -1108,14 +1108,13 @@ namespace Harmont.Editor
         }
 
         /// <summary>
-        /// Pose de port d'une arme (clip Humanoid fixe) : sur la pose de visée, les mains sont relevées dans le repère
-        /// de l'arme (origine à la main droite, orientation donnée par <paramref name="weaponRotation"/>) ; l'arme est
-        /// ensuite placée selon <paramref name="spec"/> sur la première image de l'idle, chaque bras est amené sur sa
+        /// Pose de port d'une arme (clip Humanoid fixe) : les mains sont posées sur l'arme (prise de Build Player et
+        /// WeaponData.SupportHand…), l'arme est placée selon <paramref name="spec"/> sur la première image de l'idle, chaque bras est amené sur sa
         /// main par une IK à deux os (coude vers son indice) et la main prend son orientation sur l'arme ; la pose est
         /// relue en muscles (HumanPoseHandler). Null si une main reste à plus de 3 cm de sa place.
         /// </summary>
-        static AnimationClip CreateCarryClip(CarrySpec spec, AnimationClip idle, AnimationClip aimPose, GameObject model,
-            Avatar avatar, System.Func<Animator, Quaternion> weaponRotation)
+        static AnimationClip CreateCarryClip(CarrySpec spec, Combat.WeaponData weapon, HandGrip grip, AnimationClip idle,
+            GameObject model, Avatar avatar)
         {
             var go = Object.Instantiate(model);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -1129,15 +1128,13 @@ namespace Harmont.Editor
                 root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 Transform Bone(HumanBodyBones b) => animator.GetBoneTransform(b);
 
-                // Mains dans le repère de l'arme, en visée.
-                aimPose.SampleAnimation(go, 0f);
+                // Mains dans le repère de l'arme (origine au poignet droit) : prise de WeaponData et de HandGrip.
                 Transform rightHand = Bone(HumanBodyBones.RightHand), leftHand = Bone(HumanBodyBones.LeftHand);
-                var aimFrame = Matrix4x4.TRS(rightHand.position, weaponRotation(animator), Vector3.one);
-                Matrix4x4 toAim = aimFrame.inverse;
-                (Vector3 pos, Quaternion rot) Local(Transform t) =>
-                    (toAim.MultiplyPoint3x4(t.position), Quaternion.Inverse(aimFrame.rotation) * t.rotation);
-                var right = Local(rightHand);
-                var left = Local(leftHand);
+                Quaternion rightInWeapon = Quaternion.Inverse(grip.WeaponRotation);
+                Vector3 weaponFromWrist = rightInWeapon * Vector3.Scale(grip.WeaponPosition, rightHand.lossyScale);
+                (Vector3 pos, Quaternion rot) right = (Vector3.zero, rightInWeapon);
+                (Vector3 pos, Quaternion rot) left = (weaponFromWrist + weapon.SupportHandPosition,
+                    weapon.SupportHandRotation * Quaternion.Inverse(grip.LeftHandFrame));
 
                 // Arme portée.
                 Quaternion carryRotation = Quaternion.LookRotation(spec.Barrel.normalized, spec.Top);
@@ -1146,9 +1143,9 @@ namespace Harmont.Editor
                 Quaternion rightRotation = carryRotation * right.rot, leftRotation = carryRotation * left.rot;
 
                 idle.SampleAnimation(go, 0f);
-                SolveArm(Bone(HumanBodyBones.RightUpperArm), Bone(HumanBodyBones.RightLowerArm), rightHand, rightTarget,
+                TwoBoneIK.Solve(Bone(HumanBodyBones.RightUpperArm), Bone(HumanBodyBones.RightLowerArm), rightHand, rightTarget,
                     rightRotation, spec.RightElbow);
-                SolveArm(Bone(HumanBodyBones.LeftUpperArm), Bone(HumanBodyBones.LeftLowerArm), leftHand, leftTarget,
+                TwoBoneIK.Solve(Bone(HumanBodyBones.LeftUpperArm), Bone(HumanBodyBones.LeftLowerArm), leftHand, leftTarget,
                     leftRotation, spec.LeftElbow);
 
                 var handler = new HumanPoseHandler(avatar, root);
@@ -1191,10 +1188,36 @@ namespace Harmont.Editor
         }
 
         /// <summary>
-        /// Orientation du pistolet dans le repère de la main droite, comme Build Player le pose : en pose en T, canon
-        /// dans l'axe de l'avant-bras, dessus vers l'avant du personnage (le pouce).
+        /// Prise des mains de SK_Stalker, relevée en pose en T : arme (poignée au creux de la paume droite, canon dans
+        /// l'axe de l'avant-bras, dessus vers le pouce) dans le repère de l'os de la main droite, et repère de la main
+        /// gauche (avant = doigts, haut = pouce) dans le sien. Les mains du modèle sont sculptées sur cette prise.
         /// </summary>
-        static Quaternion PistolInHand(GameObject model, Avatar avatar)
+        public readonly struct HandGrip
+        {
+            const float GripForward = 0.07f;   // du poignet au centre de la poignée, le long de la main
+            const float GripBelowPalm = 0.03f; // de l'axe de la main au centre de la poignée
+
+            public readonly Vector3 WeaponPosition;
+            public readonly Quaternion WeaponRotation, LeftHandFrame;
+
+            /// <summary>Le personnage doit être en pose en T, à l'origine de la scène, tourné vers +Z.</summary>
+            public HandGrip(Transform rightHand, Transform rightForearm, Transform leftHand, Transform leftForearm)
+            {
+                Quaternion right = Frame(rightHand, rightForearm);
+                Vector3 grip = rightHand.position + right * new Vector3(-GripBelowPalm, 0f, GripForward);
+                WeaponPosition = rightHand.InverseTransformPoint(grip);
+                WeaponRotation = Quaternion.Inverse(rightHand.rotation) * right;
+                LeftHandFrame = Quaternion.Inverse(leftHand.rotation) * Frame(leftHand, leftForearm);
+            }
+
+            static Quaternion Frame(Transform hand, Transform forearm)
+            {
+                Vector3 along = (hand.position - forearm.position).normalized;
+                return Quaternion.LookRotation(along, Vector3.ProjectOnPlane(Vector3.forward, along).normalized);
+            }
+        }
+
+        static HandGrip MeasureHandGrip(GameObject model, Avatar avatar)
         {
             var go = Object.Instantiate(model);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -1205,34 +1228,14 @@ namespace Harmont.Editor
                     animator = go.AddComponent<Animator>();
                 animator.avatar = avatar;
                 go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-                Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-                Vector3 along = (hand.position - animator.GetBoneTransform(HumanBodyBones.RightLowerArm).position).normalized;
-                Quaternion grip = Quaternion.LookRotation(along, Vector3.ProjectOnPlane(go.transform.forward, along).normalized);
-                return Quaternion.Inverse(hand.rotation) * grip;
+                return new HandGrip(animator.GetBoneTransform(HumanBodyBones.RightHand),
+                    animator.GetBoneTransform(HumanBodyBones.RightLowerArm), animator.GetBoneTransform(HumanBodyBones.LeftHand),
+                    animator.GetBoneTransform(HumanBodyBones.LeftLowerArm));
             }
             finally
             {
                 Object.DestroyImmediate(go);
             }
-        }
-
-        /// <summary>IK analytique à deux os : poignet sur <paramref name="target"/>, coude vers l'indice (repère du personnage).</summary>
-        static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Quaternion handRotation,
-            Vector3 elbowHint)
-        {
-            Vector3 shoulder = upper.position;
-            float a = Vector3.Distance(upper.position, lower.position);
-            float b = Vector3.Distance(lower.position, hand.position);
-            Vector3 toTarget = target - shoulder;
-            float distance = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-3f);
-            Vector3 axis = toTarget.normalized;
-            float cos = Mathf.Clamp((a * a + distance * distance - b * b) / (2f * a * distance), -1f, 1f);
-            Vector3 bend = Vector3.ProjectOnPlane(elbowHint - shoulder, axis).normalized;
-            Vector3 elbow = shoulder + axis * (a * cos) + bend * (a * Mathf.Sqrt(1f - cos * cos));
-
-            upper.rotation = Quaternion.FromToRotation(lower.position - shoulder, elbow - shoulder) * upper.rotation;
-            lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, target - lower.position) * lower.rotation;
-            hand.rotation = handRotation;
         }
 
         /// <summary>Masque Humanoid du haut du corps : buste, tête, bras et doigts ; jambes et racine exclues.</summary>

@@ -87,6 +87,7 @@ namespace Harmont.Combat
             }, 1);
 
             _flashLight.transform.position = muzzle.position;
+            _flashLight.intensity = config.flashLightIntensity * (weapon.IsAutomatic ? config.automaticLightFactor : 1f);
             _flashLight.enabled = true;
             _flashEndTime = Time.time + config.flashDuration;
         }
@@ -147,7 +148,6 @@ namespace Harmont.Combat
             _flashLight.color = config.flashColor.maxColorComponent > 0f
                 ? (config.flashColor / config.flashColor.maxColorComponent)
                 : Color.white;
-            _flashLight.intensity = config.flashLightIntensity;
             _flashLight.range = config.flashLightRange;
             _flashLight.shadows = LightShadows.None;
             _flashLight.enabled = false;

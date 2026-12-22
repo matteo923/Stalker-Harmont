@@ -30,6 +30,8 @@ namespace Harmont.Combat
         int pelletsPerShot = 1;
         [SerializeField, Min(1f), Tooltip("Cadence de tir, en coups par minute.")]
         float fireRateRpm = 300f;
+        [SerializeField, Tooltip("Sélecteur de tir : l'arme propose le tir automatique (détente tenue) en plus du coup par coup.")]
+        bool automatic;
         [SerializeField, Min(0f), Tooltip("Portée utile, en mètres : au-delà, le tir ne touche plus.")]
         float range = 50f;
         [SerializeField, Min(0f), Tooltip("Rayon où le coup de feu s'entend (NoiseEmitted), en mètres.")]
@@ -58,6 +60,16 @@ namespace Harmont.Combat
         [SerializeField, Tooltip("Visée, tir et rechargement joués par la couche haut du corps (AC_Player).")]
         WeaponAnimationSet animationSet = WeaponAnimationSet.Pistol;
 
+        [Header("Tenue (WeaponAimRig)")]
+        [SerializeField, Tooltip("Poignet gauche dans le repère de l'arme (origine à la poignée, avant = canon), en mètres.")]
+        Vector3 supportHandPosition = new Vector3(-0.05f, -0.01f, -0.08f);
+        [SerializeField, Tooltip("Orientation de la main gauche dans le repère de l'arme (avant = doigts, haut = pouce), en degrés.")]
+        Vector3 supportHandEuler;
+        [SerializeField, Tooltip("Place de l'arme en visée horizontale, depuis l'épaule droite (droite, haut, avant du personnage), en mètres.")]
+        Vector3 aimPosition = new Vector3(-0.08f, 0.1f, 0.45f);
+        [SerializeField, Min(0f), Tooltip("Recul de l'arme dans les mains à chaque coup, en mètres (résorbé avec recoilRecoveryTime).")]
+        float recoilKick = 0.015f;
+
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;
@@ -73,6 +85,8 @@ namespace Harmont.Combat
         /// <summary>Délai minimal entre deux coups de ce camp, multiplicateur de <see cref="CombatBalance"/> compris.</summary>
         public float SecondsPerShotFor(CombatSide side) =>
             balance != null ? SecondsPerShot / balance.FireRateMultiplier(side) : SecondsPerShot;
+        /// <summary>Vrai si l'arme peut tirer en automatique (mode choisi dans WeaponController).</summary>
+        public bool SupportsAutomatic => automatic;
         public float Range => range;
         /// <summary>Rayon où le coup de feu s'entend, en mètres.</summary>
         public float NoiseRadius => noiseRadius;
@@ -84,6 +98,10 @@ namespace Harmont.Combat
         public float RecoilHorizontal => recoilHorizontal;
         public float RecoilRecoveryTime => recoilRecoveryTime;
         public WeaponAnimationSet AnimationSet => animationSet;
+        public Vector3 SupportHandPosition => supportHandPosition;
+        public Quaternion SupportHandRotation => Quaternion.Euler(supportHandEuler);
+        public Vector3 AimPosition => aimPosition;
+        public float RecoilKick => recoilKick;
 
         void OnValidate()
         {

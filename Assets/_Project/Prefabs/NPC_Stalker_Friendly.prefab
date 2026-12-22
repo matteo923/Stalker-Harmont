@@ -96,3 +96,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.FriendlyStalkerAI
   config: {fileID: 11400000, guid: 889ad563723b18045a4898152007caa0, type: 2}
+  voice: {fileID: 0}

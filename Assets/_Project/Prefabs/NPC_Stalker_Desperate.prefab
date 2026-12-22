@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &7385637932838235195
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2063669190687285649, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2468140276897372204, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_Name
+      value: NPC_Stalker_Desperate
+      objectReference: {fileID: 0}
+    - target: {fileID: 2565619345675806476, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: table
+      value: 
+      objectReference: {fileID: 11400000, guid: cfc6450feb70ca24789ff5e339f4b857, type: 2}
+    - target: {fileID: 3384280009715399667, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3963099472625570892, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: displayName
+      value: Stalker
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2468140276897372204, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5541236771683581908}
+  m_SourcePrefab: {fileID: 100100000, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+--- !u!82 &576651272610764035 stripped
+AudioSource:
+  m_CorrespondingSourceObject: {fileID: 7962262811189770552, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+  m_PrefabInstance: {fileID: 7385637932838235195}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4917814317840364567 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2468140276897372204, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+  m_PrefabInstance: {fileID: 7385637932838235195}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5541236771683581908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4917814317840364567}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c854d49c0fd61c46a76f95c00107dce, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.FriendlyStalkerAI
+  config: {fileID: 11400000, guid: 3a7b57af8c60e1343b8a932053da88aa, type: 2}
+  voice: {fileID: 576651272610764035}

@@ -1,3 +1,4 @@
+using Harmont.Audio;
 using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
@@ -15,6 +16,10 @@ namespace Harmont.AI
     /// Visé avec une arme, il se tourne vers le joueur et supplie ; il ne prend rien sous la menace. Blessé par le joueur,
     /// il lui coûte de la morale, une seule fois, puis le fuit et ne demande plus rien ; tué net, il relève du seul
     /// <see cref="MoralWitness"/>. Acculé et visé, il supplie encore.
+    /// Variante Désespéré (<see cref="FriendlyStalkerConfig.desperate"/>) : affamé, il braque le joueur qu'il détecte de près
+    /// et exige l'objet. Le lui donner désamorce : il baisse son arme et se conduit ensuite comme un Stalker secouru.
+    /// Refuser (laisser passer le délai, s'éloigner), le viser ou le blesser le rend hostile : <see cref="HostileStalkerAI"/>,
+    /// inactive jusque-là, prend la main. Tant qu'il menace, il compte comme hostile pour la morale.
     /// Une reprise de partie, qui rend l'objet et la morale, le remet aussi dans l'état du point de contrôle.
     /// </summary>
     [RequireComponent(typeof(NPCHealth), typeof(NPCLocomotion))]
@@ -32,8 +37,12 @@ namespace Harmont.AI
         /// <summary>Déplacement (m) du joueur qui fait choisir un autre chemin.</summary>
         const float ThreatShift = 2f;
         const int EscapeDirections = 12;
+        /// <summary>Écart (m) toléré devant le joueur braqué avant de refaire un pas vers lui.</summary>
+        const float StandoffMargin = 0.4f;
 
         [SerializeField] FriendlyStalkerConfig config;
+        [Tooltip("Source du cri quand il braque le joueur ; Désespéré seulement.")]
+        [SerializeField] AudioSource voice;
 
         NPCHealth _health;
         NPCLocomotion _locomotion;
@@ -45,7 +54,14 @@ namespace Harmont.AI
         CheckpointSystem _checkpoints;
         InventoryManager _visitor; // inventaire du joueur qui le vise : le prompt en dépend
         float _thanksUntil;
-        bool _savedHelped, _savedGiftPending, _savedAttacked;
+        bool _savedHelped, _savedGiftPending, _savedAttacked, _savedHostile;
+
+        // Désespéré seulement.
+        NPCPerception _perception;
+        HostileStalkerAI _hostile;
+        NPCWeapon _gun;
+        Faction _peacefulFaction;
+        float _holdupEnd, _aimedTime;
 
         /// <summary>Vrai une fois secouru : il ne demande plus rien.</summary>
         public bool Helped { get; private set; }
@@ -53,6 +69,10 @@ namespace Harmont.AI
         public bool GiftPending { get; private set; }
         /// <summary>Vrai une fois blessé par le joueur : il le fuit et ne demande plus rien.</summary>
         public bool Attacked { get; private set; }
+        /// <summary>Vrai tant qu'il braque le joueur en attendant l'objet exigé.</summary>
+        public bool HoldingUp { get; private set; }
+        /// <summary>Vrai une fois le braquage refusé : <see cref="HostileStalkerAI"/> le dirige.</summary>
+        public bool Hostile { get; private set; }
         /// <summary>Vrai tant qu'il supplie le joueur qui le vise ; jamais en pleine course.</summary>
         public bool Pleading => Time.time < _pleaUntil && !_health.IsDead && !_locomotion.IsMoving;
         public FriendlyStalkerConfig Config => config;
@@ -62,14 +82,17 @@ namespace Harmont.AI
             get
             {
                 if (Pleading) return config.pleaText;
-                if (Attacked) return null;
-                if (GiftPending) return string.Format(config.giftPendingFormat, config.gift.item.DisplayName);
-                if (Helped) return IsThanking ? string.Format(config.thanksFormat, config.gift.item.DisplayName) : null;
+                if (Attacked || Hostile) return null;
+                if (GiftPending) return string.Format(config.giftPendingFormat, GiftName);
+                if (Helped) return IsThanking ? string.Format(config.thanksFormat, GiftName) : null;
                 ItemData offered = FindOffer(_visitor);
                 return offered != null ? string.Format(config.giveFormat, offered.DisplayName) : config.requestText;
             }
         }
 
+        /// <summary>Vrai s'il est désespéré et n'a encore rien reçu.</summary>
+        bool IsDesperate => config.desperate && !Helped;
+        string GiftName => config.gift.item != null ? config.gift.item.DisplayName : string.Empty;
         bool IsThanking => Time.time < _thanksUntil;
 
         void Awake()
@@ -77,8 +100,14 @@ namespace Harmont.AI
             _health = GetComponent<NPCHealth>();
             _locomotion = GetComponent<NPCLocomotion>();
             _path = new NavMeshPath();
-            if (config != null && config.gift.item != null) return;
-            Debug.LogError("[FriendlyStalkerAI] Réglages ou cadeau manquants (Tools/Harmont/Build Friendly Stalker).", this);
+            _perception = GetComponent<NPCPerception>();
+            _hostile = GetComponent<HostileStalkerAI>();
+            _gun = GetComponent<NPCWeapon>();
+            _peacefulFaction = _health.Faction;
+            if (config != null && (config.desperate
+                    ? _perception != null && _hostile != null && _gun != null && voice != null
+                    : config.gift.item != null)) return;
+            Debug.LogError("[FriendlyStalkerAI] Réglages, cadeau ou composants du Désespéré manquants (Tools/Harmont/Build Friendly Stalker).", this);
             enabled = false;
         }
 
@@ -95,6 +124,7 @@ namespace Harmont.AI
         void OnDisable()
         {
             _health.Changed -= OnHealthChanged;
+            EndHoldup();
             if (_checkpoints == null) return;
             _checkpoints.Reached -= OnCheckpointReached;
             _checkpoints.Restored -= OnCheckpointRestored;
@@ -102,10 +132,82 @@ namespace Harmont.AI
 
         void Update()
         {
-            if (_health.IsDead) return;
+            if (_health.IsDead || Hostile) return;
+            if (IsDesperate)
+            {
+                UpdateDesperate();
+                return;
+            }
             if (Attacked && _attacker != null) UpdateFlee();
             if (IsAimedAt()) _pleaUntil = Time.time + config.pleaHold;
             if (Pleading && _weapon != null) FaceTowards(_weapon.transform.position);
+        }
+
+        /// <summary>Braque le joueur détecté de près, puis avance sur lui en attendant l'objet, un refus ou une menace.</summary>
+        void UpdateDesperate()
+        {
+            bool visible = _perception.CanSeePlayer;
+            Vector3 player = _perception.LastSeenPosition ?? transform.position;
+            float distance = FlatDistance(transform.position, player);
+            if (!HoldingUp)
+            {
+                if (visible && _perception.HasDetectedPlayer && distance <= config.holdupDistance) BeginHoldup();
+                return;
+            }
+
+            _aimedTime = IsAimedAt() ? _aimedTime + Time.deltaTime : 0f;
+            if (Time.time >= _holdupEnd || visible && distance > config.holdupLeaveDistance
+                || _aimedTime > config.holdupAimGrace)
+            {
+                BecomeHostile();
+                return;
+            }
+            if (!visible) return; // il garde en joue l'endroit où il l'a perdu, jusqu'à la fin du délai
+            _locomotion.AimAt(_perception.LastSeenBodyPoint);
+            Approach(player, distance);
+        }
+
+        /// <summary>Vient, arme pointée, à portée de main du joueur : la demande ne s'affiche que de près.</summary>
+        void Approach(Vector3 player, float distance)
+        {
+            if (distance <= config.holdupStandoff + StandoffMargin)
+            {
+                if (_locomotion.IsMoving && distance <= config.holdupStandoff) _locomotion.Stop();
+                return;
+            }
+            if (Time.time < _nextPathTime) return;
+            _nextPathTime = Time.time + RepathInterval;
+            Vector3 away = transform.position - player;
+            away.y = 0f;
+            _locomotion.MoveTo(player + away.normalized * config.holdupStandoff);
+        }
+
+        void BeginHoldup()
+        {
+            HoldingUp = true;
+            _health.Faction = Faction.Hostile; // se défendre contre lui n'est pas un meurtre
+            _holdupEnd = Time.time + config.holdupPatience;
+            _aimedTime = 0f;
+            _nextPathTime = 0f;
+            voice.PlayOneShot(PlaceholderAudio.Get(PlaceholderSound.Shout));
+        }
+
+        /// <summary>Baisse son arme et redevient inoffensif.</summary>
+        void EndHoldup()
+        {
+            if (!HoldingUp) return;
+            HoldingUp = false;
+            _health.Faction = _peacefulFaction;
+            _locomotion.StopAiming();
+            _locomotion.Stop();
+        }
+
+        void BecomeHostile()
+        {
+            EndHoldup();
+            Hostile = true;
+            _health.Faction = Faction.Hostile;
+            _hostile.enabled = true;
         }
 
         /// <summary>Vrai si le joueur tient en joue ce PNJ : arme levée et corps sous le réticule, sans obstacle.</summary>
@@ -132,12 +234,24 @@ namespace Harmont.AI
         void OnHealthChanged(float health)
         {
             GameObject attacker = _health.LastAttacker;
-            if (health <= 0f || attacker == null || attacker.GetComponentInParent<PlayerMotor>() == null) return;
+            if (health <= 0f) HoldingUp = false; // la faction reste : mort en menaçant, il n'est pas un innocent
+            if (health <= 0f || Hostile || attacker == null || attacker.GetComponentInParent<PlayerMotor>() == null) return;
+            if (IsDesperate)
+            {
+                if (!HoldingUp) LoseWoundMoral(); // pas encore menaçant
+                BecomeHostile();
+                return;
+            }
             _attacker = attacker.transform;
             _nextPathTime = 0f;
             if (Attacked) return;
             Attacked = true;
             _pleaUntil = 0f;
+            LoseWoundMoral();
+        }
+
+        void LoseWoundMoral()
+        {
             if (MoralManager.Instance != null)
                 MoralManager.Instance.ModifyMoral(-config.woundMoralLoss, config.woundMoralReason);
         }
@@ -195,7 +309,7 @@ namespace Harmont.AI
 
         public bool CanInteract(GameObject interactor)
         {
-            if (!isActiveAndEnabled || _health.IsDead) return false;
+            if (!isActiveAndEnabled || _health.IsDead || Hostile) return false;
             _visitor = interactor != null ? interactor.GetComponentInParent<InventoryManager>() : null;
             return _visitor != null && (Pleading || !Attacked && (!Helped || GiftPending || IsThanking));
         }
@@ -207,8 +321,10 @@ namespace Harmont.AI
             {
                 ItemData offered = FindOffer(_visitor);
                 if (offered == null || !_visitor.Remove(offered)) return;
+                EndHoldup();
                 Helped = true;
-                GiftPending = true;
+                GiftPending = config.gift.item != null;
+                if (!GiftPending) _thanksUntil = Time.time + config.thanksDuration;
                 if (MoralManager.Instance != null)
                     MoralManager.Instance.ModifyMoral(config.moralGain, config.moralReason);
             }
@@ -231,6 +347,7 @@ namespace Harmont.AI
             _savedHelped = Helped;
             _savedGiftPending = GiftPending;
             _savedAttacked = Attacked;
+            _savedHostile = Hostile;
         }
 
         void OnCheckpointRestored()
@@ -241,6 +358,12 @@ namespace Harmont.AI
             _pleaUntil = 0f;
             if (Attacked && !_savedAttacked) _locomotion.Stop();
             Attacked = _savedAttacked;
+            EndHoldup();
+            // Mort, ou en fuite après avoir lâché son arme, il ne peut plus braquer personne : il reste hostile.
+            if (!Hostile || _savedHostile || _health.IsDead || !_gun.enabled) return;
+            Hostile = false;
+            _hostile.enabled = false; // baisse l'arme et s'arrête
+            _health.Faction = _peacefulFaction;
         }
     }
 }

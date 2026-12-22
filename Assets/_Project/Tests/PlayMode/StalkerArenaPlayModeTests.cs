@@ -53,7 +53,7 @@ namespace Harmont.Tests
             Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
 #endif
             _mouse = InputSystem.AddDevice<Mouse>();
-            _stalkers = Object.FindObjectsByType<HostileStalkerAI>();
+            _stalkers = Array.FindAll(Object.FindObjectsByType<HostileStalkerAI>(), s => s.enabled); // sans le Désespéré, encore neutre
             Array.Sort(_stalkers, (a, b) => string.CompareOrdinal(a.name, b.name));
             Assert.AreEqual(2, _stalkers.Length, "deux Stalkers attendus");
             foreach (HostileStalkerAI stalker in _stalkers)

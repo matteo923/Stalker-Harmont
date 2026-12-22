@@ -3,18 +3,32 @@ using UnityEngine;
 
 namespace Harmont.AI
 {
-    /// <summary>Réglages du Stalker blessé (<see cref="FriendlyStalkerAI"/>) : objets demandés, récompenses et répliques.</summary>
+    /// <summary>Réglages d'un Stalker qui demande (<see cref="FriendlyStalkerAI"/>), blessé ou désespéré : objets, récompenses et répliques.</summary>
     [CreateAssetMenu(menuName = "Harmont/AI/Friendly Stalker Config", fileName = "FriendlyStalkerConfig")]
     public sealed class FriendlyStalkerConfig : ScriptableObject
     {
         [Tooltip("Objets qui le secourent ; le premier que le joueur possède est donné.")]
         public ItemData[] acceptedItems = System.Array.Empty<ItemData>();
-        [Tooltip("Petit objet offert en remerciement.")]
+        [Tooltip("Petit objet offert en remerciement ; vide : aucun (Désespéré seulement).")]
         public LootEntry gift;
         [Min(0f), Tooltip("Morale gagnée en l'aidant.")]
         public float moralGain = 10f;
         [Tooltip("Raison notée dans l'historique de la morale.")]
         public string moralReason = "Helped wounded stalker";
+
+        [Header("Désespéré")]
+        [Tooltip("Affamé et armé, il braque le joueur pour obtenir un des objets, au lieu de le demander.")]
+        public bool desperate;
+        [Min(0f), Tooltip("Distance (m) à laquelle il braque le joueur qu'il a détecté.")]
+        public float holdupDistance = 7f;
+        [Min(0.5f), Tooltip("Distance (m) à laquelle il s'arrête devant le joueur braqué ; assez près pour qu'on puisse lui donner.")]
+        public float holdupStandoff = 1.7f;
+        [Min(0f), Tooltip("Durée (s) laissée au joueur pour donner ; au-delà, c'est un refus.")]
+        public float holdupPatience = 15f;
+        [Min(0f), Tooltip("Joueur braqué qui s'éloigne au-delà de cette distance (m) : refus.")]
+        public float holdupLeaveDistance = 10f;
+        [Min(0f), Tooltip("Durée (s) pendant laquelle le joueur braqué peut le viser avant qu'il ne tire.")]
+        public float holdupAimGrace = 0.6f;
 
         [Header("Agression")]
         [Min(0f), Tooltip("Distance (m) à laquelle il voit l'arme pointée sur lui et supplie.")]

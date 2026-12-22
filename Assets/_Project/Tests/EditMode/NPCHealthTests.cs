@@ -13,6 +13,7 @@ namespace Harmont.Tests
 
         GameObject npc;
         GameObject killer;
+        NPCHealthConfig config;
         NPCHealth health;
         List<NPCDied> deaths;
 
@@ -35,6 +36,8 @@ namespace Harmont.Tests
             headCollider.radius = 0.12f;
 
             health = npc.AddComponent<NPCHealth>();
+            config = ScriptableObject.CreateInstance<NPCHealthConfig>();
+            health.Config = config;
             health.HeadCollider = headCollider;
             Physics.SyncTransforms();
 
@@ -48,6 +51,7 @@ namespace Harmont.Tests
             EventBus.Clear();
             Object.DestroyImmediate(npc);
             Object.DestroyImmediate(killer);
+            Object.DestroyImmediate(config);
         }
 
         /// <summary>Tire à l'horizontale à la hauteur donnée, comme WeaponController : un vrai point d'impact.</summary>
@@ -78,6 +82,17 @@ namespace Harmont.Tests
             health.HeadCollider.enabled = false;
             Shoot(1f, 10f);
             Assert.AreEqual(80f, health.Current, 1e-4f, "Tête désactivée : coup au corps.");
+        }
+
+        [Test]
+        public void Config_SetsHealthAndHeadMultiplier()
+        {
+            config.maxHealth = 200f;
+            config.headMultiplier = 3f;
+            Assert.AreEqual(200f, health.Max);
+            Assert.AreEqual(200f, health.Current);
+            Shoot(1.7f, 20f);
+            Assert.AreEqual(140f, health.Current, 1e-4f);
         }
 
         [Test]

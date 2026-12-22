@@ -235,7 +235,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>MoralManager de la scène, relié à MoralConfig (créé si absent).</summary>
-        static void BuildMorale()
+        internal static void BuildMorale()
         {
             var manager = new GameObject("MoralManager").AddComponent<MoralManager>();
             var so = new SerializedObject(manager);

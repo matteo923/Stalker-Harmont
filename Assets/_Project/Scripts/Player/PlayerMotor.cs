@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
 using UnityEngine;
@@ -14,7 +15,8 @@ namespace Harmont.Player
     /// Course tant que Run est maintenu, que le joueur se déplace et que l'endurance le permet ; publie alors
     /// NoiseEmitted à intervalle fixe (rayon multiplié par NoiseMultiplier).
     /// En visée (Aim maintenu) : vitesse aimSpeed, course impossible, le personnage fait face à la caméra et se
-    /// déplace dans toutes les directions (pas chassés, recul).
+    /// déplace dans toutes les directions (pas chassés, recul). Penché (LeanLeft, LeanRight ; <see cref="BodyLean"/>) :
+    /// même allure, visée ou non.
     /// La vitesse de marche/course/visée est multipliée par des modificateurs nommés (ajout / retrait).
     /// Charge : au-delà de overloadThreshold du poids maximal de l'InventoryManager, modificateur de surcharge et
     /// icône discrète ; au poids maximal, course impossible. Réévalué à chaque changement de l'inventaire.
@@ -32,6 +34,8 @@ namespace Harmont.Player
         [SerializeField] InventoryManager inventory;
         [Tooltip("Icône discrète affichée en surcharge.")]
         [SerializeField] GameObject overloadIcon;
+        [Tooltip("Buste penché, commandé par LeanLeft et LeanRight.")]
+        [SerializeField] BodyLean lean;
 
         const string OverloadModifierId = "Overload";
         const float WeightEpsilon = 1e-4f;
@@ -50,8 +54,11 @@ namespace Harmont.Player
         public float HorizontalSpeed => _horizontalVelocity.magnitude;
         public bool IsRunning { get; private set; }
         public bool IsAiming { get; private set; }
+        /// <summary>Vrai tant que le joueur demande à se pencher : face à la caméra, à la vitesse de visée.</summary>
+        public bool IsLeaning { get; private set; }
+        bool FacesView => IsAiming || IsLeaning;
         public float CurrentMaxSpeed => config != null ? BaseSpeed * _speedMultiplier : 0f;
-        float BaseSpeed => IsAiming ? config.aimSpeed : IsRunning ? config.runSpeed : config.walkSpeed;
+        float BaseSpeed => FacesView ? config.aimSpeed : IsRunning ? config.runSpeed : config.walkSpeed;
         public bool IsGrounded => _controller != null && _controller.isGrounded;
         /// <summary>Vrai au-delà de overloadThreshold du poids maximal : vitesse réduite.</summary>
         public bool IsOverloaded { get; private set; }
@@ -143,25 +150,36 @@ namespace Harmont.Player
 
         void Update()
         {
-            if (!_controller.enabled) return; // mort : le corps est au ragdoll
+            if (!_controller.enabled) // mort : le corps est au ragdoll
+            {
+                IsLeaning = false;
+                if (lean != null) lean.Target = 0f;
+                return;
+            }
             float dt = Time.deltaTime;
             Vector3 wishDir = HeldWishDirection(CameraRelative(input.Move), dt);
             IsAiming = input.IsAiming;
-            bool wantsRun = !IsAiming && !IsAtMaxWeight && input.IsRunning
+            IsLeaning = lean != null && input.Lean != 0;
+            if (lean != null)
+            {
+                lean.Target = input.Lean;
+                lean.Facing = ViewForward();
+            }
+            bool wantsRun = !FacesView && !IsAtMaxWeight && input.IsRunning
                 && wishDir.sqrMagnitude > config.runInputThreshold * config.runInputThreshold;
             bool hasStamina = stamina != null;
             IsRunning = wantsRun && (!hasStamina || stamina.CanRun);
             if (hasStamina) stamina.Tick(IsRunning, dt);
 
-            // En visée, le personnage fait face à la caméra ; sinon à sa direction de déplacement.
-            Vector3 faceDir = IsAiming ? ViewForward() : wishDir;
+            // En visée ou penché, le personnage fait face à la caméra ; sinon à sa direction de déplacement.
+            Vector3 faceDir = FacesView ? ViewForward() : wishDir;
             if (faceDir.sqrMagnitude > 0f)
             {
                 Quaternion target = Quaternion.LookRotation(faceDir, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, target, config.rotationSpeed * dt);
             }
 
-            if (IsAiming)
+            if (FacesView)
                 UpdateStrafeVelocity(wishDir, dt);
             else
                 UpdateForwardVelocity(wishDir, dt);

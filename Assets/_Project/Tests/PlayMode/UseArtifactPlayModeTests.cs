@@ -14,7 +14,7 @@ using UnityEngine.TestTools;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Action UseArtifact (Q physique ; LB) sur le prefab Player avec l'Éclat porté : le flash part et une charge est
+    /// Action UseArtifact (X ; LB) sur le prefab Player avec l'Éclat porté : le flash part et une charge est
     /// retirée sans couper la marche ; le HUD affiche les charges restantes et se masque sans répulsif porté.
     /// </summary>
     public sealed class UseArtifactPlayModeTests
@@ -79,32 +79,32 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void UseArtifact_BoundToQAndLeftShoulder()
+        public void UseArtifact_BoundToXAndLeftShoulder()
         {
             InputAction action = InputSystem.actions.FindAction("Player/UseArtifact", true);
             var paths = new List<string>();
             foreach (var b in action.bindings) paths.Add(b.path);
-            CollectionAssert.Contains(paths, "<Keyboard>/q");
+            CollectionAssert.Contains(paths, "<Keyboard>/x");
             CollectionAssert.Contains(paths, "<Gamepad>/leftShoulder");
         }
 
         [UnityTest]
-        public IEnumerator Q_WhileWalking_FlashesWithoutStopping()
+        public IEnumerator X_WhileWalking_FlashesWithoutStopping()
         {
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(0.5f);
             Vector3 before = _player.transform.position;
 
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W, Key.Q));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W, Key.X));
             yield return null;
-            Assert.IsTrue(_repulsor.IsFlashing, "Q ne déclenche pas le flash.");
+            Assert.IsTrue(_repulsor.IsFlashing, "X ne déclenche pas le flash.");
             Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat));
 
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(0.5f);
             float advance = _player.transform.position.z - before.z;
-            Assert.Greater(advance, 0.5f, $"La marche est gênée par Q (avance {advance:0.00} m en 0,5 s).");
-            Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat), "Q maintenu ou relâché décharge à nouveau.");
+            Assert.Greater(advance, 0.5f, $"La marche est gênée par X (avance {advance:0.00} m en 0,5 s).");
+            Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat), "X maintenu ou relâché décharge à nouveau.");
         }
 
         [UnityTest]
@@ -117,11 +117,11 @@ namespace Harmont.Tests
             Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat), "LB ne décharge pas.");
 
             Assert.IsTrue(_equip.Unequip());
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.X));
             yield return null;
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
             yield return null;
-            Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat), "Q décharge un artefact non porté.");
+            Assert.AreEqual(2, _repulsor.ChargesLeft(_eclat), "X décharge un artefact non porté.");
         }
 
         [UnityTest]
@@ -138,7 +138,7 @@ namespace Harmont.Tests
             StringAssert.Contains(_eclat.DisplayName, display.Text);
             StringAssert.Contains("●●●", display.Text);
 
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.X));
             yield return null;
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
             yield return null;

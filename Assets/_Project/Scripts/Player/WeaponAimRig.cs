@@ -22,6 +22,8 @@ namespace Harmont.Player
         [SerializeField] WeaponModels models;
         [SerializeField] BoltThrower thrower;
         [SerializeField] MagazineSwap magazineSwap;
+        [Tooltip("Buste penché, appliqué avant la visée : les bras et l'arme le suivent.")]
+        [SerializeField] BodyLean lean;
         [SerializeField, Tooltip("Repère de la main gauche (avant = doigts, haut = pouce) dans l'os, écrit par Build Player.")]
         Quaternion leftHandFrame = Quaternion.identity;
 
@@ -88,13 +90,14 @@ namespace Harmont.Player
             _supportWeight = Mathf.MoveTowards(_supportWeight, hold != WeaponHold.None ? 1f : 0f, step);
             if (_kick > 0f)
                 _kick *= Mathf.Exp(-Time.deltaTime / Mathf.Max(0.01f, weapon.HasWeapon ? weapon.Weapon.RecoilRecoveryTime : 0.01f));
+            for (int i = 0; i < _bones.Length; i++) _animated[i] = _bones[i].localRotation;
+            if (lean != null) lean.ApplyPose(_spine, _chest, _head);
             if (model == null)
             {
                 magazineSwap.Restore();
+                RememberPose();
                 return;
             }
-
-            for (int i = 0; i < _bones.Length; i++) _animated[i] = _bones[i].localRotation;
 
             // Clips Mixamo : la main y tient l'arme autrement ; elle tourne pour que l'arme garde son orientation.
             float clip = playerAnimator.ClipGripWeight;

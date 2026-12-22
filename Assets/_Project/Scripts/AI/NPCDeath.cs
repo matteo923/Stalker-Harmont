@@ -31,6 +31,7 @@ namespace Harmont.AI
             // HostileStalkerAI s'arrête d'elle-même : elle doit encore juger de quel état il est mort.
             if (TryGetComponent(out NPCPerception perception)) perception.enabled = false;
             if (TryGetComponent(out NPCLocomotion locomotion)) locomotion.enabled = false;
+            if (TryGetComponent(out BodyLean lean)) lean.enabled = false;
             if (TryGetComponent(out NavMeshAgent agent)) agent.enabled = false;
             if (TryGetComponent(out Collider body)) body.enabled = false;
             if (_health.HeadCollider != null) _health.HeadCollider.enabled = false;

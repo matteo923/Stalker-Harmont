@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.Combat;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -16,6 +17,8 @@ namespace Harmont.AI
         /// <summary>Demi-largeur (m) du corps à cacher.</summary>
         const float BodyHalfWidth = 0.25f;
         const float PeekStep = 0.2f;
+        /// <summary>Pas plus court pour qui se penche : il ne sort que la tête, l'épaule et l'arme.</summary>
+        const float LeanPeekStep = 0.12f;
 
         static readonly List<CoverPoint> s_all = new();
 
@@ -68,35 +71,41 @@ namespace Harmont.AI
 
         /// <summary>
         /// Plus court pas de côté, sur la NavMesh, d'où la cible est à découvert des yeux (<paramref name="eyeHeight"/>)
-        /// comme de l'arme (<paramref name="shotHeight"/>).
+        /// comme de l'arme (<paramref name="shotHeight"/>), le buste penché vers elle selon <paramref name="lean"/> (null :
+        /// debout). <paramref name="side"/> : 1 si elle est à sa droite face à la cible, -1 à sa gauche.
         /// </summary>
-        public bool TryGetPeek(Vector3 target, float eyeHeight, float shotHeight, LayerMask occluders, out Vector3 peek)
+        public bool TryGetPeek(Vector3 target, float eyeHeight, float shotHeight, LayerMask occluders, LeanConfig lean,
+            out Vector3 peek, out int side)
         {
             peek = default;
+            side = 0;
             if (!NavMesh.SamplePosition(transform.position, out NavMeshHit start, 1f, NavMesh.AllAreas)) return false;
-            Vector3 side = SideOf(target);
-            for (float step = PeekStep; step <= peekReach + 0.01f; step += PeekStep)
+            Vector3 right = SideOf(target);
+            float stride = lean != null ? LeanPeekStep : PeekStep;
+            for (float step = stride; step <= peekReach + 0.01f; step += stride)
             {
                 for (int sign = -1; sign <= 1; sign += 2)
                 {
                     // Encore dégagé un peu avant : la tête et l'arme ne rasent pas l'angle.
-                    Vector3 inner = start.position + side * (sign * (step - PeekStep));
-                    Vector3 stand = start.position + side * (sign * step);
+                    Vector3 inner = start.position + right * (sign * (step - stride));
+                    Vector3 stand = start.position + right * (sign * step);
                     if (NavMesh.Raycast(start.position, stand, out NavMeshHit edge, NavMesh.AllAreas)) continue;
                     stand.y = edge.position.y;
                     inner.y = stand.y;
-                    if (!IsClear(inner, target, eyeHeight, shotHeight, occluders)
-                        || !IsClear(stand, target, eyeHeight, shotHeight, occluders)) continue;
+                    if (!IsClear(inner, target, eyeHeight, shotHeight, occluders, lean, right * sign)
+                        || !IsClear(stand, target, eyeHeight, shotHeight, occluders, lean, right * sign)) continue;
                     peek = stand;
+                    side = sign;
                     return true;
                 }
             }
             return false;
         }
 
-        bool IsClear(Vector3 feet, Vector3 target, float eyeHeight, float shotHeight, LayerMask occluders) =>
-            !IsBlocked(feet + Vector3.up * eyeHeight, target, occluders)
-            && !IsBlocked(feet + Vector3.up * shotHeight, target, occluders);
+        bool IsClear(Vector3 feet, Vector3 target, float eyeHeight, float shotHeight, LayerMask occluders, LeanConfig lean,
+            Vector3 side) =>
+            !IsBlocked(lean != null ? lean.PointAt(feet, eyeHeight, side) : feet + Vector3.up * eyeHeight, target, occluders)
+            && !IsBlocked(lean != null ? lean.PointAt(feet, shotHeight, side) : feet + Vector3.up * shotHeight, target, occluders);
 
         bool IsBlocked(Vector3 from, Vector3 to, LayerMask occluders)
         {

@@ -158,6 +158,24 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "LeanLeft",
+                                         "type":  "Button",
+                                         "id":  "c2a7e419-6d35-4f0b-9b82-1e5d7c3f8a06",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "LeanRight",
+                                         "type":  "Button",
+                                         "id":  "8f1b5d63-0e9a-47c4-a35d-b7429c6e10f8",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -340,7 +358,7 @@
                                       {
                                           "name":  "",
                                           "id":  "552afa19-6869-47fa-ac86-1f226762a911",
-                                          "path":  "<Keyboard>/f",
+                                          "path":  "<Keyboard>/t",
                                           "interactions":  "",
                                           "processors":  "",
                                           "groups":  "Keyboard&Mouse",
@@ -384,7 +402,7 @@
                                       {
                                           "name":  "",
                                           "id":  "d8ebf940-e560-431c-aff8-5c7cb7ae5787",
-                                          "path":  "<Keyboard>/e",
+                                          "path":  "<Keyboard>/f",
                                           "interactions":  "",
                                           "processors":  "",
                                           "groups":  "Keyboard&Mouse",
@@ -493,8 +511,30 @@
                                       },
                                       {
                                           "name":  "",
-                                          "id":  "4a8d2f6e-9c13-4b7a-8e50-d2c6f1a9b374",
+                                          "id":  "e6d40b9c-75f2-4a18-8c3e-2f9a1b7d5063",
                                           "path":  "<Keyboard>/q",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "LeanLeft",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "19c8a3f7-b46e-4d52-95a0-6e0d8f2c7b41",
+                                          "path":  "<Keyboard>/e",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "LeanRight",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "4a8d2f6e-9c13-4b7a-8e50-d2c6f1a9b374",
+                                          "path":  "<Keyboard>/x",
                                           "interactions":  "",
                                           "processors":  "",
                                           "groups":  "Keyboard&Mouse",

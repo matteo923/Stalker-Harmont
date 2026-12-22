@@ -241,7 +241,7 @@ namespace Harmont.Tests
             Object.Destroy(player);
             yield return new WaitForSeconds(1f);
             Assert.AreEqual(HostileStalkerState.Combat, _ai.State, "lâche prise aussitôt");
-            yield return new WaitForSeconds(3f);
+            yield return new WaitForSeconds(5f);
             Assert.AreEqual(HostileStalkerState.Alert, _ai.State);
             Assert.IsFalse(_locomotion.IsAiming);
             yield return WaitReached(seen, 15f);
@@ -368,9 +368,13 @@ namespace Harmont.Tests
             health.Changed += value => { if (value < health.Max) health.Restore(health.Max); };
             int shots = 0;
             float nearest = float.PositiveInfinity;
+            var lean = _npc.GetComponent<BodyLean>();
             _ai.Fired += () =>
             {
                 shots++;
+                // Il tire penché du côté où il est sorti, vu de lui face au joueur (+Z).
+                float outward = Mathf.Sign(_npc.transform.position.x - cover.transform.position.x);
+                Assert.Greater(lean.Amount * outward, 0.8f, "tire sans se pencher hors de la couverture");
                 nearest = Mathf.Min(nearest, Vector3.Distance(_npc.transform.position, cover.transform.position));
             };
             Transform head = _npc.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Head);
@@ -381,6 +385,7 @@ namespace Harmont.Tests
                 Assert.IsTrue(Physics.Linecast(eye, head.position, LayerMask.GetMask("Default")), "tête visible du joueur");
                 Assert.IsTrue(Physics.Linecast(eye, _npc.transform.position + Vector3.up, LayerMask.GetMask("Default")),
                     "buste visible du joueur");
+                Assert.AreEqual(0f, lean.Amount, 0.1f, "penché à l'abri");
                 int before = shots;
                 while (_ai.IsInCover) yield return null;
                 Assert.AreEqual(before, shots, "tire à l'abri, dans le mur");

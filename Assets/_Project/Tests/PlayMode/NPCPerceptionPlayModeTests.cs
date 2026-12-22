@@ -40,7 +40,7 @@ namespace Harmont.Tests
             RenderSettings.ambientLight = Color.black;
             _floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _floor.transform.position = Origin + Vector3.down * 0.5f;
-            _floor.transform.localScale = new Vector3(80f, 1f, 80f);
+            _floor.transform.localScale = new Vector3(100f, 1f, 100f);
             _npc = Spawn(NpcPath, Origin);
             _npc.GetComponent<UnityEngine.AI.NavMeshAgent>().enabled = false; // pas de NavMesh ici
             _npc.GetComponent<NPCLocomotion>().enabled = false;
@@ -103,10 +103,12 @@ namespace Harmont.Tests
 
         [UnityTest] public IEnumerator Sees_Ahead() => Sight(0f, 10f, false, true);
         [UnityTest] public IEnumerator Sees_InsideCone() => Sight(40f, 10f, false, true);
-        [UnityTest] public IEnumerator Blind_OutsideCone() => Sight(75f, 10f, false, false);
+        [UnityTest] public IEnumerator Sees_ConeEdge() => Sight(65f, 10f, false, true);
+        [UnityTest] public IEnumerator Blind_OutsideCone() => Sight(100f, 10f, false, false);
         [UnityTest] public IEnumerator Blind_Behind() => Sight(180f, 5f, false, false);
-        [UnityTest] public IEnumerator Sees_NearLimit() => Sight(0f, 24f, false, true);
-        [UnityTest] public IEnumerator Blind_BeyondRange() => Sight(0f, 26f, false, false);
+        [UnityTest] public IEnumerator Notices_RightBehind() => Sight(180f, 1.5f, false, true);
+        [UnityTest] public IEnumerator Sees_NearLimit() => Sight(0f, 38f, false, true);
+        [UnityTest] public IEnumerator Blind_BeyondRange() => Sight(0f, 42f, false, false);
         [UnityTest] public IEnumerator Blind_ThroughWall() => Sight(0f, 10f, true, false);
 
         IEnumerator Sight(float angle, float distance, bool wall, bool expected)
@@ -137,9 +139,9 @@ namespace Harmont.Tests
             yield return Measure(t => lit = t);
             Assert.Greater(_perception.PlayerLight, 0.9f, "pleine lumière attendue");
             Debug.Log($"[NPCPerception] détection : noir {dark:0.00} s, lumière {lit:0.00} s, lampe {lamp:0.00} s");
-            Assert.AreEqual(4f, dark, 0.4f);
-            Assert.AreEqual(1f, lit, 0.3f);
-            Assert.AreEqual(0.5f, lamp, 0.25f);
+            Assert.AreEqual(2f, dark, 0.3f);
+            Assert.AreEqual(0.5f, lit, 0.2f);
+            Assert.AreEqual(0.25f, lamp, 0.2f);
         }
 
         IEnumerator Measure(System.Action<float> result)
@@ -164,7 +166,7 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(1f);
             Assert.IsTrue(_perception.HasDetectedPlayer, "oublié trop tôt");
             Assert.IsTrue(_perception.LastSeenPosition.HasValue);
-            yield return new WaitForSeconds(4.6f);
+            yield return new WaitForSeconds(9.6f);
             Assert.IsFalse(_perception.HasDetectedPlayer, "jamais oublié");
             Assert.IsFalse(_perception.LastSeenPosition.HasValue);
         }

@@ -122,6 +122,7 @@ namespace Harmont.Editor
                 so.FindProperty("animator").objectReferenceValue = animator;
                 so.FindProperty("walkSpeeds").vector4Value = walkSpeeds;
                 so.FindProperty("runSpeeds").vector4Value = runSpeeds;
+                so.FindProperty("lean").objectReferenceValue = LeanBuilder.Add(root, BodyHeight);
                 so.ApplyModifiedPropertiesWithoutUndo();
 
                 // Pose de liaison : le PNJ regarde droit devant, les yeux aussi ; ils suivent ensuite la tête animée.

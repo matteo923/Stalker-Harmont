@@ -8,9 +8,11 @@ namespace Harmont.AI
     {
         [Header("Champ de vision")]
         [Tooltip("Ouverture totale du cône, en degrés.")]
-        [Range(1f, 360f)] public float viewAngle = 110f;
+        [Range(1f, 360f)] public float viewAngle = 160f;
         [Tooltip("Portée, en mètres.")]
-        [Min(0.1f)] public float viewDistance = 25f;
+        [Min(0.1f)] public float viewDistance = 40f;
+        [Tooltip("En dessous de cette distance (m), il remarque le joueur même hors du cône, s'il n'est pas masqué ; 0 : jamais.")]
+        [Min(0f)] public float closeDistance = 2.5f;
         [Tooltip("Layers qui cachent le joueur et font de l'ombre (exclure Player et NPC).")]
         public LayerMask occluders = 1;
         [Tooltip("Secondes entre deux contrôles de la vue.")]
@@ -18,13 +20,13 @@ namespace Harmont.AI
 
         [Header("Durée de détection, joueur en vue (s)")]
         [Tooltip("Joueur en pleine lumière.")]
-        [Min(0.01f)] public float litDetectionTime = 1f;
+        [Min(0.01f)] public float litDetectionTime = 0.5f;
         [Tooltip("Joueur dans le noir.")]
-        [Min(0.01f)] public float darkDetectionTime = 4f;
+        [Min(0.01f)] public float darkDetectionTime = 2f;
         [Tooltip("Lampe du joueur allumée, quel que soit l'éclairage.")]
-        [Min(0.01f)] public float flashlightDetectionTime = 0.5f;
+        [Min(0.01f)] public float flashlightDetectionTime = 0.25f;
         [Tooltip("Durée de l'oubli complet, joueur hors de vue.")]
-        [Min(0.01f)] public float forgetTime = 5f;
+        [Min(0.01f)] public float forgetTime = 10f;
 
         [Header("Ouïe")]
         [Tooltip("Distance à laquelle un coup de feu est reconnu, en mètres (les autres bruits portent leur propre rayon).")]

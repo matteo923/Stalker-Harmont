@@ -18,7 +18,8 @@ namespace Harmont.AI
     /// (<see cref="PlayerAnimator"/> : position dans le blend tree et cadence). Hors visée, le PNJ regarde son chemin et
     /// ralentit, voire pivote sur place, tant qu'il ne lui fait pas face. En visée, la couche UpperBody tient la pose de
     /// visée ; les jambes marchent droit devant, de côté ou à reculons, jamais en diagonale (le mélange des clips y fait
-    /// glisser les pieds), et le buste pivote du reste vers le point visé, que la tête regarde.
+    /// glisser les pieds), et le buste pivote du reste vers le point visé, que la tête regarde. <see cref="Lean"/> penche
+    /// le buste de côté (<see cref="BodyLean"/>).
     /// </summary>
     [DefaultExecutionOrder(-10)] // buste et tête en place avant que NPCPerception regarde
     [RequireComponent(typeof(NavMeshAgent))]
@@ -42,6 +43,7 @@ namespace Harmont.AI
         [SerializeField] Vector4 walkSpeeds = Vector4.one;
         [Tooltip("Vitesses naturelles des clips de course (m/s), même ordre. Écrites par Build NPC Stalker depuis AC_Player.")]
         [SerializeField] Vector4 runSpeeds = Vector4.one * 3f;
+        [SerializeField] BodyLean lean;
 
         NavMeshAgent _agent;
         int _upperLayer;
@@ -74,6 +76,12 @@ namespace Harmont.AI
         public float AimWeight => _aimWeight;
         /// <summary>Vrai si le PNJ a une arme en main (<see cref="NPCWeapon"/>) : hors visée, il la porte au lieu de laisser pendre les bras.</summary>
         public bool CarriesWeapon { get; set; }
+        /// <summary>Buste penché, -1 à gauche du regard, 1 à droite, 0 debout ; suivi en douceur.</summary>
+        public float Lean
+        {
+            get => lean != null ? lean.Target : 0f;
+            set { if (lean != null) lean.Target = value; }
+        }
         public Vector3 Velocity => _agent != null ? _agent.velocity : Vector3.zero;
 
         void Awake()
@@ -224,6 +232,11 @@ namespace Harmont.AI
                 _torso[i].rotation = share * _torso[i].rotation;
 
             Transform head = _torso[HeadIndex];
+            if (lean != null)
+            {
+                lean.Facing = IsAiming ? aim : transform.forward;
+                lean.ApplyPose(_torso[0], _torso[1], head);
+            }
             Vector3 gaze = _aimPoint - head.position;
             if (_aimWeight > 0f && gaze.sqrMagnitude > 0.01f)
                 head.rotation = Quaternion.Slerp(Quaternion.identity,

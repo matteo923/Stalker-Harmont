@@ -21,7 +21,7 @@ namespace Harmont.AI
         [Tooltip("Au-delà de cette distance (m) du joueur, il cesse de tirer et se rapproche.")]
         [Min(0f)] public float maxCombatDistance = 15f;
         [Tooltip("Secondes sans voir le joueur avant de passer en alerte à sa dernière position.")]
-        [Min(0f)] public float loseSightDelay = 3f;
+        [Min(0f)] public float loseSightDelay = 5f;
 
         [Header("Combat : couverture")]
         [Tooltip("Trajet maximal (m) vers une couverture (CoverPoint) ; 0 : il n'en cherche pas.")]

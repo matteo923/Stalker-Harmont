@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using Unity.Cinemachine;
 using UnityEngine;
 
@@ -8,6 +9,7 @@ namespace Harmont.Player
     /// à partir de PlayerInputReader.Look, et applique le cadrage de CameraConfig.
     /// Aim maintenu : bascule sur VCam_Aim (même cible), fondu aimBlendTime via le CinemachineBrain.
     /// ShoulderSwap : inverse le côté des deux caméras (transition shoulderSwapTime) et mémorise le côté.
+    /// Penché (<see cref="BodyLean"/>) : la cible se décale avec le buste et la caméra passe du même côté, le temps de l'être.
     /// Recul (<see cref="AddRecoil"/>) : décalage de visée ajouté au yaw/pitch, résorbé progressivement (exponentiel).
     /// </summary>
     public sealed class PlayerCameraController : MonoBehaviour
@@ -22,7 +24,10 @@ namespace Harmont.Player
         [SerializeField] CinemachineCamera aimCamera;
         [Tooltip("Brain de la caméra Unity : son fondu par défaut prend la durée aimBlendTime.")]
         [SerializeField] CinemachineBrain brain;
+        [Tooltip("Buste penché du joueur.")]
+        [SerializeField] BodyLean lean;
 
+        Vector3 _targetRest; // position de la cible dans le repère du joueur, debout
         float _yaw, _pitch;
         CinemachineThirdPersonFollow _exploreFollow, _aimFollow;
         float _side = 1f; // Progression 0 (gauche) → 1 (droite), avant lissage.
@@ -56,6 +61,7 @@ namespace Harmont.Player
                 return;
             }
 
+            _targetRest = transform.InverseTransformPoint(cameraTarget.position);
             Vector3 euler = cameraTarget.rotation.eulerAngles;
             _yaw = euler.y;
             _pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, euler.x), config.minPitch, config.maxPitch);
@@ -102,6 +108,9 @@ namespace Harmont.Player
             if (_recoil.sqrMagnitude < 1e-6f) _recoil = Vector2.zero;
             float pitch = Mathf.Clamp(_pitch - _recoil.x, config.minPitch, config.maxPitch);
             cameraTarget.rotation = Quaternion.Euler(pitch, _yaw + _recoil.y, 0f);
+            if (lean != null)
+                cameraTarget.position = transform.TransformPoint(_targetRest)
+                    + Quaternion.Euler(0f, _yaw, 0f) * Vector3.right * lean.CameraShift;
 
             bool aiming = input.IsAiming;
             if (aiming != IsAiming) SetAiming(aiming);
@@ -109,10 +118,15 @@ namespace Harmont.Player
             UpdateShoulderSide();
         }
 
-        /// <summary>Glisse CameraSide des deux caméras vers le côté mémorisé : la visée garde l'épaule choisie.</summary>
+        /// <summary>
+        /// Glisse CameraSide des deux caméras vers le côté mémorisé : la visée garde l'épaule choisie. Penché, la caméra
+        /// passe du côté où le joueur regarde : de l'autre, l'angle du mur la masquerait.
+        /// </summary>
         void UpdateShoulderSide()
         {
-            float target = IsRightShoulder ? 1f : 0f;
+            float leaning = lean != null ? lean.Target : 0f;
+            bool right = leaning != 0f ? leaning > 0f : IsRightShoulder;
+            float target = right ? 1f : 0f;
             if (Mathf.Approximately(_side, target)) return;
 
             float step = config.shoulderSwapTime > 0f ? Time.deltaTime / config.shoulderSwapTime : 1f;

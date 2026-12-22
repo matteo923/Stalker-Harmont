@@ -37,7 +37,7 @@ namespace Harmont.AI
     /// Combat : joueur détecté et en vue. Il crie, puis tire coup par coup en gardant ses distances ; la dispersion et
     /// le retard de sa visée laissent une chance à qui bouge. Joueur perdu de vue, il tient l'endroit en joue, puis
     /// passe en Alert. Une couverture libre à portée (<see cref="CoverPoint"/>) qui le cache du joueur prime sur les
-    /// distances : il y court, s'y abrite, en sort d'un pas de côté pour tirer, y revient, et la quitte dès qu'elle ne
+    /// distances : il y court, s'y abrite, en sort d'un pas de côté, penché pour tirer, y revient, et la quitte dès qu'elle ne
     /// le cache plus. Flee : presque mort, il lâche son arme et court loin du joueur ou du dernier bruit, sans jamais
     /// reprendre le combat ; le joueur qui l'achève perd de la morale. Mort (<see cref="NPCHealth"/>), il n'agit plus.
     /// En escouade (<see cref="Squad"/>), il partage ses alertes et ne tire que si une place de tireur est libre.
@@ -94,6 +94,7 @@ namespace Harmont.AI
         NPCPerception _perception;
         NPCHealth _health;
         NPCWeapon _weapon;
+        BodyLean _lean;
         Vector3[] _positions = Array.Empty<Vector3>(); // relevées : des points enfants du PNJ ne le suivent pas
         float[] _pauses = Array.Empty<float>();
         bool _travelling;
@@ -137,6 +138,7 @@ namespace Harmont.AI
             _perception = GetComponent<NPCPerception>();
             _health = GetComponent<NPCHealth>();
             _weapon = GetComponent<NPCWeapon>();
+            _lean = GetComponent<BodyLean>();
             _path = new NavMeshPath();
             SetPatrol(patrolPoints);
             if (config != null && config.weapon != null && voice != null) return;
@@ -385,12 +387,13 @@ namespace Harmont.AI
                     break;
                 case CoverPhase.Hide:
                     if (Time.time < _coverPhaseEnd) return;
-                    if (!TryGetPeek(_cover, out Vector3 peek) || !Travel(peek))
+                    if (!TryGetPeek(_cover, out Vector3 peek, out int side) || !Travel(peek))
                     {
                         AbandonCover();
                         return;
                     }
                     _coverPhase = CoverPhase.StepOut;
+                    _locomotion.Lean = side;
                     _seenFromCover = false;
                     _nextShotTime = Mathf.Max(_nextShotTime, Time.time + config.aimTime);
                     break;
@@ -444,6 +447,7 @@ namespace Harmont.AI
         void ReturnToCover()
         {
             StopTravel();
+            _locomotion.Lean = 0f;
             _coverPhase = CoverPhase.Reach;
             if (!Travel(_cover.transform.position)) AbandonCover();
         }
@@ -454,6 +458,7 @@ namespace Harmont.AI
             if (_cover != null) _cover.Release(this);
             _cover = null;
             _coverPhase = CoverPhase.None;
+            _locomotion.Lean = 0f;
             _runToCover = false;
             StopTravel();
         }
@@ -474,14 +479,14 @@ namespace Harmont.AI
             return cover.IsFreeFor(this)
                 && distance >= config.minCombatDistance - margin && distance <= config.maxCombatDistance
                 && cover.Hides(_targetPosition + Vector3.up * EyeHeight, _perception.Occluders)
-                && TryGetPeek(cover, out _);
+                && TryGetPeek(cover, out _, out _);
         }
 
-        /// <summary>Endroit où se découvrir, à portée de tir du joueur.</summary>
-        bool TryGetPeek(CoverPoint cover, out Vector3 peek)
+        /// <summary>Endroit où se découvrir en se penchant, à portée de tir du joueur, et de quel côté.</summary>
+        bool TryGetPeek(CoverPoint cover, out Vector3 peek, out int side)
         {
-            if (!cover.TryGetPeek(_perception.LastSeenBodyPoint, EyeHeight, ShotHeight, _perception.Occluders, out peek))
-                return false;
+            if (!cover.TryGetPeek(_perception.LastSeenBodyPoint, EyeHeight, ShotHeight, _perception.Occluders,
+                    _lean != null ? _lean.Config : null, out peek, out side)) return false;
             Vector3 offset = peek - _targetPosition;
             offset.y = 0f;
             return offset.magnitude <= config.maxCombatDistance;
@@ -573,6 +578,7 @@ namespace Harmont.AI
             _nextShotTime = Time.time + Mathf.Max(interval, weapon.SecondsPerShotFor(CombatSide.Enemy));
 
             Vector3 origin = transform.position + Vector3.up * ShotHeight;
+            if (_lean != null) origin = _lean.LeanPoint(origin);
             Vector3 direction = WeaponController.Spread((_aimPoint - origin).normalized, Vector3.up, config.spreadDegrees);
             if (gameObject.scene.GetPhysicsScene().Raycast(origin, direction, out RaycastHit hit, weapon.Range,
                     config.shotMask, QueryTriggerInteraction.Ignore))

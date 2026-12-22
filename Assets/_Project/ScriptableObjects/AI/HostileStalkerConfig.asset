@@ -17,7 +17,10 @@ MonoBehaviour:
   searchPause: 1
   minCombatDistance: 6
   maxCombatDistance: 15
-  loseSightDelay: 3
+  loseSightDelay: 5
+  coverSearchDistance: 12
+  coverHideDuration: 2
+  coverExposeDuration: 2.5
   shoutClip: {fileID: 0}
   shoutToShotDelay: 1.2
   weapon: {fileID: 11400000, guid: c9d594a4e4008ca4198ac4d6c3ff81af, type: 2}
@@ -29,3 +32,9 @@ MonoBehaviour:
   spreadDegrees: 4
   aimLag: 0.35
   aimTime: 0.5
+  squadMaxShooters: 2
+  fleeHealthRatio: 0.2
+  fleeDistance: 30
+  fleeStep: 12
+  fleeingKillMoralLoss: 5
+  fleeingKillReason: "Fuyard achev\xE9"

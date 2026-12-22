@@ -13,7 +13,7 @@ namespace Harmont.Items
     /// qui s'éteint en <see cref="ArtifactRepulse.flashDuration"/> s) et une décharge : chaque <see cref="IRepellable"/>
     /// dans le rayon reçoit <see cref="IRepellable.RepelByArtifact"/> une fois, puis une charge est retirée. Sans charge,
     /// l'artefact reste dans l'inventaire (vendable) mais ne s'utilise plus. Les charges sont suivies par artefact.
-    /// L'action UseArtifact (Q physique, A en AZERTY ; LB) décharge l'artefact porté (<see cref="ArtifactEquip"/>).
+    /// L'action UseArtifact (X ; LB) décharge l'artefact porté (<see cref="ArtifactEquip"/>).
     /// </summary>
     public sealed class ArtifactRepulsor : MonoBehaviour, IItemUseHandler
     {

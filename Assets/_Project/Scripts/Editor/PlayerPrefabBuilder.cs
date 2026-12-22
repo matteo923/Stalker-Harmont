@@ -137,8 +137,11 @@ namespace Harmont.Editor
                 ("barRoot", barRoot),
                 ("barFill", barFill));
 
+            // Buste penché (LeanLeft, LeanRight) et sa capsule de tir.
+            BodyLean lean = LeanBuilder.Add(root, motorConfig.height);
             var motor = root.AddComponent<PlayerMotor>();
             SetReferences(motor,
+                ("lean", lean),
                 ("input", input),
                 ("config", motorConfig),
                 ("viewReference", cameraGo.transform),
@@ -171,6 +174,7 @@ namespace Harmont.Editor
                 ("cameraTarget", cameraTarget),
                 ("exploreCamera", vcam),
                 ("aimCamera", aimVcam),
+                ("lean", lean),
                 ("brain", brain));
 
             // Lampe torche à l'épaule droite, orientée par script vers le point visé.
@@ -227,7 +231,7 @@ namespace Harmont.Editor
                 ("stamina", stamina));
 
             // Artefacts répulsifs (Éclat) : flash et décharge sur les IRepellable proches, charges limitées.
-            // L'action UseArtifact (Q physique / LB) décharge l'artefact porté.
+            // L'action UseArtifact (X / LB) décharge l'artefact porté.
             var repulsor = root.AddComponent<ArtifactRepulsor>();
             SetReferences(repulsor, ("input", input), ("equip", artifactEquip));
 
@@ -318,6 +322,7 @@ namespace Harmont.Editor
             SetReferences(magazineSwap, ("animator", animator));
             SetReferences(aimRig,
                 ("magazineSwap", magazineSwap),
+                ("lean", lean),
                 ("playerAnimator", playerAnimator),
                 ("config", motorConfig),
                 ("animator", animator),
@@ -331,7 +336,7 @@ namespace Harmont.Editor
             SetReferences(playerAnimator, ("ragdoll", RagdollBuilder.Add(root, animator)), ("weaponModels", weaponModels));
             SetReferences(root.AddComponent<BloodEffects>(), ("config", BloodBuilder.Build()));
 
-            // Ramassage des boulons immobiles en marchant dessus (E reste possible).
+            // Ramassage des boulons immobiles en marchant dessus (F reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();
             SetReferences(autoPickup, ("pouch", pouch), ("thrower", thrower));
 

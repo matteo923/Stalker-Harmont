@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -7,8 +8,8 @@ using UnityEngine.Rendering;
 namespace Harmont.AI
 {
     /// <summary>
-    /// Perception d'un PNJ. Vue : le joueur est en vue si un point de son corps (tête, buste, jambes) est dans le
-    /// cône des yeux, à portée et non masqué. En vue, <see cref="Awareness"/> monte vers 1, lentement dans le noir, plus
+    /// Perception d'un PNJ. Vue : le joueur est en vue si un point de son corps (tête, buste, jambes, épaules), penché ou
+    /// non, est à portée, non masqué, et dans le cône des yeux ou tout près. En vue, <see cref="Awareness"/> monte vers 1, lentement dans le noir, plus
     /// vite en pleine lumière, plus vite encore lampe allumée ; hors de vue, elle retombe. À 1 le joueur est détecté, et
     /// le reste jusqu'à l'oubli complet. Ouïe : un bruit (<see cref="NoiseEmitted"/>) à portée ou un coup de feu
     /// (<see cref="GunshotFired"/>) laisse sa position en mémoire, sans détecter le joueur.
@@ -23,17 +24,23 @@ namespace Harmont.AI
         /// <summary>Secondes entre deux recherches des lumières de la scène, joueur en vue.</summary>
         const float LightRefreshInterval = 2f;
 
-        /// <summary>Points du corps testés, en fraction de la hauteur du joueur ; le buste sert à mesurer la lumière.</summary>
-        static readonly float[] BodyHeights = { 0.92f, 0.65f, 0.3f };
+        /// <summary>
+        /// Points du corps testés : écart (m) à droite du corps vu par le PNJ, et fraction de la hauteur du joueur. Tête,
+        /// buste (qui sert à mesurer la lumière), jambes, épaules : dépasser d'un angle suffit à être vu.
+        /// Épaules dans la capsule que touchent les balles (rayon réel : 0,8 fois celui du CharacterController).
+        /// </summary>
+        static readonly Vector2[] BodyPoints =
+            { new(0f, 0.92f), new(0f, 0.65f), new(0f, 0.3f), new(-0.15f, 0.78f), new(0.15f, 0.78f) };
         const int ChestIndex = 1;
 
         [SerializeField] NPCPerceptionConfig config;
         [Tooltip("Position des yeux et direction du regard (sous l'os de la tête).")]
         [SerializeField] Transform eyes;
 
-        readonly Vector3[] _bodyPoints = new Vector3[BodyHeights.Length];
-        readonly bool[] _pointSeen = new bool[BodyHeights.Length];
+        readonly Vector3[] _bodyPoints = new Vector3[BodyPoints.Length];
+        readonly bool[] _pointSeen = new bool[BodyPoints.Length];
         PlayerMotor _player;
+        BodyLean _playerLean;
         CharacterController _playerBody;
         Flashlight _flashlight;
         Light _flashlightLight;
@@ -48,7 +55,7 @@ namespace Harmont.AI
         public bool HasDetectedPlayer { get; private set; }
         /// <summary>Dernière position (pieds) où le joueur a été en vue ; null s'il a été oublié ou jamais vu.</summary>
         public Vector3? LastSeenPosition { get; private set; }
-        /// <summary>Point du corps du joueur vu en dernier : le buste, sinon le premier point visible (tête, jambes).</summary>
+        /// <summary>Point du corps du joueur vu en dernier : le buste, sinon le premier point visible (tête, jambes, épaules).</summary>
         public Vector3 LastSeenBodyPoint { get; private set; }
         /// <summary>Instant (Time.time) de <see cref="LastSeenPosition"/>.</summary>
         public float LastSeenTime { get; private set; }
@@ -154,6 +161,7 @@ namespace Harmont.AI
             _player = FindAnyObjectByType<PlayerMotor>();
             if (_player == null) return false;
             _playerBody = _player.GetComponent<CharacterController>();
+            _playerLean = _player.GetComponent<BodyLean>();
             _flashlight = _player.GetComponentInChildren<Flashlight>(true);
             _flashlightLight = _flashlight != null ? _flashlight.GetComponent<Light>() : null;
             return true;
@@ -162,22 +170,26 @@ namespace Harmont.AI
         bool LookForPlayer()
         {
             Vector3 feet = _playerBody.center + Vector3.down * (_playerBody.height * 0.5f);
+            Vector3 side = Vector3.Cross(Vector3.up, _player.transform.position - eyes.position).normalized;
             bool seen = false;
-            for (int i = 0; i < BodyHeights.Length; i++)
+            for (int i = 0; i < BodyPoints.Length; i++)
             {
-                _bodyPoints[i] = _player.transform.TransformPoint(feet + Vector3.up * (_playerBody.height * BodyHeights[i]));
+                Vector3 point = _player.transform.TransformPoint(feet + Vector3.up * (_playerBody.height * BodyPoints[i].y))
+                    + side * BodyPoints[i].x;
+                _bodyPoints[i] = _playerLean != null ? _playerLean.LeanPoint(point) : point;
                 _pointSeen[i] = CanSee(_bodyPoints[i]);
                 seen |= _pointSeen[i];
             }
             return seen;
         }
 
-        /// <summary>Vrai si le point est dans le cône, à portée et qu'aucun obstacle ne le masque.</summary>
+        /// <summary>Vrai si le point est à portée, dans le cône ou tout près, et qu'aucun obstacle ne le masque.</summary>
         public bool CanSee(Vector3 point)
         {
             Vector3 toPoint = point - eyes.position;
             return toPoint.sqrMagnitude <= config.viewDistance * config.viewDistance
-                && Vector3.Angle(eyes.forward, toPoint) <= config.viewAngle * 0.5f
+                && (toPoint.sqrMagnitude <= config.closeDistance * config.closeDistance
+                    || Vector3.Angle(eyes.forward, toPoint) <= config.viewAngle * 0.5f)
                 && !IsBlocked(eyes.position, toPoint.normalized, toPoint.magnitude);
         }
 
@@ -265,6 +277,8 @@ namespace Harmont.AI
             Color color = HasDetectedPlayer ? Color.red : Color.Lerp(Color.gray, Color.yellow, Awareness * 4f);
             DrawFan(eyes.up, color, true);
             DrawFan(eyes.right, color, false);
+            UnityEditor.Handles.color = color;
+            UnityEditor.Handles.DrawWireDisc(eyes.position, Vector3.up, config.closeDistance);
             if (!Application.isPlaying) return;
 
             if (_player != null)

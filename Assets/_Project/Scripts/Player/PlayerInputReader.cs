@@ -13,7 +13,7 @@ namespace Harmont.Player
         const string MapName = "Player";
 
         InputAction _move, _look, _run, _aim, _throwBolt;
-        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact, _weapon1, _weapon2, _fireMode;
+        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact, _weapon1, _weapon2, _fireMode, _leanLeft, _leanRight;
 
         public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
         public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
@@ -24,6 +24,8 @@ namespace Harmont.Player
         /// <summary>Vrai tant que la détente est tenue (tir automatique).</summary>
         public bool IsFireHeld => _fire != null && _fire.IsPressed();
         public bool IsThrowHeld => _throwBolt != null && _throwBolt.IsPressed();
+        /// <summary>Buste penché : -1 à gauche, 1 à droite, 0 si aucune touche ou les deux sont tenues.</summary>
+        public int Lean => _leanLeft == null ? 0 : (_leanRight.IsPressed() ? 1 : 0) - (_leanLeft.IsPressed() ? 1 : 0);
 
         public event Action FirePressed;
         public event Action ThrowBoltReleased;
@@ -67,6 +69,8 @@ namespace Harmont.Player
             _weapon1 = map.FindAction("Weapon1", true);
             _weapon2 = map.FindAction("Weapon2", true);
             _fireMode = map.FindAction("FireMode", true);
+            _leanLeft = map.FindAction("LeanLeft", true);
+            _leanRight = map.FindAction("LeanRight", true);
         }
 
         void OnEnable()

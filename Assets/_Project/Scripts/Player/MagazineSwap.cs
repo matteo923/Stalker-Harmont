@@ -128,6 +128,15 @@ namespace Harmont.Player
             return true;
         }
 
+        /// <summary>
+        /// Bras trop court pour la pose voulue : le chargeur tenu suit la main (<paramref name="offset"/> : poignet obtenu
+        /// moins poignet voulu, monde). Sans effet quand il est dans l'arme ou dans la poche.
+        /// </summary>
+        public void FollowHand(Vector3 offset)
+        {
+            if (_magazine != null && Current is (Stage.OldInHand or Stage.NewInHand)) _magazine.position += offset;
+        }
+
         /// <summary>Pose du chargeur tenu par une main placée en <paramref name="wrist"/>.</summary>
         static Pose Held(Vector3 wrist, Quaternion hand, Vector3 handPosition, Quaternion grip)
         {

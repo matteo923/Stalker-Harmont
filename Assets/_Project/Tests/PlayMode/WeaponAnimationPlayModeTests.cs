@@ -168,7 +168,7 @@ namespace Harmont.Tests
             CollectionAssert.AreEqual(new[] { MagazineSwap.Stage.InWeapon, MagazineSwap.Stage.OldInHand, MagazineSwap.Stage.InPouch,
                 MagazineSwap.Stage.NewInHand, MagazineSwap.Stage.InWeapon }, stages);
             Assert.Greater(farthest, 0.2f, "Le chargeur doit quitter l'arme.");
-            Assert.Less(handGap, 0.05f, "Le chargeur doit rester dans la main gauche.");
+            Assert.Less(handGap, 0.002f, "Le chargeur doit rester dans la main gauche.");
             Assert.Less(pouch, 0.3f, "La main doit aller à la ceinture.");
             Assert.Less(Vector3.Distance(magazine.localPosition, home), 1e-4f, "Chargeur engagé à sa place attendu.");
             Assert.AreEqual(1f, magazine.localScale.y, 1e-3f);

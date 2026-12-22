@@ -167,6 +167,7 @@ namespace Harmont.Player
             weight *= playerAnimator.UpperBodyWeight;
             TwoBoneIK.Solve(_leftUpper, _leftLower, _leftHand, Vector3.Lerp(_leftHand.position, wrist, weight),
                 Quaternion.Slerp(_leftHand.rotation, hand * Quaternion.Inverse(leftHandFrame), weight), _leftLower.position);
+            magazineSwap.FollowHand(_leftHand.position - wrist);
         }
 
         /// <summary>L'Animator n'a pas réécrit un os (hors champ, jeu figé) : reprend la pose d'avant la correction, sans la cumuler.</summary>

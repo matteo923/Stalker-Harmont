@@ -9,7 +9,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/NPC_Stalker.prefab : NavMeshAgent, NPCLocomotion, NPCHealth (capsule du corps, sphère de tête
-    /// sur l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
+    /// sur l'os Head), NPCPerception (yeux sous l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
     /// Réexécutable : écrase le prefab sans doublon, garde les réglages.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -22,7 +22,9 @@ namespace Harmont.Editor
         const string ConfigFolder = ConfigParent + "/AI";
         const string LocomotionConfigPath = ConfigFolder + "/NPCLocomotionConfig.asset";
         const string HealthConfigPath = ConfigFolder + "/NPCHealthConfig.asset";
+        const string PerceptionConfigPath = ConfigFolder + "/NPCPerceptionConfig.asset";
         const string NpcLayer = "NPC";
+        static readonly string[] OccluderLayers = { "Default", "Environment", "Interactable" }; // Interactable : portes
 
         const float Height = 1.8f;
         const float Radius = 0.3f;
@@ -30,6 +32,7 @@ namespace Harmont.Editor
         const float BodyRadius = 0.25f;
         const float HeadRadius = 0.13f;
         const float HeadCenter = 0.1f;    // m, centre de la tête au-dessus de l'os Head
+        const float EyeForward = 0.1f;    // m, yeux devant le centre de la tête
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -54,6 +57,8 @@ namespace Harmont.Editor
                 AssetDatabase.CreateFolder(ConfigParent, "AI");
             var locomotionConfig = LoadOrCreate<NPCLocomotionConfig>(LocomotionConfigPath);
             var healthConfig = LoadOrCreate<NPCHealthConfig>(HealthConfigPath);
+            var perceptionConfig = LoadOrCreate<NPCPerceptionConfig>(PerceptionConfigPath,
+                c => c.occluders = LayerMask.GetMask(OccluderLayers));
 
             var root = new GameObject("NPC_Stalker");
             try
@@ -101,6 +106,16 @@ namespace Harmont.Editor
                 so.FindProperty("runSpeeds").vector4Value = runSpeeds;
                 so.ApplyModifiedPropertiesWithoutUndo();
 
+                // Pose de liaison : le PNJ regarde droit devant, les yeux aussi ; ils suivent ensuite la tête animée.
+                var eyes = new GameObject("Eyes").transform;
+                eyes.SetParent(headBone, false);
+                eyes.SetPositionAndRotation(headGo.transform.position + root.transform.forward * EyeForward,
+                    root.transform.rotation);
+                var perceptionSo = new SerializedObject(root.AddComponent<NPCPerception>());
+                perceptionSo.FindProperty("config").objectReferenceValue = perceptionConfig;
+                perceptionSo.FindProperty("eyes").objectReferenceValue = eyes;
+                perceptionSo.ApplyModifiedPropertiesWithoutUndo();
+
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
 
@@ -116,11 +131,12 @@ namespace Harmont.Editor
             }
         }
 
-        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        static T LoadOrCreate<T>(string path, System.Action<T> init = null) where T : ScriptableObject
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset != null) return asset;
             asset = ScriptableObject.CreateInstance<T>();
+            init?.Invoke(asset);
             AssetDatabase.CreateAsset(asset, path);
             return asset;
         }

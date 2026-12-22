@@ -1,0 +1,262 @@
+using Harmont.Items;
+using Harmont.Player;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Harmont.AI
+{
+    /// <summary>
+    /// Perception d'un PNJ, partie vue : le joueur est en vue si un point de son corps (tête, buste, jambes) est dans le
+    /// cône des yeux, à portée et non masqué. En vue, <see cref="Awareness"/> monte vers 1, lentement dans le noir, plus
+    /// vite en pleine lumière, plus vite encore lampe allumée ; hors de vue, elle retombe. À 1 le joueur est détecté, et
+    /// le reste jusqu'à l'oubli complet. Gizmos : champ de vision découpé par les obstacles et rayons vers le joueur.
+    /// </summary>
+    public sealed class NPCPerception : MonoBehaviour
+    {
+        /// <summary>Distance (m) avant une lumière où s'arrête le test d'ombre : son support ne la masque pas.</summary>
+        const float LightSourceMargin = 0.3f;
+        const float SunDistance = 200f;
+        /// <summary>Secondes entre deux recherches des lumières de la scène, joueur en vue.</summary>
+        const float LightRefreshInterval = 2f;
+
+        /// <summary>Points du corps testés, en fraction de la hauteur du joueur ; le buste sert à mesurer la lumière.</summary>
+        static readonly float[] BodyHeights = { 0.92f, 0.65f, 0.3f };
+        const int ChestIndex = 1;
+
+        [SerializeField] NPCPerceptionConfig config;
+        [Tooltip("Position des yeux et direction du regard (sous l'os de la tête).")]
+        [SerializeField] Transform eyes;
+
+        readonly Vector3[] _bodyPoints = new Vector3[BodyHeights.Length];
+        readonly bool[] _pointSeen = new bool[BodyHeights.Length];
+        PlayerMotor _player;
+        CharacterController _playerBody;
+        Flashlight _flashlight;
+        Light _flashlightLight;
+        Light[] _lights;
+        float _nextLightRefresh, _lastCheck, _nextCheck;
+
+        /// <summary>Vrai si le joueur est en vue au dernier contrôle, détecté ou non.</summary>
+        public bool CanSeePlayer { get; private set; }
+        /// <summary>Progression de la détection, 0 (rien remarqué) à 1 (détecté).</summary>
+        public float Awareness { get; private set; }
+        /// <summary>Vrai dès que <see cref="Awareness"/> atteint 1, jusqu'à son retour à 0.</summary>
+        public bool HasDetectedPlayer { get; private set; }
+        /// <summary>Dernière position (pieds) où le joueur a été en vue ; null s'il a été oublié ou jamais vu.</summary>
+        public Vector3? LastSeenPosition { get; private set; }
+        /// <summary>Éclairage du joueur à la dernière vue, hors lampe : 0 dans le noir, 1 en pleine lumière.</summary>
+        public float PlayerLight { get; private set; }
+
+        void Awake()
+        {
+            if (config != null && eyes != null) return;
+            Debug.LogError("[NPCPerception] Réglages ou yeux manquants.", this);
+            enabled = false;
+        }
+
+        void OnEnable()
+        {
+            _lastCheck = Time.time;
+            _nextCheck = Time.time + Random.value * (config != null ? config.checkInterval : 0f); // PNJ désynchronisés
+        }
+
+        void OnDisable()
+        {
+            CanSeePlayer = false;
+            Forget();
+        }
+
+        // Après l'Animator : la tête est à sa place.
+        void LateUpdate()
+        {
+            if (Time.time < _nextCheck) return;
+            float elapsed = Time.time - _lastCheck;
+            _lastCheck = Time.time;
+            _nextCheck = Time.time + config.checkInterval;
+
+            CanSeePlayer = FindPlayer() && LookForPlayer();
+            if (CanSeePlayer)
+            {
+                LastSeenPosition = _player.transform.position;
+                Awareness = Mathf.Min(1f, Awareness + elapsed / DetectionTime());
+                if (Awareness >= 1f) HasDetectedPlayer = true;
+            }
+            else
+            {
+                Awareness = Mathf.Max(0f, Awareness - elapsed / config.forgetTime);
+                if (Awareness <= 0f) Forget();
+            }
+        }
+
+        void Forget()
+        {
+            Awareness = 0f;
+            HasDetectedPlayer = false;
+            LastSeenPosition = null;
+        }
+
+        bool FindPlayer()
+        {
+            if (_player != null) return _player.isActiveAndEnabled;
+            _player = FindAnyObjectByType<PlayerMotor>();
+            if (_player == null) return false;
+            _playerBody = _player.GetComponent<CharacterController>();
+            _flashlight = _player.GetComponentInChildren<Flashlight>(true);
+            _flashlightLight = _flashlight != null ? _flashlight.GetComponent<Light>() : null;
+            return true;
+        }
+
+        bool LookForPlayer()
+        {
+            Vector3 feet = _playerBody.center + Vector3.down * (_playerBody.height * 0.5f);
+            bool seen = false;
+            for (int i = 0; i < BodyHeights.Length; i++)
+            {
+                _bodyPoints[i] = _player.transform.TransformPoint(feet + Vector3.up * (_playerBody.height * BodyHeights[i]));
+                _pointSeen[i] = CanSee(_bodyPoints[i]);
+                seen |= _pointSeen[i];
+            }
+            return seen;
+        }
+
+        /// <summary>Vrai si le point est dans le cône, à portée et qu'aucun obstacle ne le masque.</summary>
+        public bool CanSee(Vector3 point)
+        {
+            Vector3 toPoint = point - eyes.position;
+            return toPoint.sqrMagnitude <= config.viewDistance * config.viewDistance
+                && Vector3.Angle(eyes.forward, toPoint) <= config.viewAngle * 0.5f
+                && !IsBlocked(eyes.position, toPoint.normalized, toPoint.magnitude);
+        }
+
+        bool IsBlocked(Vector3 origin, Vector3 direction, float distance) =>
+            distance > 0f && gameObject.scene.GetPhysicsScene().Raycast(origin, direction, distance, config.occluders,
+                QueryTriggerInteraction.Ignore);
+
+        /// <summary>Secondes en vue nécessaires pour détecter le joueur dans son éclairage actuel.</summary>
+        float DetectionTime()
+        {
+            PlayerLight = Mathf.InverseLerp(config.darkLevel, config.litLevel, BrightnessAt(_bodyPoints[ChestIndex]));
+            return _flashlight != null && _flashlight.IsOn
+                ? config.flashlightDetectionTime
+                : Mathf.Lerp(config.darkDetectionTime, config.litDetectionTime, PlayerLight);
+        }
+
+        /// <summary>Luminosité perçue (gamma) en un point : ambiance et lumières de la scène, sans la lampe du joueur.</summary>
+        float BrightnessAt(Vector3 point)
+        {
+            if (_lights == null || Time.time >= _nextLightRefresh)
+            {
+                _lights = FindObjectsByType<Light>();
+                _nextLightRefresh = Time.time + LightRefreshInterval;
+            }
+
+            LightProbes.GetInterpolatedProbe(point, null, out SphericalHarmonicsL2 ambient);
+            float sum = Mathf.Max(0f, new Color(ambient[0, 0], ambient[1, 0], ambient[2, 0]).grayscale);
+            foreach (Light source in _lights)
+                if (source != null && source.isActiveAndEnabled && source != _flashlightLight)
+                    sum += LightAt(source, point);
+            return Mathf.Clamp01(Mathf.LinearToGammaSpace(sum));
+        }
+
+        /// <summary>Éclairement linéaire d'une lumière en un point, atténuée comme dans URP ; ombre si elle en projette.</summary>
+        float LightAt(Light source, Vector3 point)
+        {
+            // Entièrement cuite : déjà dans les light probes.
+            LightBakingOutput baking = source.bakingOutput;
+            if (baking.isBaked && baking.lightmapBakeType == LightmapBakeType.Baked) return 0f;
+
+            float amount = source.color.linear.grayscale * source.intensity;
+            Vector3 toLight;
+            float shadowDistance;
+            if (source.type == LightType.Directional)
+            {
+                toLight = -source.transform.forward;
+                shadowDistance = SunDistance;
+            }
+            else if (source.type is LightType.Point or LightType.Spot)
+            {
+                toLight = source.transform.position - point;
+                float distance = toLight.magnitude;
+                if (distance >= source.range) return 0f;
+                toLight = distance > 1e-4f ? toLight / distance : Vector3.up;
+                float edge = Mathf.Pow(distance / source.range, 4f);
+                amount *= (1f - edge) * (1f - edge) / Mathf.Max(distance * distance, 0.01f);
+                if (source.type == LightType.Spot)
+                {
+                    float cosOuter = Mathf.Cos(source.spotAngle * 0.5f * Mathf.Deg2Rad);
+                    float cosInner = Mathf.Cos(source.innerSpotAngle * 0.5f * Mathf.Deg2Rad);
+                    float cone = Mathf.InverseLerp(cosOuter, Mathf.Max(cosInner, cosOuter + 1e-3f),
+                        Vector3.Dot(source.transform.forward, -toLight));
+                    amount *= cone * cone;
+                }
+                shadowDistance = distance - LightSourceMargin;
+            }
+            else return 0f;
+
+            if (amount <= 0f) return 0f;
+            return source.shadows != LightShadows.None && IsBlocked(point, toLight, shadowDistance) ? 0f : amount;
+        }
+
+#if UNITY_EDITOR
+        const int GizmoRays = 48;
+
+        /// <summary>
+        /// Champ de vision réel, coupé par les obstacles, dans le plan horizontal et le plan vertical du regard (gris :
+        /// rien, jaune : joueur remarqué, rouge : détecté) ; vers le joueur, trait vert si le point est vu, rouge sinon ;
+        /// sphère sur la dernière position vue.
+        /// </summary>
+        void OnDrawGizmos()
+        {
+            if (config == null || eyes == null || !isActiveAndEnabled) return;
+
+            Color color = HasDetectedPlayer ? Color.red : Color.Lerp(Color.gray, Color.yellow, Awareness * 4f);
+            DrawFan(eyes.up, color, true);
+            DrawFan(eyes.right, color, false);
+            if (!Application.isPlaying) return;
+
+            if (_player != null)
+            {
+                for (int i = 0; i < _bodyPoints.Length; i++)
+                {
+                    Gizmos.color = _pointSeen[i] ? Color.green : new Color(1f, 0f, 0f, 0.35f);
+                    Gizmos.DrawLine(eyes.position, _bodyPoints[i]);
+                    Gizmos.DrawWireSphere(_bodyPoints[i], 0.06f);
+                }
+            }
+            if (LastSeenPosition.HasValue)
+            {
+                Gizmos.color = color;
+                Gizmos.DrawWireSphere(LastSeenPosition.Value, 0.4f);
+            }
+            string lamp = _flashlight != null && _flashlight.IsOn ? ", lampe allumée" : "";
+            UnityEditor.Handles.Label(eyes.position + Vector3.up * 0.4f, CanSeePlayer
+                ? $"Détection {Awareness:P0} (lumière {PlayerLight:P0}{lamp})"
+                : $"Détection {Awareness:P0}");
+        }
+
+        void DrawFan(Vector3 axis, Color color, bool filled)
+        {
+            Vector3 origin = eyes.position, previous = origin;
+            PhysicsScene physics = gameObject.scene.GetPhysicsScene();
+            for (int i = 0; i <= GizmoRays; i++)
+            {
+                float angle = config.viewAngle * ((float)i / GizmoRays - 0.5f);
+                Vector3 direction = Quaternion.AngleAxis(angle, axis) * eyes.forward;
+                bool hit = physics.Raycast(origin, direction, out RaycastHit wall, config.viewDistance, config.occluders,
+                    QueryTriggerInteraction.Ignore);
+                Vector3 end = hit ? wall.point : origin + direction * config.viewDistance;
+                Gizmos.color = color;
+                Gizmos.DrawLine(previous, end); // le premier et le dernier segment ferment le contour
+                if (filled)
+                {
+                    Gizmos.color = new Color(color.r, color.g, color.b, 0.25f);
+                    Gizmos.DrawLine(origin, end);
+                }
+                previous = end;
+            }
+            Gizmos.color = color;
+            Gizmos.DrawLine(previous, origin);
+        }
+#endif
+    }
+}

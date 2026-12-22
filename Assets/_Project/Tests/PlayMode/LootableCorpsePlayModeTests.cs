@@ -21,6 +21,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Cadavres fouillables dans Test_Stalkers : un Vautour vivant ne se fouille pas ; abattu, il est visé par le joueur,
     /// ouvert à la touche Interact et vidé par « Tout prendre » ; une reprise de partie lui rend son butin.
+    /// Fouiller un innocent (Neutre, Amical) coûte 10 de morale une fois par cadavre, jamais un hostile.
     /// </summary>
     public sealed class LootableCorpsePlayModeTests
     {
@@ -160,6 +161,74 @@ namespace Harmont.Tests
             Assert.AreEqual(before, Describe(_inventory));
             Assert.AreEqual(loot, Describe(_container.Inventory), "butin perdu à la reprise");
             Assert.IsTrue(_container.CanInteract(_player), "cadavre refermé");
+            yield return null;
+        }
+
+        static float Moral => MoralManager.Instance.Score;
+
+        static int InnocentPenalties => MoralManager.Instance.History.Count(c => c.reason == "Looted innocent");
+
+        void TakeOne() => Assert.IsTrue(_container.Inventory.Remove(_container.Inventory.Stacks[0].Item));
+
+        [UnityTest]
+        public IEnumerator InnocentCorpse_CostsMoral_OncePerCorpse(
+            [Values(Faction.Neutral, Faction.Friendly)] Faction faction)
+        {
+            _npc.GetComponent<NPCHealth>().Faction = faction;
+            Kill();
+            yield return null;
+            float before = Moral;
+            var ui = Object.FindAnyObjectByType<TransferUI>(FindObjectsInactive.Include);
+            Assert.IsTrue(ui.Open(_container, _inventory));
+            Assert.AreEqual(before, Moral, "ouvrir sans rien prendre ne coûte rien");
+
+            Assert.Greater(ui.TakeStack(0), 0);
+            Assert.AreEqual(before - 10f, Moral, 0.001f);
+            Assert.AreEqual(1, InnocentPenalties);
+            ui.TakeAll();
+            Assert.IsTrue(_container.IsEmpty);
+            Assert.AreEqual(before - 10f, Moral, 0.001f, "malus appliqué deux fois");
+            Assert.AreEqual(1, InnocentPenalties);
+            ui.Close();
+        }
+
+        [UnityTest]
+        public IEnumerator HostileCorpse_CostsNoMoral()
+        {
+            Assert.AreEqual(Faction.Hostile, _npc.GetComponent<NPCHealth>().Faction);
+            Kill();
+            yield return null;
+            float before = Moral;
+            var ui = Object.FindAnyObjectByType<TransferUI>(FindObjectsInactive.Include);
+            Assert.IsTrue(ui.Open(_container, _inventory));
+            Assert.IsTrue(ui.TakeAll());
+            Assert.AreEqual(before, Moral);
+            Assert.AreEqual(0, InnocentPenalties);
+            ui.Close();
+        }
+
+        [UnityTest]
+        public IEnumerator Retry_RestoresTheInnocentPenalty()
+        {
+            var checkpoints = Object.FindAnyObjectByType<CheckpointSystem>();
+            var checkpoint = Object.FindAnyObjectByType<Checkpoint>();
+            _npc.GetComponent<NPCHealth>().Faction = Faction.Neutral;
+            Kill();
+            checkpoints.Reach(checkpoint); // corps encore plein
+            float before = Moral;
+
+            TakeOne();
+            Assert.AreEqual(before - 10f, Moral, 0.001f);
+            checkpoints.Restore();
+            Assert.AreEqual(before, Moral, 0.001f, "morale non rendue");
+            TakeOne();
+            Assert.AreEqual(before - 10f, Moral, 0.001f, "refouiller après une reprise doit coûter");
+
+            checkpoints.Reach(checkpoint); // malus déjà payé
+            TakeOne();
+            checkpoints.Restore();
+            TakeOne();
+            Assert.AreEqual(before - 10f, Moral, 0.001f, "malus payé deux fois");
             yield return null;
         }
     }

@@ -8,7 +8,8 @@ namespace Harmont.Player
     /// Tenue de l'arme, après l'Animator et la caméra : en visée, le buste se penche et les bras pivotent autour de
     /// l'épaule droite pour que le canon pointe exactement vers le point visé, dessus vers le haut, au pistolet comme
     /// au fusil ; la main gauche reste sur sa prise (WeaponData.SupportHand…) en visée, au tir et au port. Relâché
-    /// pendant un rechargement, un lancer ou un coup reçu, où l'animation mène les mains (<see cref="PlayerAnimator"/>).
+    /// pendant un rechargement, un lancer ou un coup reçu, où l'animation mène les mains (<see cref="PlayerAnimator"/>) ;
+    /// au rechargement, la main gauche change le chargeur (<see cref="MagazineSwap"/>).
     /// Place aussi la bouche du WeaponController au bout du canon affiché.
     /// </summary>
     [DefaultExecutionOrder(200)] // après PlayerAnimator et le CinemachineBrain
@@ -20,6 +21,7 @@ namespace Harmont.Player
         [SerializeField] WeaponController weapon;
         [SerializeField] WeaponModels models;
         [SerializeField] BoltThrower thrower;
+        [SerializeField] MagazineSwap magazineSwap;
         [SerializeField, Tooltip("Repère de la main gauche (avant = doigts, haut = pouce) dans l'os, écrit par Build Player.")]
         Quaternion leftHandFrame = Quaternion.identity;
 
@@ -34,7 +36,7 @@ namespace Harmont.Player
 
         void Awake()
         {
-            if (playerAnimator == null || config == null || animator == null || weapon == null || models == null || thrower == null)
+            if (playerAnimator == null || config == null || animator == null || weapon == null || models == null || thrower == null || magazineSwap == null)
             {
                 Debug.LogError("[WeaponAimRig] Références manquantes (Tools/Harmont/Build Player).", this);
                 enabled = false;
@@ -78,7 +80,11 @@ namespace Harmont.Player
             _supportWeight = Mathf.MoveTowards(_supportWeight, hold != WeaponHold.None ? 1f : 0f, step);
             if (_kick > 0f)
                 _kick *= Mathf.Exp(-Time.deltaTime / Mathf.Max(0.01f, weapon.HasWeapon ? weapon.Weapon.RecoilRecoveryTime : 0.01f));
-            if (model == null || playerAnimator.IsDead) return;
+            if (model == null || playerAnimator.IsDead)
+            {
+                magazineSwap.Restore();
+                return;
+            }
 
             for (int i = 0; i < _bones.Length; i++) _animated[i] = _bones[i].localRotation;
 
@@ -88,6 +94,7 @@ namespace Harmont.Player
                 _rightHand.localRotation *= Quaternion.Slerp(Quaternion.identity, models.CurrentClipCorrection, clip);
             if (_aimWeight > 0f) AimWeapon(model, Mathf.SmoothStep(0f, 1f, _aimWeight));
             if (_supportWeight > 0f) HoldSupport(model, _supportWeight * playerAnimator.UpperBodyWeight);
+            ChangeMagazine();
             RememberPose();
             if (weapon.Muzzle != weapon.transform)
                 weapon.Muzzle.SetPositionAndRotation(model.TransformPoint(models.CurrentMuzzle), model.rotation);
@@ -146,6 +153,20 @@ namespace Harmont.Player
             Quaternion rotation = model.rotation * data.SupportHandRotation * Quaternion.Inverse(leftHandFrame);
             TwoBoneIK.Solve(_leftUpper, _leftLower, _leftHand, Vector3.Lerp(_leftHand.position, target, weight),
                 Quaternion.Slerp(_leftHand.rotation, rotation, weight), _leftLower.position);
+        }
+
+        void ChangeMagazine()
+        {
+            if (!playerAnimator.TryGetReloadTime(out float time))
+            {
+                magazineSwap.Restore();
+                return;
+            }
+            if (!magazineSwap.Apply(models.CurrentMagazine, weapon.Weapon.MagazineChange, time, out Vector3 wrist,
+                    out Quaternion hand, out float weight)) return;
+            weight *= playerAnimator.UpperBodyWeight;
+            TwoBoneIK.Solve(_leftUpper, _leftLower, _leftHand, Vector3.Lerp(_leftHand.position, wrist, weight),
+                Quaternion.Slerp(_leftHand.rotation, hand * Quaternion.Inverse(leftHandFrame), weight), _leftLower.position);
         }
 
         /// <summary>L'Animator n'a pas réécrit un os (hors champ, jeu figé) : reprend la pose d'avant la correction, sans la cumuler.</summary>

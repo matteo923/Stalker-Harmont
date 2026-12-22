@@ -69,6 +69,8 @@ namespace Harmont.Combat
         Vector3 aimPosition = new Vector3(-0.08f, 0.1f, 0.45f);
         [SerializeField, Min(0f), Tooltip("Recul de l'arme dans les mains à chaque coup, en mètres (résorbé avec recoilRecoveryTime).")]
         float recoilKick = 0.015f;
+        [SerializeField, Tooltip("Chargeur retiré, rangé puis remplacé pendant le clip de rechargement (MagazineSwap).")]
+        MagazineChange magazineChange;
 
         public string Id => id;
         public string DisplayName => displayName;
@@ -102,6 +104,7 @@ namespace Harmont.Combat
         public Quaternion SupportHandRotation => Quaternion.Euler(supportHandEuler);
         public Vector3 AimPosition => aimPosition;
         public float RecoilKick => recoilKick;
+        public MagazineChange MagazineChange => magazineChange;
 
         void OnValidate()
         {

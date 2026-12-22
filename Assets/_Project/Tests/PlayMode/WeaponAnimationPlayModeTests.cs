@@ -14,7 +14,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Armes animées du prefab Player : le rechargement suit l'animation (chargeur rempli à l'Animation Event
     /// ReloadMagazine du clip de la couche UpperBody, pas au minuteur ni au début du geste), couche pleine pendant le
-    /// geste, retour à l'arme tenue (visée ou port) ; un tir joue l'état de tir de l'arme en main.
+    /// geste, retour à l'arme tenue (visée ou port) ; chargeur retiré, rangé et remplacé (MagazineSwap) ; un tir joue l'état de tir de l'arme en main.
     /// </summary>
     public sealed class WeaponAnimationPlayModeTests
     {
@@ -127,6 +127,69 @@ namespace Harmont.Tests
             bool Held(AnimatorStateInfo info) => info.IsName(aimState) || info.IsName(carryState);
             Assert.IsTrue(Held(_animator.GetCurrentAnimatorStateInfo(_layer)) || Held(_animator.GetNextAnimatorStateInfo(_layer)),
                 $"Retour à {aimState} ou {carryState} attendu.");
+        }
+
+        [UnityTest]
+        public IEnumerator PistolReload_StowsMagazine_ThenInsertsNewOne() => ReloadSwapsMagazine(0);
+
+        [UnityTest]
+        public IEnumerator RifleReload_StowsMagazine_ThenInsertsNewOne() => ReloadSwapsMagazine(1);
+
+        /// <summary>Chargeur sorti de l'arme dans la main gauche, rangé à la ceinture, puis un autre en ressort et s'engage.</summary>
+        IEnumerator ReloadSwapsMagazine(int slot)
+        {
+            WeaponData data = _weapon.Slots[slot];
+            if (_weapon.Weapon != data) Assert.IsTrue(_weapon.ToggleSlot(slot));
+            Assert.IsTrue(_inventory.TryAdd(data.Ammo, data.MagazineSize));
+            yield return new WaitForSeconds(0.3f);
+            var swap = _player.GetComponent<MagazineSwap>();
+            Transform magazine = _player.GetComponent<WeaponModels>().CurrentMagazine;
+            Assert.IsNotNull(magazine, "Chargeur séparé de l'arme attendu.");
+            Vector3 home = magazine.localPosition;
+            Transform hand = _animator.GetBoneTransform(HumanBodyBones.LeftHand), hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+
+            Assert.IsTrue(_weapon.TryReload());
+            var stages = new System.Collections.Generic.List<MagazineSwap.Stage> { MagazineSwap.Stage.InWeapon };
+            float farthest = 0f, handGap = 0f, pouch = float.MaxValue, end = Time.time + data.ReloadTime + 1f;
+            while (Time.time < end)
+            {
+                yield return null;
+                if (swap.Current != stages[stages.Count - 1]) stages.Add(swap.Current);
+                farthest = Mathf.Max(farthest, Vector3.Distance(magazine.localPosition, home));
+                if (swap.Current == MagazineSwap.Stage.InPouch)
+                {
+                    Assert.Less(magazine.localScale.y, 0.01f, "Chargeur caché dans la poche attendu.");
+                    pouch = Mathf.Min(pouch, Vector3.Distance(hand.position, hips.position));
+                }
+                else if (swap.Current != MagazineSwap.Stage.InWeapon)
+                    handGap = Mathf.Max(handGap, Vector3.Distance(hand.position,
+                        magazine.position + magazine.rotation * data.MagazineChange.handPosition));
+            }
+            CollectionAssert.AreEqual(new[] { MagazineSwap.Stage.InWeapon, MagazineSwap.Stage.OldInHand, MagazineSwap.Stage.InPouch,
+                MagazineSwap.Stage.NewInHand, MagazineSwap.Stage.InWeapon }, stages);
+            Assert.Greater(farthest, 0.2f, "Le chargeur doit quitter l'arme.");
+            Assert.Less(handGap, 0.05f, "Le chargeur doit rester dans la main gauche.");
+            Assert.Less(pouch, 0.3f, "La main doit aller à la ceinture.");
+            Assert.Less(Vector3.Distance(magazine.localPosition, home), 1e-4f, "Chargeur engagé à sa place attendu.");
+            Assert.AreEqual(1f, magazine.localScale.y, 1e-3f);
+        }
+
+        [UnityTest]
+        public IEnumerator Reload_InterruptedBySwitch_PutsMagazineBack()
+        {
+            WeaponData rifle = _weapon.Slots[1];
+            if (_weapon.Weapon != rifle) Assert.IsTrue(_weapon.ToggleSlot(1));
+            Assert.IsTrue(_inventory.TryAdd(rifle.Ammo, rifle.MagazineSize));
+            yield return new WaitForSeconds(0.3f);
+            Transform magazine = _player.GetComponent<WeaponModels>().CurrentMagazine;
+            Vector3 home = magazine.localPosition;
+            Assert.IsTrue(_weapon.TryReload());
+            yield return new WaitForSeconds(rifle.MagazineChange.stowed + 0.1f);
+            Assert.AreEqual(MagazineSwap.Stage.InPouch, _player.GetComponent<MagazineSwap>().Current);
+            Assert.IsTrue(_weapon.ToggleSlot(0), "Passage au pistolet.");
+            yield return new WaitForSeconds(0.2f);
+            Assert.Less(Vector3.Distance(magazine.localPosition, home), 1e-4f, "Le chargeur doit revenir dans le fusil.");
+            Assert.AreEqual(1f, magazine.localScale.y, 1e-3f);
         }
 
         [UnityTest]

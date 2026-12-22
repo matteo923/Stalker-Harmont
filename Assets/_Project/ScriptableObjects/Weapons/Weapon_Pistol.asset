@@ -34,3 +34,15 @@ MonoBehaviour:
   supportHandEuler: {x: 11.2961855, y: 2.8624055, z: 0}
   aimPosition: {x: -0.08, y: 0.1, z: 0.45}
   recoilKick: 0.02
+  magazineChange:
+    grab: 0.25
+    pulled: 0.42
+    stowed: 0.64
+    taken: 0.8
+    presented: 1.04
+    seated: 1.18
+    released: 1.34
+    handPosition: {x: -0.035, y: -0.015, z: -0.065}
+    handEuler: {x: 10.553792, y: 11.309932, z: 2.1392164}
+    pullOffset: {x: 0, y: -0.075, z: -0.014}
+    pullEuler: {x: 0, y: 0, z: 0}

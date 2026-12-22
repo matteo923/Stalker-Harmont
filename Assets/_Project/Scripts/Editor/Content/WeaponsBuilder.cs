@@ -43,6 +43,7 @@ namespace Harmont.Editor
             public Vector3 SupportThumb;     // direction du pouce
             public Vector3 AimPosition;      // place en visée depuis l'épaule droite (droite, haut, avant)
             public float RecoilKick;         // recul de l'arme dans les mains (m)
+            public MagazineChange Magazine;  // échange de chargeur (s du clip, m, repère de l'arme)
         }
 
         static readonly WeaponSpec[] Specs =
@@ -58,7 +59,14 @@ namespace Harmont.Editor
                 Animation = WeaponAnimationSet.Pistol,
                 // Main gauche en coupe autour des doigts de la main droite.
                 SupportHand = new Vector3(-0.05f, -0.005f, -0.082f), SupportFingers = new Vector3(0.05f, -0.2f, 1f),
-                SupportThumb = Vector3.up, AimPosition = new Vector3(-0.08f, 0.1f, 0.45f), RecoilKick = 0.02f
+                SupportThumb = Vector3.up, AimPosition = new Vector3(-0.08f, 0.1f, 0.45f), RecoilKick = 0.02f,
+                // Paume sous le talon, chargeur tiré dans l'axe de la poignée ; glissière ensuite (clip).
+                Magazine = new MagazineChange
+                {
+                    grab = 0.25f, pulled = 0.42f, stowed = 0.64f, taken = 0.8f, presented = 1.04f, seated = 1.18f, released = 1.34f,
+                    handPosition = new Vector3(-0.035f, -0.015f, -0.065f), handEuler = HandEuler(new Vector3(0.2f, -0.19f, 1f), new Vector3(0f, 0.98f, 0.19f)),
+                    pullOffset = new Vector3(0f, -0.075f, -0.014f)
+                }
             },
             new WeaponSpec
             {
@@ -71,7 +79,14 @@ namespace Harmont.Editor
                 Animation = WeaponAnimationSet.Rifle, Automatic = true,
                 // Paume sous le garde-main, doigts vers la droite, pouce vers le canon ; crosse à l'épaule.
                 SupportHand = new Vector3(-0.078f, 0.046f, 0.225f), SupportFingers = new Vector3(0.87f, 0f, 0.5f),
-                SupportThumb = new Vector3(-0.5f, 0f, 0.87f), AimPosition = new Vector3(0f, -0.09f, 0.36f), RecoilKick = 0.015f
+                SupportThumb = new Vector3(-0.5f, 0f, 0.87f), AimPosition = new Vector3(0f, -0.09f, 0.36f), RecoilKick = 0.015f,
+                // Main à gauche du chargeur, doigts devant ; il bascule vers l'avant pour sortir ; levier ensuite (clip).
+                Magazine = new MagazineChange
+                {
+                    grab = 0.42f, pulled = 0.66f, stowed = 1f, taken = 1.2f, presented = 1.52f, seated = 1.7f, released = 1.92f,
+                    handPosition = new Vector3(-0.04f, -0.027f, -0.062f), handEuler = HandEuler(new Vector3(0f, 0.4f, 0.9f), new Vector3(0f, 0.9f, -0.4f)),
+                    pullOffset = new Vector3(0f, -0.13f, 0.04f), pullEuler = new Vector3(-20f, 0f, 0f)
+                }
             },
         };
 
@@ -139,10 +154,13 @@ namespace Harmont.Editor
                 Quaternion.LookRotation(spec.SupportFingers, spec.SupportThumb).eulerAngles;
             so.FindProperty("aimPosition").vector3Value = spec.AimPosition;
             so.FindProperty("recoilKick").floatValue = spec.RecoilKick;
+            so.FindProperty("magazineChange").boxedValue = spec.Magazine;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(weapon);
             return true;
         }
+
+        static Vector3 HandEuler(Vector3 fingers, Vector3 thumb) => Quaternion.LookRotation(fingers, thumb).eulerAngles;
 
         static void EnsureFolder(string folder)
         {

@@ -141,6 +141,18 @@ namespace Harmont.Player
                 return clip * _upperWeight;
             }
         }
+        /// <summary>Instant (s) du clip de rechargement de l'arme en main ; faux hors rechargement ou s'il est interrompu.</summary>
+        public bool TryGetReloadTime(out float seconds)
+        {
+            seconds = 0f;
+            if (_dead || !CarriesWeapon()) return false;
+            AnimatorStateInfo state = animator.IsInTransition(_upperLayer)
+                ? animator.GetNextAnimatorStateInfo(_upperLayer) : animator.GetCurrentAnimatorStateInfo(_upperLayer);
+            if (state.shortNameHash != (weapon.Weapon.AnimationSet == WeaponAnimationSet.Rifle ? RifleReloadHash : PistolReloadHash))
+                return false;
+            seconds = state.normalizedTime * state.length;
+            return true;
+        }
         /// <summary>Vrai de PlayerDied à la reprise.</summary>
         public bool IsDead => _dead;
         /// <summary>Vrai une fois l'état Die joué jusqu'au bout.</summary>

@@ -17,6 +17,7 @@ MonoBehaviour:
   flashSize: 0.35
   flashColor: {r: 2, g: 1.5, b: 0.8, a: 2}
   flashLightIntensity: 3
+  automaticLightFactor: 0.15
   flashLightRange: 6
   sparkMaterial: {fileID: 2100000, guid: 5427a8ebbc3bd924c8d9c92bfdc8dbd7, type: 2}
   sparksPerImpact: 8

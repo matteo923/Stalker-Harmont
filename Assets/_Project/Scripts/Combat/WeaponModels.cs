@@ -19,6 +19,8 @@ namespace Harmont.Combat
             public Vector3 muzzle;
             [Tooltip("Rotation de la main (repère de l'os) qui rend à l'arme son orientation dans les clips Mixamo.")]
             public Quaternion clipCorrection;
+            [Tooltip("Chargeur du modèle, détaché pendant le rechargement.")]
+            public Transform magazine;
         }
 
         [SerializeField] WeaponController controller;
@@ -30,6 +32,9 @@ namespace Harmont.Combat
         public Vector3 CurrentMuzzle { get; private set; }
         /// <summary>Correction de la main droite pendant les clips Mixamo de l'arme affichée.</summary>
         public Quaternion CurrentClipCorrection { get; private set; } = Quaternion.identity;
+
+        /// <summary>Chargeur du modèle affiché (null : aucun).</summary>
+        public Transform CurrentMagazine { get; private set; }
 
         void OnEnable()
         {
@@ -45,6 +50,7 @@ namespace Harmont.Combat
         void Show(WeaponData weapon)
         {
             Current = null;
+            CurrentMagazine = null;
             foreach (Entry entry in models)
             {
                 if (entry.model == null) continue;
@@ -53,6 +59,7 @@ namespace Harmont.Combat
                 if (!active) continue;
                 Current = entry.model;
                 CurrentMuzzle = entry.muzzle;
+                CurrentMagazine = entry.magazine;
                 CurrentClipCorrection = entry.clipCorrection;
             }
         }

@@ -24,6 +24,8 @@ Pièces (sans marquage) :
   rainurés et frettes, tube et bloc d'emprunt, canon, baguette, guidon à oreilles et tenon de
   baïonnette, frein de bouche à fenêtres, poignée et chargeur courbe en bakélite (nervures de bord,
   talon), pontet, détente, arrêtoir de chargeur.
+- Chargeur de chaque arme : objet enfant (SM_Weapon_<arme>_Magazine), origine au point tenu par la main gauche, pour
+  être retiré et remplacé au rechargement (MagazineSwap) ; puits de chargeur sombre dans l'arme.
 
 Matière : couleurs de sommet "Col" (par coin, valeur reçue par le shader écrite en sRGB, comme les
 autres assets) ; un seul matériau M_Weapon (Harmont/RetroLit à couleur de sommet côté Unity). Pas d'UV.
@@ -60,7 +62,7 @@ LENGTH_RANGE = {"Pistol": (0.155, 0.168), "AssaultRifle": (0.93, 0.96)}
 
 # Couleurs : valeur reçue par le shader (albédo), écrite en sRGB dans l'attribut (convention du kit).
 (STEEL, EDGE, BORE, PORT, BAKELITE, BAKELITE_DARK, WOOD, WOOD_DARK, PLUM, PLUM_DARK,
- MAG, MAG_DARK, SAFETY) = range(13)
+ MAG, MAG_DARK, SAFETY, MAG_STEEL) = range(14)
 PALETTE = {
     STEEL: (0.035, 0.037, 0.043),       # acier bronzé
     EDGE: (0.085, 0.085, 0.090),        # acier usé
@@ -75,6 +77,7 @@ PALETTE = {
     MAG: (0.420, 0.110, 0.030),         # chargeur en bakélite orangée
     MAG_DARK: (0.240, 0.060, 0.018),    # talon du chargeur
     SAFETY: (0.110, 0.050, 0.038),      # sûreté du PM (acier revenu brun)
+    MAG_STEEL: (0.230, 0.230, 0.235),   # corps du chargeur du PM (acier nu)
 }
 
 # Échelles des photos de référence (mètres par pixel).
@@ -297,6 +300,14 @@ class WeaponMesh:
         return obj
 
 
+def with_magazine(weapon, magazine, weapon_origin, hold):
+    """Chargeur en enfant de l'arme, origine au point tenu par la main gauche `hold` (u, v)."""
+    obj = magazine.finish(weapon.name + "_Magazine", hold)
+    obj.parent = weapon
+    obj.location = W((hold[0] - weapon_origin[0], hold[1] - weapon_origin[1], 0.0))
+    return weapon
+
+
 def px_poly(conv, pts):
     return [conv(x, y) for x, y in pts]
 
@@ -399,9 +410,15 @@ def build_pistol():
         return BAKELITE if mid.y > v_checker else BAKELITE_DARK  # appui-pouce lisse, partie basse quadrillée
     m.loft(rings, grip_color, cap0=STEEL, cap1=STEEL, smooth=50.0)
 
-    # Talon du chargeur et arrêtoir de chargeur.
+    # Puits de chargeur (visible chargeur retiré), arrêtoir, puis chargeur : corps dans la poignée et talon.
+    well = rrect(0.0095, pm_u(1705), pm_u(1345), 0.002, 0.002, 1)
+    m.loft([ring_v(pm_v(1461.5), well), ring_v(pm_v(1450), well)], BORE, smooth=40.0)
+    mag = WeaponMesh()
+    mag.loft([ring_v(pm_v(y), rrect(0.0090, pm_u(back), pm_u(front), 0.002, 0.002, 1))
+              for y, front, back in ((1464, 1348, 1700), (1400, 1338, 1690), (700, 1205, 1555), (620, 1190, 1540))],
+             MAG_STEEL, cap0=STEEL, cap1=BORE, smooth=40.0)
     base = rrect(0.0118, pm_u(1500), pm_u(1292), 0.002, 0.003, 1)
-    m.loft([ring_v(pm_v(1462), base), ring_v(pm_v(1430), base)], STEEL, smooth=40.0)
+    mag.loft([ring_v(pm_v(1462), base), ring_v(pm_v(1430), base)], STEEL, smooth=40.0)
     m.profile(px_poly(pm, [(1795, 1440), (1850, 1430), (1855, 1455), (1800, 1462)]), -0.006, 0.006, EDGE)
 
     # Chien : crête ronde striée et corps.
@@ -431,7 +448,7 @@ def build_pistol():
     m.profile(post, -0.0058, -0.0015, STEEL, chamfer=0.0003)
     m.profile(px_poly(pm, [(1590, 166), (1656, 166), (1654, 152), (1592, 152)]), -0.0016, 0.0016, STEEL)
 
-    return m.finish("SM_Weapon_Pistol", PISTOL_GRIP)
+    return with_magazine(m.finish("SM_Weapon_Pistol", PISTOL_GRIP), mag, PISTOL_GRIP, pm(1525, 1462))
 
 
 # --- Fusil d'assaut AK-74 -------------------------------------------------------
@@ -583,7 +600,10 @@ def build_rifle():
     rings.append(ring_seg(c + down * 0.006, e, rrect(0.0134, -half - 0.002, half + 0.002, 0.004, 0.006, 2,
                                                      splits)))
     last = len(rings) - 2
-    m.loft(rings, lambda s, mid, n: MAG_DARK if s >= last - 1 else MAG, cap0=MAG, cap1=MAG_DARK, smooth=45.0)
+    mag = WeaponMesh()
+    mag.loft(rings, lambda s, mid, n: MAG_DARK if s >= last - 1 else MAG, cap0=MAG, cap1=MAG_DARK, smooth=45.0)
+    # Puits de chargeur, visible chargeur retiré.
+    m.profile(px_poly(ak, [(360, 112), (412, 112), (412, 117.8), (360, 117.8)]), -0.0105, 0.0105, BORE)
     m.profile(px_poly(ak, [(414, 110), (422, 110), (422, 121), (414, 121)]), -0.006, 0.006, STEEL)
 
     # Garde-main inférieur bois (rainure longitudinale) et frettes.
@@ -647,7 +667,7 @@ def build_rifle():
         return STEEL
     m.loft(rings, brake_color, cap0=STEEL, cap1=BORE, smooth=50.0)
 
-    return m.finish("SM_Weapon_AssaultRifle", RIFLE_GRIP)
+    return with_magazine(m.finish("SM_Weapon_AssaultRifle", RIFLE_GRIP), mag, RIFLE_GRIP, ak(412, 212))
 
 
 # --- Contrôles -----------------------------------------------------------------
@@ -675,12 +695,10 @@ def islands(mesh):
     return list(groups.values())
 
 
-def check_weapon(obj, kind):
+def check_mesh(obj):
+    """Transformations appliquées, parties fermées et orientées vers l'extérieur."""
     mesh = obj.data
     errors = []
-    tris = tri_count(mesh)
-    if tris >= MAX_TRIS[kind]:
-        errors.append(f"{obj.name} : {tris} triangles (max {MAX_TRIS[kind] - 1})")
     if not hc.transforms_applied(obj):
         errors.append(f"{obj.name} : transformations non appliquées")
 
@@ -700,6 +718,17 @@ def check_weapon(obj, kind):
         if vol <= 0.0:
             errors.append(f"{obj.name} : partie {idx} orientée vers l'intérieur (volume {vol:.8f})")
 
+    return errors
+
+
+def check_weapon(obj, kind):
+    mesh = obj.data
+    magazine = obj.children[0]
+    errors = check_mesh(obj) + check_mesh(magazine)
+    tris = tri_count(mesh) + tri_count(magazine.data)
+    if tris >= MAX_TRIS[kind]:
+        errors.append(f"{obj.name} : {tris} triangles (max {MAX_TRIS[kind] - 1})")
+
     xs = [v.co.x for v in mesh.vertices]
     ys = [v.co.y for v in mesh.vertices]
     zs = [v.co.z for v in mesh.vertices]
@@ -709,7 +738,7 @@ def check_weapon(obj, kind):
         errors.append(f"{obj.name} : longueur {length:.3f} m hors de [{lo} ; {hi}]")
     if not (min(xs) < 0 < max(xs) and min(ys) < 0 < max(ys) and min(zs) < 0 < max(zs)):
         errors.append(f"{obj.name} : origine hors de l'arme")
-    print(f"GEN_WEAPONS: {obj.name} {tris} triangles, {length:.3f} m, {len(parts)} parties")
+    print(f"GEN_WEAPONS: {obj.name} {tris} triangles, {length:.3f} m, {len(islands(mesh))} parties, chargeur compris")
     return errors
 
 
@@ -780,6 +809,11 @@ def stack_vertically(paths, out_path):
         os.remove(p)
 
 
+def show(weapon, visible):
+    for obj in (weapon, *weapon.children):
+        obj.hide_render = not visible
+
+
 def render_preview(pistol, rifle):
     scene = bpy.context.scene
     label_mat = flat_material("M_Label", (0.9, 0.85, 0.6), emission=0.4)
@@ -811,9 +845,9 @@ def render_preview(pistol, rifle):
     paths = [os.path.join(folder, f"_weapons_{k}.png") for k in ("rifle", "pistol", "persp")]
 
     # AK-74 vu de droite (canon à droite), comme la photo.
-    pistol.hide_render = True
+    show(pistol, False)
     rifle.location = (0, 0, 0)
-    label = add_label(f"AK-74  {tri_count(rifle.data)} tris", (-0.05, -0.35, -0.17), 0.03, label_mat, face_right)
+    label = add_label(f"AK-74  {tri_count(rifle.data) + tri_count(rifle.children[0].data)} tris", (-0.05, -0.35, -0.17), 0.03, label_mat, face_right)
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = 1.05
     cam.location = (-2.0, -0.17, 0.0)
@@ -822,9 +856,9 @@ def render_preview(pistol, rifle):
     label.hide_render = True
 
     # PM vu de gauche (canon à gauche), comme la photo.
-    pistol.hide_render = False
-    rifle.hide_render = True
-    label = add_label(f"PM  {tri_count(pistol.data)} tris", (0.05, 0.09, 0.0), 0.009, label_mat, face_left)
+    show(pistol, True)
+    show(rifle, False)
+    label = add_label(f"PM  {tri_count(pistol.data) + tri_count(pistol.children[0].data)} tris", (0.05, 0.09, 0.0), 0.009, label_mat, face_left)
     cam.data.ortho_scale = 0.40
     cam.location = (2.0, -0.05, 0.012)
     cam.rotation_euler = Vector((-1, 0, 0)).to_track_quat("-Z", "Y").to_euler()
@@ -832,7 +866,7 @@ def render_preview(pistol, rifle):
     label.hide_render = True
 
     # Vue 3/4 avant droite des deux armes.
-    rifle.hide_render = False
+    show(rifle, True)
     pistol.location = (-0.05, 0.10, -0.24)
     cam.data.type = "PERSP"
     cam.data.lens = 45
@@ -853,14 +887,15 @@ def main():
     rifle = build_rifle()
     errors = []
     for obj, kind in ((pistol, "Pistol"), (rifle, "AssaultRifle")):
-        obj.data.materials.append(weapon_mat)
+        for part in (obj, *obj.children):
+            part.data.materials.append(weapon_mat)
         errors += check_weapon(obj, kind)
     if errors:
         raise RuntimeError("GEN_WEAPONS : " + " ; ".join(errors))
 
     for obj, kind in ((pistol, "Pistol"), (rifle, "AssaultRifle")):
         path = os.path.join(OUT_DIR, f"SM_Weapon_{kind}.fbx")
-        hc.export_fbx(path, [obj])
+        hc.export_fbx(path, [obj, *obj.children])
         print(f"GEN_WEAPONS: écrit {path}")
 
     render_preview(pistol, rifle)

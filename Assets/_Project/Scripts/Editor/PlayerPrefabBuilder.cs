@@ -294,7 +294,11 @@ namespace Harmont.Editor
             var weaponModels = root.AddComponent<WeaponModels>();
             // Canon aligné sur le point visé et main gauche sur l'arme, après l'Animator.
             var aimRig = root.AddComponent<WeaponAimRig>();
+            // Chargeur retiré, rangé et remplacé pendant le rechargement.
+            var magazineSwap = root.AddComponent<MagazineSwap>();
+            SetReferences(magazineSwap, ("animator", animator));
             SetReferences(aimRig,
+                ("magazineSwap", magazineSwap),
                 ("playerAnimator", playerAnimator),
                 ("config", motorConfig),
                 ("animator", animator),
@@ -487,6 +491,10 @@ namespace Harmont.Editor
                 entry.FindPropertyRelative("model").objectReferenceValue = go;
                 entry.FindPropertyRelative("muzzle").vector3Value = MuzzleOf(go);
                 entry.FindPropertyRelative("clipCorrection").quaternionValue = clipCorrection;
+                Transform magazine = go.transform.Find(prefab.name + "_Magazine");
+                if (magazine == null)
+                    Debug.LogError($"[Harmont] Build Player : chargeur absent de {modelPath} (relancer gen_weapons.py).");
+                entry.FindPropertyRelative("magazine").objectReferenceValue = magazine;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
 

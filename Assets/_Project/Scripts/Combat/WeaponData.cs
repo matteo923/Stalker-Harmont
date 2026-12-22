@@ -1,0 +1,71 @@
+using Harmont.Items;
+using UnityEngine;
+
+namespace Harmont.Combat
+{
+    /// <summary>Définition d'une arme à feu : dégâts, cadence, chargeur, rechargement, précision, recul, portée et munition.</summary>
+    [CreateAssetMenu(menuName = "Harmont/Combat/Weapon", fileName = "Weapon")]
+    public class WeaponData : ScriptableObject
+    {
+        [SerializeField, Tooltip("Identifiant unique, stable (utilisé par les sauvegardes).")]
+        string id;
+        [SerializeField] string displayName;
+        [SerializeField, TextArea(3, 10)] string description;
+
+        [Header("Tir")]
+        [SerializeField, Min(0f), Tooltip("Dégâts d'un plomb (ou d'une balle) au contact, avant atténuation par la distance.")]
+        float damage = 20f;
+        [SerializeField, Min(1), Tooltip("Plombs tirés à chaque coup (1 pour une balle).")]
+        int pelletsPerShot = 1;
+        [SerializeField, Min(1f), Tooltip("Cadence de tir, en coups par minute.")]
+        float fireRateRpm = 300f;
+        [SerializeField, Min(0f), Tooltip("Portée utile, en mètres : au-delà, le tir ne touche plus.")]
+        float range = 50f;
+
+        [Header("Chargeur")]
+        [SerializeField, Min(1), Tooltip("Coups par chargeur.")]
+        int magazineSize = 8;
+        [SerializeField, Min(0f), Tooltip("Durée d'un rechargement complet, en secondes.")]
+        float reloadTime = 2f;
+        [SerializeField, Tooltip("Munition consommée (une unité par coup).")]
+        ItemData ammo;
+
+        [Header("Précision")]
+        [SerializeField, Min(0f), Tooltip("Demi-angle du cône de dispersion, en degrés.")]
+        float spreadDegrees = 1f;
+        [SerializeField, Min(0f), Tooltip("Relèvement de la visée à chaque coup, en degrés.")]
+        float recoilVertical = 1f;
+        [SerializeField, Min(0f), Tooltip("Écart latéral maximal de la visée à chaque coup (tiré au hasard des deux côtés), en degrés.")]
+        float recoilHorizontal = 0.3f;
+
+        public string Id => id;
+        public string DisplayName => displayName;
+        public string Description => description;
+        public float Damage => damage;
+        public int PelletsPerShot => pelletsPerShot;
+        public float FireRateRpm => fireRateRpm;
+        /// <summary>Délai minimal entre deux coups, en secondes.</summary>
+        public float SecondsPerShot => 60f / fireRateRpm;
+        public float Range => range;
+        public int MagazineSize => magazineSize;
+        public float ReloadTime => reloadTime;
+        public ItemData Ammo => ammo;
+        public float SpreadDegrees => spreadDegrees;
+        public float RecoilVertical => recoilVertical;
+        public float RecoilHorizontal => recoilHorizontal;
+
+        void OnValidate()
+        {
+            if (id != null) id = id.Trim();
+            damage = Mathf.Max(0f, damage);
+            pelletsPerShot = Mathf.Max(1, pelletsPerShot);
+            fireRateRpm = Mathf.Max(1f, fireRateRpm);
+            range = Mathf.Max(0f, range);
+            magazineSize = Mathf.Max(1, magazineSize);
+            reloadTime = Mathf.Max(0f, reloadTime);
+            spreadDegrees = Mathf.Max(0f, spreadDegrees);
+            recoilVertical = Mathf.Max(0f, recoilVertical);
+            recoilHorizontal = Mathf.Max(0f, recoilHorizontal);
+        }
+    }
+}

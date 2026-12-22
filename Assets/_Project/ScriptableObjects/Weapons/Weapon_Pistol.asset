@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3eb4b1f455a2eae41b13e895288ecd01, type: 3}
+  m_Name: Weapon_Pistol
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.WeaponData
+  id: pistol_pm
+  displayName: Pistolet PM
+  description: "Pistolet de service sovi\xE9tique, compact et rustique. Huit coups de 9x18, peu de recul, peu de port\xE9e."
+  damage: 25
+  pelletsPerShot: 1
+  fireRateRpm: 240
+  range: 40
+  magazineSize: 8
+  reloadTime: 1.8
+  ammo: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
+  spreadDegrees: 1.5
+  recoilVertical: 2.5
+  recoilHorizontal: 0.6

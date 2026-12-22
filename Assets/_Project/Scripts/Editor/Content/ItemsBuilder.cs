@@ -89,6 +89,13 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_RifleAmmo", Id = "ammo_545x39", Name = "Munitions de fusil 5,45x39",
+                Description = "Cartouches militaires 5,45x39 mm à douille d'acier laquée, pour fusil d'assaut.",
+                WeightKg = 0.011f, Size = 1, MaxStack = 60, Category = ItemCategory.Munition, SellValue = 4,
+                DrawIcon = DrawRifleAmmo
+            },
+            new ItemSpec
+            {
                 File = "Item_Scrap", Id = "scrap", Name = "Ferraille",
                 Description = "Tôles, écrous et morceaux de tuyau. Lourd, mais un marchand en donne quelque chose.",
                 WeightKg = 1.0f, Size = 2, MaxStack = 5, Category = ItemCategory.Divers, SellValue = 15,
@@ -409,6 +416,27 @@ namespace Harmont.Editor
                 FillRect(p, x + 10, y + 14, x + 14, y + 48, hullDark);
                 FillRect(p, x + 2, y + 46, x + 12, y + 50, crimp); // sertissage
                 FillRect(p, x + 2, y + 16, x + 4, y + 44, new Color32(206, 72, 64, 255));
+            }
+        }
+
+        static void DrawRifleAmmo(Color32[] p)
+        {
+            var lacquer = new Color32(112, 96, 52, 255);      // douille d'acier laquée
+            var lacquerDark = new Color32(78, 66, 34, 255);
+            var jacket = new Color32(150, 130, 78, 255);      // ogive chemisée
+            var jacketLight = new Color32(190, 170, 110, 255);
+
+            for (int i = 0; i < 3; i++)
+            {
+                int x = 14 + i * 13;
+                FillRect(p, x, 6, x + 9, 9, lacquerDark);         // culot
+                FillRect(p, x, 9, x + 9, 36, lacquer);            // corps
+                FillRect(p, x + 6, 9, x + 9, 36, lacquerDark);
+                FillRect(p, x + 1, 36, x + 8, 39, lacquer);       // épaule
+                FillRect(p, x + 2, 39, x + 7, 44, lacquer);       // collet
+                FillRect(p, x + 2, 44, x + 7, 52, jacket);        // ogive longue
+                FillRect(p, x + 3, 52, x + 6, 57, jacket);
+                FillRect(p, x + 3, 45, x + 4, 55, jacketLight);
             }
         }
 

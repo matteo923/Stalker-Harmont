@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3eb4b1f455a2eae41b13e895288ecd01, type: 3}
+  m_Name: Weapon_AssaultRifle
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.WeaponData
+  id: rifle_ak74
+  displayName: Fusil d'assaut AK-74
+  description: "Fusil d'assaut de l'arm\xE9e sovi\xE9tique, crosse en bois et garde-main bak\xE9lite. Trente coups de 5,45x39 en rafale, fiable dans la boue comme dans le gel."
+  damage: 34
+  pelletsPerShot: 1
+  fireRateRpm: 600
+  range: 120
+  magazineSize: 30
+  reloadTime: 2.6
+  ammo: {fileID: 11400000, guid: c2b94702185cbcc4d8698bf72330293c, type: 2}
+  spreadDegrees: 0.8
+  recoilVertical: 1.4
+  recoilHorizontal: 0.5

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!213 &-1451447635642945874
+--- !u!213 &-293809662477458526
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -235,7 +235,7 @@ MonoBehaviour:
   id: art_noeud
   displayName: Noeud
   description: "Pelote de fils argent\xE9s tress\xE9s par les cheveux d'ange. Encombrante et pesante, elle \xE9touffe le bruit des pas mais ralentit la marche."
-  icon: {fileID: -1451447635642945874}
+  icon: {fileID: -293809662477458526}
   weightKg: 4
   size: 2
   maxStack: 1

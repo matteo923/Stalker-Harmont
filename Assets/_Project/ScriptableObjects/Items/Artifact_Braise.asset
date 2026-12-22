@@ -61,7 +61,7 @@ MonoBehaviour:
   id: art_braise
   displayName: Braise
   description: "Concr\xE9tion translucide n\xE9e dans la gel\xE9e. Toujours ti\xE8de au toucher, elle referme lentement les plaies mais vide la lampe deux fois plus vite."
-  icon: {fileID: 8634001783487381357}
+  icon: {fileID: 7295784256839228638}
   weightKg: 2.5
   size: 1
   maxStack: 1
@@ -89,7 +89,7 @@ MonoBehaviour:
     duration: 0
     flashIntensity: 0
     flashDuration: 0
---- !u!213 &8634001783487381357
+--- !u!213 &7295784256839228638
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0

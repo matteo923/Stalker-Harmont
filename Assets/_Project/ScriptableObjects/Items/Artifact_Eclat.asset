@@ -46,7 +46,7 @@ Texture2D:
     offset: 0
     size: 0
     path: 
---- !u!213 &-6013023319636265098
+--- !u!213 &-822839720555425659
 Sprite:
   serializedVersion: 2
   m_ObjectHideFlags: 0
@@ -281,7 +281,7 @@ MonoBehaviour:
   id: art_eclat
   displayName: "\xC9clat"
   description: "Esquille cristalline cr\xE9pitant de fils lumineux. Serr\xE9e dans le poing, elle lib\xE8re un flash aveuglant et une onde qui repousse ce qui r\xF4de autour. Trois d\xE9charges, pas une de plus."
-  icon: {fileID: -6013023319636265098}
+  icon: {fileID: -822839720555425659}
   weightKg: 1
   size: 1
   maxStack: 1

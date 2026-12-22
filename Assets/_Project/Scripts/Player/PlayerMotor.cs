@@ -56,7 +56,8 @@ namespace Harmont.Player
         public bool IsAiming { get; private set; }
         /// <summary>Vrai tant que le joueur demande à se pencher : face à la caméra, à la vitesse de visée.</summary>
         public bool IsLeaning { get; private set; }
-        bool FacesView => IsAiming || IsLeaning;
+        /// <summary>Vrai en visée ou penché : face à la caméra, pas chassés.</summary>
+        public bool FacesView => IsAiming || IsLeaning;
         public float CurrentMaxSpeed => config != null ? BaseSpeed * _speedMultiplier : 0f;
         float BaseSpeed => FacesView ? config.aimSpeed : IsRunning ? config.runSpeed : config.walkSpeed;
         public bool IsGrounded => _controller != null && _controller.isGrounded;

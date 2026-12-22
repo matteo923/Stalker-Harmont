@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Harmont.Combat;
 using Harmont.Items;
 using UnityEngine;
@@ -10,6 +11,7 @@ namespace Harmont.Player
     /// au fusil ; la main gauche reste sur sa prise (WeaponData.SupportHand…) en visée, au tir et au port. Relâché
     /// pendant un rechargement, un lancer ou un coup reçu, où l'animation mène les mains (<see cref="PlayerAnimator"/>) ;
     /// au rechargement, la main gauche change le chargeur (<see cref="MagazineSwap"/>).
+    /// En visée ou penché, le buste reste de face dans les pas chassés (<see cref="StrafeStance"/>).
     /// Place aussi la bouche du WeaponController au bout du canon affiché.
     /// </summary>
     [DefaultExecutionOrder(200)] // après PlayerAnimator et le CinemachineBrain
@@ -31,7 +33,8 @@ namespace Harmont.Player
         Transform[] _bones;
         Quaternion[] _animated, _written;
         bool _hasWritten;
-        float _aimWeight, _supportWeight, _kick;
+        float _aimWeight, _supportWeight, _stanceWeight, _kick;
+        StrafeStance _stance;
 
         /// <summary>Poids courant de l'alignement du canon vers le point visé.</summary>
         public float AimWeight => _aimWeight;
@@ -53,7 +56,10 @@ namespace Harmont.Player
             _leftUpper = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             _leftLower = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             _leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
-            _bones = new[] { _spine, _chest, _head, _rightUpper, _rightLower, _rightHand, _leftUpper, _leftLower, _leftHand };
+            _stance = new StrafeStance(animator);
+            var bones = new List<Transform> { _spine, _chest, _head, _rightUpper, _rightLower, _rightHand, _leftUpper, _leftLower, _leftHand };
+            bones.AddRange(_stance.LowerBones);
+            _bones = bones.ToArray();
             _animated = new Quaternion[_bones.Length];
             _written = new Quaternion[_bones.Length];
         }
@@ -68,7 +74,7 @@ namespace Harmont.Player
         void OnDisable()
         {
             if (weapon != null) weapon.Fired -= OnFired;
-            _aimWeight = _supportWeight = _kick = 0f;
+            _aimWeight = _supportWeight = _stanceWeight = _kick = 0f;
             _hasWritten = false;
         }
 
@@ -77,7 +83,7 @@ namespace Harmont.Player
             if (playerAnimator.IsDead)
             {
                 // Os menés par le ragdoll : ne plus y toucher.
-                _aimWeight = _supportWeight = _kick = 0f;
+                _aimWeight = _supportWeight = _stanceWeight = _kick = 0f;
                 _hasWritten = false;
                 magazineSwap.Restore();
                 return;
@@ -88,9 +94,12 @@ namespace Harmont.Player
             float step = Time.deltaTime / config.upperBodyBlendTime;
             _aimWeight = Mathf.MoveTowards(_aimWeight, hold == WeaponHold.Aim ? 1f : 0f, step);
             _supportWeight = Mathf.MoveTowards(_supportWeight, hold != WeaponHold.None ? 1f : 0f, step);
+            _stanceWeight = Mathf.MoveTowards(_stanceWeight, playerAnimator.FacesView ? 1f : 0f, step);
             if (_kick > 0f)
                 _kick *= Mathf.Exp(-Time.deltaTime / Mathf.Max(0.01f, weapon.HasWeapon ? weapon.Weapon.RecoilRecoveryTime : 0.01f));
             for (int i = 0; i < _bones.Length; i++) _animated[i] = _bones[i].localRotation;
+            _stance.Apply(Mathf.SmoothStep(0f, 1f, _stanceWeight), thrower.TryGetAimPoint(out Vector3 gaze) ? gaze : (Vector3?)null,
+                config.strafePelvisTurn, config.strafeTorsoFollow);
             if (lean != null) lean.ApplyPose(_spine, _chest, _head);
             if (model == null)
             {

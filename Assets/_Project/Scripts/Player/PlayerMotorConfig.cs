@@ -79,6 +79,10 @@ namespace Harmont.Player
         [Range(0f, 1f)] public float aimTorsoShare = 0.6f;
         [Tooltip("Arme en main : distance minimale en mètres du point vers lequel le canon s'oriente (évite de loucher sur un obstacle proche).")]
         [Min(0.5f)] public float aimMinDistance = 4f;
+        [Tooltip("Pas chassés, en visée ou penché : part de la rotation du bassin du clip annulée, pieds en place (StrafeStance).")]
+        [Range(0f, 1f)] public float strafePelvisTurn = 0.5f;
+        [Tooltip("Pas chassés, en visée ou penché : part de la rotation du bassin du clip que le buste garde (0 = toujours de face).")]
+        [Range(0f, 1f)] public float strafeTorsoFollow = 0.15f;
         [Tooltip("Intervalle minimal en secondes entre deux animations de coup reçu (état Hit).")]
         [Min(0f)] public float hitMinInterval = 1f;
 

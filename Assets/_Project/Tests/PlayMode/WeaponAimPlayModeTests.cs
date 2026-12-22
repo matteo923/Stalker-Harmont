@@ -193,6 +193,49 @@ namespace Harmont.Tests
             Assert.AreEqual(1, _fired, "Pistolet : un coup par pression.");
         }
 
+        /// <summary>Pas chassés en visée, debout ou penché : le buste reste celui de la visée à l'arrêt, canon sur le point visé.</summary>
+        [UnityTest]
+        public IEnumerator Strafing_KeepsTorsoSteady([Values(Key.None, Key.Q, Key.E)] Key lean)
+        {
+            Equip(1);
+            Buttons(aim: true);
+            Keys(lean);
+            yield return new WaitForSeconds(0.9f);
+            yield return new WaitForEndOfFrame();
+            (float yaw, float roll) still = Torso();
+            var thrower = _player.GetComponent<BoltThrower>();
+            Transform model = _player.GetComponent<WeaponModels>().Current.transform;
+            foreach (Key side in new[] { Key.A, Key.D })
+            {
+                Keys(lean, side);
+                yield return new WaitForSeconds(0.6f);
+                Vector3 start = _player.transform.position;
+                for (float end = Time.time + 1.2f; Time.time < end;)
+                {
+                    yield return new WaitForEndOfFrame();
+                    (float yaw, float roll) = Torso();
+                    Assert.Less(Mathf.Abs(Mathf.DeltaAngle(still.yaw, yaw)), 25f, $"{side} : épaules emportées par le bassin.");
+                    Assert.Less(Mathf.Abs(Mathf.DeltaAngle(still.roll, roll)), 15f, $"{side} : buste couché sur le côté.");
+                    Assert.IsTrue(thrower.TryGetAimPoint(out Vector3 point));
+                    Assert.Less(Vector3.Angle(model.forward, point - model.position), 4f, $"{side} : canon hors du point visé.");
+                }
+                Assert.Greater((_player.transform.position.x - start.x) * (side == Key.D ? 1f : -1f), 0.8f, "Pas chassé attendu.");
+            }
+        }
+
+        /// <summary>Lacet des épaules et roulis du buste (degrés), dans le repère du joueur.</summary>
+        (float yaw, float roll) Torso()
+        {
+            Vector3 Local(HumanBodyBones from, HumanBodyBones to) => _player.transform.InverseTransformDirection(
+                _animator.GetBoneTransform(to).position - _animator.GetBoneTransform(from).position);
+            Vector3 shoulders = Local(HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm);
+            Vector3 back = Local(HumanBodyBones.Spine, HumanBodyBones.Head);
+            return (Mathf.Atan2(-shoulders.z, shoulders.x) * Mathf.Rad2Deg, Mathf.Atan2(back.x, back.y) * Mathf.Rad2Deg);
+        }
+
+        void Keys(params Key[] keys) => InputSystem.QueueStateEvent(_keyboard,
+            new KeyboardState(System.Array.FindAll(keys, k => k != Key.None)));
+
         void Equip(int slot)
         {
             if (_weapon.CurrentSlot != slot) Assert.IsTrue(_weapon.ToggleSlot(slot));

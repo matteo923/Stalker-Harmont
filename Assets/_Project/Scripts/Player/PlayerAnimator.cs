@@ -157,6 +157,8 @@ namespace Harmont.Player
             seconds = state.normalizedTime * state.length;
             return true;
         }
+        /// <summary>Vrai en visée ou penché : le personnage fait face à la caméra.</summary>
+        public bool FacesView => !_dead && motor.FacesView;
         /// <summary>Vrai de PlayerDied à la reprise.</summary>
         public bool IsDead => _dead;
         /// <summary>Vrai une fois l'état Die joué jusqu'au bout.</summary>

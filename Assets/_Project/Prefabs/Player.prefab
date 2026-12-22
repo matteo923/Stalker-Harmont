@@ -339,6 +339,7 @@ GameObject:
   - component: {fileID: 7956555297553530147}
   - component: {fileID: 2425305022996441958}
   - component: {fileID: 5609615362554742961}
+  - component: {fileID: 5943930971553105211}
   - component: {fileID: 5142569890844805740}
   m_Layer: 8
   m_Name: Player
@@ -617,6 +618,24 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967039
   releaseOnAnimationEvent: 1
+--- !u!114 &5943930971553105211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4cab8163652f6f49b7cc53149f75be8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.WeaponController
+  input: {fileID: 5449952055588419155}
+  weapon: {fileID: 11400000, guid: 4a5c3979bc5b37043bd97fa890987a95, type: 2}
+  viewCamera: {fileID: 7096096475926299280}
+  hitMask:
+    serializedVersion: 2
+    m_Bits: 4294967039
 --- !u!114 &5142569890844805740
 MonoBehaviour:
   m_ObjectHideFlags: 0

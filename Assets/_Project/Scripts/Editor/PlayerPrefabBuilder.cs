@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using Harmont.Items;
 using Harmont.Player;
 using Unity.Cinemachine;
@@ -9,7 +10,7 @@ using UnityEngine.UI;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid AC_Player piloté par PlayerAnimator, haut du corps relayé par AnimatorEventRelay, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche et lancer de boulons)
+    /// Construit Prefabs/Player.prefab (modèle riggé SK_Stalker + Animator Humanoid AC_Player piloté par PlayerAnimator, haut du corps relayé par AnimatorEventRelay, mouvement, caméras TPS Cinemachine Explore/Aim, lampe torche, sacoche, lancer de boulons et tir)
     /// et crée les ScriptableObjects de réglages manquants. Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -25,6 +26,7 @@ namespace Harmont.Editor
         const string FlashlightConfigPath = ItemsConfigFolder + "/FlashlightConfig.asset";
         const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
         const string ModelName = "Model";
+        const string DefaultWeaponPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_Pistol.asset";
 
         const string PlayerLayer = "Player";
         const string EnvironmentLayer = "Environment";
@@ -244,6 +246,19 @@ namespace Harmont.Editor
                 ("input", input),
                 ("thrower", thrower),
                 ("relay", relay));
+
+            // Tir en visée depuis le centre de l'écran (arme par défaut : Weapon_Pistol, Tools/Harmont/Build Weapons).
+            var weaponData = AssetDatabase.LoadAssetAtPath<WeaponData>(DefaultWeaponPath);
+            if (weaponData == null)
+                Debug.LogWarning($"[Harmont] Build Player : {DefaultWeaponPath} absent (Tools/Harmont/Build Weapons) ; arme non assignée.");
+            var weaponController = root.AddComponent<WeaponController>();
+            SetReferences(weaponController,
+                ("input", input),
+                ("weapon", weaponData),
+                ("viewCamera", cameraGo.GetComponent<Camera>()));
+            var weaponSo = new SerializedObject(weaponController);
+            weaponSo.FindProperty("hitMask").intValue = ~(1 << playerLayer);
+            weaponSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();

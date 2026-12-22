@@ -255,7 +255,8 @@ namespace Harmont.Editor
             SetReferences(weaponController,
                 ("input", input),
                 ("weapon", weaponData),
-                ("viewCamera", cameraGo.GetComponent<Camera>()));
+                ("viewCamera", cameraGo.GetComponent<Camera>()),
+                ("cameraController", cameraController));
             var weaponSo = new SerializedObject(weaponController);
             weaponSo.FindProperty("hitMask").intValue = ~(1 << playerLayer);
             weaponSo.ApplyModifiedPropertiesWithoutUndo();

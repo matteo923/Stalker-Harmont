@@ -37,6 +37,8 @@ namespace Harmont.Combat
         float recoilVertical = 1f;
         [SerializeField, Min(0f), Tooltip("Écart latéral maximal de la visée à chaque coup (tiré au hasard des deux côtés), en degrés.")]
         float recoilHorizontal = 0.3f;
+        [SerializeField, Min(0.01f), Tooltip("Retour progressif de la visée après le recul : constante de temps, en secondes (≈ 63 % du recul résorbé).")]
+        float recoilRecoveryTime = 0.15f;
 
         public string Id => id;
         public string DisplayName => displayName;
@@ -53,6 +55,7 @@ namespace Harmont.Combat
         public float SpreadDegrees => spreadDegrees;
         public float RecoilVertical => recoilVertical;
         public float RecoilHorizontal => recoilHorizontal;
+        public float RecoilRecoveryTime => recoilRecoveryTime;
 
         void OnValidate()
         {
@@ -66,6 +69,7 @@ namespace Harmont.Combat
             spreadDegrees = Mathf.Max(0f, spreadDegrees);
             recoilVertical = Mathf.Max(0f, recoilVertical);
             recoilHorizontal = Mathf.Max(0f, recoilHorizontal);
+            recoilRecoveryTime = Mathf.Max(0.01f, recoilRecoveryTime);
         }
     }
 }

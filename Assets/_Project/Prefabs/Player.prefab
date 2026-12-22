@@ -636,6 +636,8 @@ MonoBehaviour:
   hitMask:
     serializedVersion: 2
     m_Bits: 4294967039
+  inventory: {fileID: 0}
+  cameraController: {fileID: 4770709674468340311}
 --- !u!114 &5142569890844805740
 MonoBehaviour:
   m_ObjectHideFlags: 0

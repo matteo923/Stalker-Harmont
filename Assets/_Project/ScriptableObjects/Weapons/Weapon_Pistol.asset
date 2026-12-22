@@ -23,5 +23,6 @@ MonoBehaviour:
   reloadTime: 1.8
   ammo: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
   spreadDegrees: 1.5
-  recoilVertical: 2.5
-  recoilHorizontal: 0.6
+  recoilVertical: 0.8
+  recoilHorizontal: 0.25
+  recoilRecoveryTime: 0.12

@@ -12,6 +12,7 @@ namespace Harmont.Combat
     /// La cadence de WeaponData est respectée. Chaque coup consomme une munition du chargeur (vide au départ) ;
     /// chargeur vide : clic sec (<see cref="DryFired"/>). Reload prend les munitions (<see cref="WeaponData.Ammo"/>)
     /// dans l'InventoryManager du joueur, à la fin de <see cref="WeaponData.ReloadTime"/> ; sans réserve, pas de rechargement.
+    /// Chaque coup relève la caméra du recul de l'arme, résorbé ensuite progressivement (PlayerCameraController).
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
@@ -23,6 +24,8 @@ namespace Harmont.Combat
         LayerMask hitMask = ~0;
         [SerializeField, Tooltip("Inventaire d'où viennent les munitions (sinon celui du même objet).")]
         InventoryManager inventory;
+        [SerializeField, Tooltip("Caméra du joueur qui reçoit le recul de chaque coup.")]
+        PlayerCameraController cameraController;
 
         float _nextShotTime;
         int _ammoInMagazine;
@@ -94,6 +97,7 @@ namespace Harmont.Combat
             Ray center = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             for (int i = 0; i < weapon.PelletsPerShot; i++)
                 FirePellet(center);
+            ApplyRecoil();
             Fired?.Invoke();
             return true;
         }
@@ -117,6 +121,14 @@ namespace Harmont.Combat
             if (taken <= 0 || !Inventory.Remove(weapon.Ammo, taken)) return;
             _ammoInMagazine += taken;
             ReloadCompleted?.Invoke();
+        }
+
+        /// <summary>Relève la caméra du recul de l'arme : vertical fixe, latéral au hasard des deux côtés.</summary>
+        void ApplyRecoil()
+        {
+            if (cameraController == null) return;
+            float side = UnityEngine.Random.Range(-weapon.RecoilHorizontal, weapon.RecoilHorizontal);
+            cameraController.AddRecoil(weapon.RecoilVertical, side, weapon.RecoilRecoveryTime);
         }
 
         void FirePellet(Ray center)

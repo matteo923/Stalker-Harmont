@@ -8,6 +8,7 @@ namespace Harmont.Player
     /// à partir de PlayerInputReader.Look, et applique le cadrage de CameraConfig.
     /// Aim maintenu : bascule sur VCam_Aim (même cible), fondu aimBlendTime via le CinemachineBrain.
     /// ShoulderSwap : inverse le côté des deux caméras (transition shoulderSwapTime) et mémorise le côté.
+    /// Recul (<see cref="AddRecoil"/>) : décalage de visée ajouté au yaw/pitch, résorbé progressivement (exponentiel).
     /// </summary>
     public sealed class PlayerCameraController : MonoBehaviour
     {
@@ -25,11 +26,25 @@ namespace Harmont.Player
         float _yaw, _pitch;
         CinemachineThirdPersonFollow _exploreFollow, _aimFollow;
         float _side = 1f; // Progression 0 (gauche) → 1 (droite), avant lissage.
+        Vector2 _recoil; // Décalage de visée en degrés : x = relèvement (haut), y = latéral (droite).
+        float _recoilRecoveryTime = 0.15f;
 
         public float Yaw => _yaw;
         public bool IsAiming { get; private set; }
         /// <summary>Côté mémorisé (cible de la transition) : true = épaule droite.</summary>
         public bool IsRightShoulder { get; private set; } = true;
+        /// <summary>Décalage de recul courant, en degrés : x = relèvement, y = latéral.</summary>
+        public Vector2 RecoilOffset => _recoil;
+
+        /// <summary>
+        /// Ajoute un recul à la visée : <paramref name="up"/> degrés vers le haut, <paramref name="side"/> degrés vers
+        /// la droite ; il revient ensuite vers zéro avec la constante de temps <paramref name="recoveryTime"/> (s).
+        /// </summary>
+        public void AddRecoil(float up, float side, float recoveryTime)
+        {
+            _recoil += new Vector2(up, side);
+            _recoilRecoveryTime = Mathf.Max(0.01f, recoveryTime);
+        }
 
         void Awake()
         {
@@ -83,7 +98,10 @@ namespace Harmont.Player
                 _pitch = Mathf.Clamp(_pitch + dy, config.minPitch, config.maxPitch);
             }
 
-            cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            _recoil *= Mathf.Exp(-Time.deltaTime / _recoilRecoveryTime);
+            if (_recoil.sqrMagnitude < 1e-6f) _recoil = Vector2.zero;
+            float pitch = Mathf.Clamp(_pitch - _recoil.x, config.minPitch, config.maxPitch);
+            cameraTarget.rotation = Quaternion.Euler(pitch, _yaw + _recoil.y, 0f);
 
             bool aiming = input.IsAiming;
             if (aiming != IsAiming) SetAiming(aiming);

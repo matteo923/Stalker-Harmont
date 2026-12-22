@@ -1,4 +1,5 @@
 using Harmont.Core.Rendering;
+using Harmont.Dialogue;
 using Harmont.Morale;
 using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
@@ -12,7 +13,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -104,6 +105,20 @@ namespace Harmont.Editor
         const string CloseLabel = "Fermer";
         const string TransferHint = "Valider une ligne la fait passer de l'autre côté  ·  E / Échap — Fermer";
 
+        const string DialoguePanelName = "DialoguePanel";
+        static readonly Color DialogueBoxColor = new Color(0.05f, 0.05f, 0.04f, 1f);
+        static readonly Color DialogueBorderColor = new Color(0.72f, 0.67f, 0.5f, 1f);
+        const float DialogueBoxWidth = 1400f;
+        const float DialogueMarginY = 40f;
+        const float DialogueBorder = 4f;
+        const int DialoguePadding = 28;
+        const float DialogueSpacing = 10f;
+        const float DialogueLineMinHeight = 110f;
+        const float DialogueHintHeight = 28f;
+        const int DialogueSpeakerFontSize = 32;
+        const int DialogueLineFontSize = 32;
+        const int DialogueHintFontSize = 20;
+
         const string DeathScreenName = "DeathScreen";
         const string RetryLabel = "Reprendre";
         static readonly Vector2 RetryButtonSize = new Vector2(320f, 70f);
@@ -167,6 +182,7 @@ namespace Harmont.Editor
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
             BuildNotePanel(root.transform);
+            BuildDialoguePanel(root.transform);
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
             BuildDebugOverlay(root.transform);
@@ -358,6 +374,86 @@ namespace Harmont.Editor
             so.FindProperty("title").objectReferenceValue = title;
             so.FindProperty("body").objectReferenceValue = body;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Fenêtre de dialogue masquée, pilotée par DialogueManager : bouton plein écran invisible (continuer) et boîte rétro
+        /// opaque à liseré en bas d'écran (nom, réplique, choix créés à l'exécution, rappel des touches), qui grandit vers le haut.
+        /// </summary>
+        static void BuildDialoguePanel(Transform parent)
+        {
+            var go = new GameObject(DialoguePanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)content.transform);
+            var clickArea = content.AddComponent<Image>();
+            clickArea.color = Color.clear;
+            var continueButton = content.AddComponent<Button>();
+            continueButton.transition = Selectable.Transition.None;
+            continueButton.navigation = new Navigation { mode = Navigation.Mode.None };
+
+            var box = new GameObject("Box", typeof(RectTransform));
+            box.transform.SetParent(content.transform, false);
+            var boxRect = (RectTransform)box.transform;
+            boxRect.anchorMin = boxRect.anchorMax = boxRect.pivot = new Vector2(0.5f, 0f);
+            boxRect.anchoredPosition = new Vector2(0f, DialogueMarginY);
+            boxRect.sizeDelta = new Vector2(DialogueBoxWidth, 0f);
+            var border = box.AddComponent<Image>();
+            border.color = DialogueBorderColor;
+            border.raycastTarget = false;
+            VerticalLayoutGroup layout = AddVerticalLayout(box, DialogueSpacing);
+            layout.padding = new RectOffset(DialoguePadding, DialoguePadding, DialoguePadding, DialoguePadding);
+            box.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var fill = new GameObject("Fill", typeof(RectTransform));
+            fill.transform.SetParent(box.transform, false);
+            var fillRect = (RectTransform)fill.transform;
+            Stretch(fillRect);
+            fillRect.offsetMin = new Vector2(DialogueBorder, DialogueBorder);
+            fillRect.offsetMax = new Vector2(-DialogueBorder, -DialogueBorder);
+            fill.AddComponent<LayoutElement>().ignoreLayout = true;
+            var fillImage = fill.AddComponent<Image>();
+            fillImage.color = DialogueBoxColor;
+            fillImage.raycastTarget = false;
+
+            Text speaker = CreateInventoryText("Speaker", box.transform, DialogueSpeakerFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            speaker.color = DialogueBorderColor;
+
+            Text line = CreateInventoryText("Line", box.transform, DialogueLineFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
+            line.supportRichText = true;
+            line.gameObject.AddComponent<LayoutElement>().minHeight = DialogueLineMinHeight;
+
+            var choices = new GameObject("Choices", typeof(RectTransform));
+            choices.transform.SetParent(box.transform, false);
+            AddVerticalLayout(choices, 0f);
+
+            Text hint = CreateInventoryText("Hint", box.transform, DialogueHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.gameObject.AddComponent<LayoutElement>().minHeight = DialogueHintHeight;
+
+            content.SetActive(false);
+
+            var manager = go.AddComponent<DialogueManager>();
+            var so = new SerializedObject(manager);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("speakerLabel").objectReferenceValue = speaker;
+            so.FindProperty("lineLabel").objectReferenceValue = line;
+            so.FindProperty("choiceList").objectReferenceValue = choices.transform;
+            so.FindProperty("continueButton").objectReferenceValue = continueButton;
+            so.FindProperty("hintLabel").objectReferenceValue = hint;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static VerticalLayoutGroup AddVerticalLayout(GameObject go, float spacing)
+        {
+            var layout = go.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = spacing;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            return layout;
         }
 
         /// <summary>

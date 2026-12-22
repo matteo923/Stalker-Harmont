@@ -12,7 +12,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -47,6 +47,12 @@ namespace Harmont.Editor
         const string ArtifactChargesName = "ArtifactCharges";
         static readonly Vector2 ArtifactChargesSize = new Vector2(420f, 40f);
         static readonly Vector2 ArtifactChargesMargin = new Vector2(-40f, 84f);
+
+        const string CombatHudName = "CombatHUD";
+        static readonly Vector2 CombatHudSize = new Vector2(420f, 64f);
+        static readonly Vector2 CombatHudMargin = new Vector2(-40f, 128f);
+        const int CombatHudFontSize = 52;
+        static readonly Vector2 CombatHudOutline = new Vector2(3f, -3f);
 
         const string DebugOverlayName = "DebugOverlay";
         static readonly Vector2 DebugOverlaySize = new Vector2(520f, 160f);
@@ -148,6 +154,7 @@ namespace Harmont.Editor
             BuildBatteryGauge(root.transform);
             BuildBoltCounter(root.transform);
             BuildArtifactCharges(root.transform);
+            BuildCombatHud(root.transform);
             BuildInteractionPrompt(root.transform);
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
@@ -725,6 +732,35 @@ namespace Harmont.Editor
             var so = new SerializedObject(display);
             so.FindProperty("label").objectReferenceValue = label;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Compteur de munitions chargeur / réserve style PS1 en bas à droite, au-dessus des charges d'artefact :
+        /// gros chiffres gras à contour dur, masqué hors visée (CombatHUD).
+        /// </summary>
+        static void BuildCombatHud(Transform parent)
+        {
+            var go = new GameObject(CombatHudName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = CombatHudMargin;
+            rect.sizeDelta = CombatHudSize;
+            var label = go.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = CombatHudFontSize;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.LowerRight;
+            label.supportRichText = true;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            label.enabled = false;
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = CombatHudOutline;
+
+            go.AddComponent<CombatHUD>();
         }
 
         /// <summary>Texte « E — &lt;Prompt&gt; » sous le centre de l'écran, masqué hors cible.</summary>

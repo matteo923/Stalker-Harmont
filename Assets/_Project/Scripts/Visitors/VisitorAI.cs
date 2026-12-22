@@ -30,6 +30,9 @@ namespace Harmont.Visitors
     /// et se replace s'il en sort. Quand un <see cref="NoiseEmitted"/> lui parvient (boulon, course...), il
     /// apparaît au loin dans le champ, immobile, et fixe le joueur un moment, puis s'efface et reprend le guet.
     /// Il s'efface aussitôt si l'observateur s'approche trop.
+    /// Coup de feu (<see cref="InvestigateGunshot"/>, appelé par le <see cref="VisitorDirector"/>) : en guet caché, il
+    /// se forme au loin hors du champ, marche en gardant ses distances jusqu'à un point du champ d'où il voit la
+    /// scène, la fixe un moment, puis s'efface et reprend le guet.
     /// Aggressive (morale basse) : il se forme à quelque distance du joueur et le poursuit sur le NavMesh à
     /// <see cref="VisitorConfig.chaseSpeed"/> (plus vite que la marche, moins vite que la course), vers la
     /// dernière position où il l'a vu ; il le voit s'il est à portée et qu'aucun obstacle ne coupe la ligne.
@@ -76,11 +79,13 @@ namespace Harmont.Visitors
         Vector3 _crossingEnd;
         float _dissipateEnd;
 
-        enum ObservePhase { Hidden, Staring, Fading }
+        enum ObservePhase { Hidden, Approaching, Staring, Fading }
         ObservePhase _observePhase;
         float _observeTimer;
         float _observeCooldownEnd;
         bool _listening;
+        bool _watchesScene;
+        Vector3 _scene;
         MoralManager _moral;
 
         float _lastSeenTime;
@@ -132,6 +137,14 @@ namespace Harmont.Visitors
 
         /// <summary>Vrai quand, en observation, il est apparu et fixe le joueur.</summary>
         public bool IsStaring => _state == VisitorState.Observing && _observePhase == ObservePhase.Staring;
+
+        /// <summary>Vrai quand, après un coup de feu, il marche vers le point d'où observer la scène.</summary>
+        public bool IsApproachingScene => _state == VisitorState.Observing && _observePhase == ObservePhase.Approaching;
+
+        /// <summary>Vrai s'il peut aller observer un coup de feu : en guet caché, délai d'apparition écoulé.</summary>
+        public bool CanInvestigate => isActiveAndEnabled && _state == VisitorState.Observing
+                                      && _observePhase == ObservePhase.Hidden && Time.time >= _observeCooldownEnd
+                                      && DesiredState() == VisitorState.Observing;
 
         /// <summary>Vrai quand, en poursuite, il a rattrapé la cible.</summary>
         public bool IsInReach => _state == VisitorState.Aggressive && _inReach;
@@ -524,6 +537,7 @@ namespace Harmont.Visitors
             _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             PlaceFacing(spot, eye);
             _observePhase = ObservePhase.Hidden;
+            _watchesScene = false;
             _observeTimer = Time.time + config.observeRepositionInterval;
             _observeCooldownEnd = 0f;
             if (!_listening)
@@ -560,6 +574,19 @@ namespace Harmont.Visitors
                         PlaceFacing(spot, eye);
                     break;
 
+                case ObservePhase.Approaching:
+                    if (FlatDistance(eye.position, transform.position) < config.observeRetreatDistance)
+                    {
+                        BeginObserveFade();
+                        break;
+                    }
+                    if (Time.time < _observeTimer && (_agent.pathPending
+                        || (_agent.hasPath && _agent.remainingDistance > config.arrivalTolerance))) break;
+                    _agent.enabled = false;
+                    _observePhase = ObservePhase.Staring;
+                    _observeTimer = Time.time + config.observeStareDuration;
+                    break;
+
                 case ObservePhase.Staring:
                     if (FlatDistance(eye.position, transform.position) < config.observeRetreatDistance
                         || Time.time >= _observeTimer)
@@ -567,7 +594,7 @@ namespace Harmont.Visitors
                         BeginObserveFade();
                         break;
                     }
-                    Vector3 toEye = Flat(eye.position - transform.position);
+                    Vector3 toEye = Flat((_watchesScene ? _scene : eye.position) - transform.position);
                     if (toEye.sqrMagnitude > 1e-4f)
                         transform.rotation = Quaternion.RotateTowards(transform.rotation,
                             Quaternion.LookRotation(toEye, Vector3.up), config.observeTurnSpeed * Time.deltaTime);
@@ -577,6 +604,7 @@ namespace Harmont.Visitors
                     if (_particles.particleCount > 0 && Time.time < _observeTimer) break;
                     _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     _observePhase = ObservePhase.Hidden;
+                    _watchesScene = false;
                     _observeCooldownEnd = Time.time + config.observeCooldown;
                     _observeTimer = Time.time; // vérifie le guet tout de suite
                     break;
@@ -611,9 +639,128 @@ namespace Harmont.Visitors
             _observeTimer = Time.time + config.observeStareDuration;
         }
 
+        /// <summary>
+        /// Coup de feu à <paramref name="scene"/> : en guet caché, il se forme hors du champ et va à pied observer la
+        /// scène de loin. Sans trajet valable, il reste caché (et ignore les bruits le temps du délai d'apparition,
+        /// pour ne pas surgir dans le champ). Vrai s'il se met en route.
+        /// </summary>
+        public bool InvestigateGunshot(Vector3 scene)
+        {
+            if (!CanInvestigate) return false;
+            Transform eye = ResolveViewer();
+            if (eye == null) return false;
+            if (!TryPlanApproach(eye, scene, out Vector3 start, out Vector3 end, out float length))
+            {
+                _observeCooldownEnd = Time.time + config.observeCooldown;
+                return false;
+            }
+
+            Vector3 heading = Flat(end - start);
+            transform.SetPositionAndRotation(start,
+                heading.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(heading, Vector3.up) : transform.rotation);
+            _agent.enabled = true;
+            _agent.stoppingDistance = _defaultStoppingDistance;
+            _agent.speed = config.investigateSpeed;
+            _agent.angularSpeed = config.passiveAngularSpeed;
+            _agent.acceleration = config.passiveAcceleration;
+            if ((!_agent.isOnNavMesh && !_agent.Warp(start)) || !_agent.SetDestination(end))
+            {
+                _agent.enabled = false;
+                _observeCooldownEnd = Time.time + config.observeCooldown;
+                return false;
+            }
+            _agent.isStopped = false;
+
+            _scene = scene;
+            _watchesScene = true;
+            var main = _particles.main;
+            main.prewarm = false;
+            _particles.Play(true);
+            _observePhase = ObservePhase.Approaching;
+            // Bien plus que le trajet : bloqué en route, il observe d'où il est.
+            _observeTimer = Time.time + 2f * length / config.investigateSpeed + 2f;
+            return true;
+        }
+
+        /// <summary>
+        /// Trajet le plus court parmi plusieurs tirages : départ hors du champ (sa place actuelle si elle convient),
+        /// arrivée au loin dans le champ, de préférence en vue de la scène, chemin entier à distance de l'observateur.
+        /// </summary>
+        bool TryPlanApproach(Transform eye, Vector3 scene, out Vector3 start, out Vector3 end, out float length)
+        {
+            const float blindPenalty = 1000f;
+            start = end = default;
+            length = 0f;
+            float best = float.MaxValue;
+            bool keepPlace = IsApproachStart(eye, transform.position);
+            for (int i = 0; i < config.observePlanAttempts; i++)
+            {
+                // Sa place d'abord ; si rien n'en part en vue de la scène (guet isolé, derrière un mur), un autre départ.
+                bool fromPlace = keepPlace && i < config.observePlanAttempts / 2;
+                if (keepPlace && !fromPlace && best < blindPenalty) break;
+                Vector3 from = transform.position;
+                if (!fromPlace && !TrySampleApproachStart(eye, out from)) continue;
+                if (!TrySampleSpot(eye, 0f, config.observeAppearViewAngle, out Vector3 to)) return false;
+                if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _path)
+                    || _path.status != NavMeshPathStatus.PathComplete) continue;
+                Vector3[] corners = _path.corners;
+                if (!StaysFar(corners, eye.position)) continue;
+                float pathLength = PathLength(corners);
+                float score = pathLength + (SeesScene(to, scene) ? 0f : blindPenalty);
+                if (score >= best) continue;
+                best = score;
+                start = from;
+                end = to;
+                length = pathLength;
+            }
+            return best < float.MaxValue;
+        }
+
+        bool IsApproachStart(Transform eye, Vector3 p)
+        {
+            float d = FlatDistance(eye.position, p);
+            return d >= config.passiveMinViewerDistance && d <= config.observeDistanceMax
+                   && AngleFromView(eye, p) > config.observeFieldHalfAngle;
+        }
+
+        /// <summary>Tire un départ hors du champ, au loin ; dans un lieu clos, peu de tirages conviennent.</summary>
+        bool TrySampleApproachStart(Transform eye, out Vector3 start)
+        {
+            start = default;
+            for (int i = 0; i < config.observePlanAttempts; i++)
+            {
+                float angle = Random.Range(config.observeFieldHalfAngle, 180f) * (Random.value < 0.5f ? -1f : 1f);
+                float distance = Random.Range(config.passiveMinViewerDistance, config.observeDistanceMax);
+                Vector3 candidate = eye.position + Quaternion.Euler(0f, angle, 0f) * ViewForward(eye) * distance;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, config.navMeshSampleRadius,
+                        NavMesh.AllAreas) || !IsApproachStart(eye, hit.position)) continue;
+                start = hit.position;
+                return true;
+            }
+            return false;
+        }
+
+        bool StaysFar(Vector3[] corners, Vector3 eyePos)
+        {
+            for (int i = 1; i < corners.Length; i++)
+                if (FlatSegmentDistance(eyePos, corners[i - 1], corners[i]) < config.passiveMinViewerDistance)
+                    return false;
+            return corners.Length > 1;
+        }
+
+        /// <summary>Rien ne masque la scène depuis ce point, hormis ce qui la touche (le tireur, son arme).</summary>
+        bool SeesScene(Vector3 from, Vector3 scene)
+        {
+            const float sceneRadius = 1.5f;
+            return !Physics.Linecast(from + Vector3.up * config.chaseEyeHeight, scene, out RaycastHit hit,
+                       config.chaseSightMask, QueryTriggerInteraction.Ignore)
+                   || FlatDistance(hit.point, scene) <= sceneRadius;
+        }
+
         void BeginObserveFade()
         {
             CancelDispersion();
+            _agent.enabled = false;
             _particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             _observePhase = ObservePhase.Fading;
             _observeTimer = Time.time + config.dissipateTimeout;
@@ -1042,7 +1189,8 @@ namespace Harmont.Visitors
 
         /// <summary>Vrai si une balle peut le disperser : visible (traversée, apparition, poursuite) et formé.</summary>
         bool CanBeDispersed => config != null && !_dispersed
-                               && (_state == VisitorState.Passive || _state == VisitorState.Aggressive || IsStaring);
+                               && (_state == VisitorState.Passive || _state == VisitorState.Aggressive
+                                   || IsStaring || IsApproachingScene);
 
         /// <summary>
         /// Balle (dégâts Physical) : aucune blessure, il se disperse un instant puis se reforme et reprend son

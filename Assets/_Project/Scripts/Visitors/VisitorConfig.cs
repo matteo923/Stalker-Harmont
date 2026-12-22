@@ -63,6 +63,10 @@ namespace Harmont.Visitors
         [Tooltip("Si l'observateur s'approche à moins de cette distance (m, au sol), il s'efface aussitôt.")]
         [Min(0f)] public float observeRetreatDistance = 12f;
 
+        [Header("Observation : coup de feu")]
+        [Tooltip("Vitesse (m/s) à laquelle, après un coup de feu, il va à pied observer la scène de loin.")]
+        [Min(0.1f)] public float investigateSpeed = 1.6f;
+
         [Header("Agressif : poursuite")]
         [Tooltip("Vitesse de poursuite (m/s) : plus vite que la marche du joueur, moins vite que sa course.")]
         [Min(0.1f)] public float chaseSpeed = 1.8f;
@@ -157,6 +161,8 @@ namespace Harmont.Visitors
         [Min(0.1f)] public float directorNoiseMemory = 30f;
         [Tooltip("Un bruit compte s'il est émis à moins de cette distance (m) du joueur.")]
         [Min(0f)] public float directorNoiseRange = 25f;
+        [Tooltip("Un coup de feu attire le Visiteur en guet le plus proche, à moins de cette distance (m, au sol).")]
+        [Min(0f)] public float directorGunshotRange = 60f;
         [Tooltip("Distance minimale (m, au sol) entre le joueur et le point d'apparition.")]
         [Min(0f)] public float directorSpawnDistanceMin = 16f;
         [Tooltip("Distance maximale (m, au sol) entre le joueur et le point d'apparition.")]

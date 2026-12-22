@@ -21,6 +21,8 @@ namespace Harmont.Visitors
     /// masqué par un obstacle, à bonne distance ; si le Visiteur, une fois réveillé, ouvre une poursuite à
     /// découvert dans le champ, l'apparition est annulée avant d'être vue et retentée plus tard.
     /// Repos : <see cref="VisitorConfig.directorRestTime"/> après chaque apparition, recompté à la disparition.
+    /// Coup de feu (<see cref="GunshotFired"/>) : le Visiteur en guet le plus proche, à portée, va observer la
+    /// scène de loin (<see cref="VisitorAI.InvestigateGunshot"/>) ; aucun Visiteur n'est créé pour autant.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class VisitorDirector : MonoBehaviour
@@ -96,9 +98,17 @@ namespace Harmont.Visitors
             zones = spawnZones ?? Array.Empty<Zone>();
         }
 
-        void OnEnable() => EventBus.Subscribe<NoiseEmitted>(OnNoise);
+        void OnEnable()
+        {
+            EventBus.Subscribe<NoiseEmitted>(OnNoise);
+            EventBus.Subscribe<GunshotFired>(OnGunshot);
+        }
 
-        void OnDisable() => EventBus.Unsubscribe<NoiseEmitted>(OnNoise);
+        void OnDisable()
+        {
+            EventBus.Unsubscribe<NoiseEmitted>(OnNoise);
+            EventBus.Unsubscribe<GunshotFired>(OnGunshot);
+        }
 
         void Start()
         {
@@ -281,6 +291,27 @@ namespace Harmont.Visitors
             if (target == null || Flat(noise.position - target.position).magnitude > config.directorNoiseRange) return;
             _noise = Mathf.Min(1f, CurrentNoise() + config.directorNoisePerEvent);
             _noiseTime = Time.time;
+        }
+
+        /// <summary>
+        /// Envoie le Visiteur disponible le plus proche observer la scène. Une arme publie GunshotFired avant son
+        /// NoiseEmitted : déjà en route, il n'y réagit pas en surgissant dans le champ.
+        /// </summary>
+        void OnGunshot(GunshotFired shot)
+        {
+            if (config == null) return;
+            RefreshKnown();
+            VisitorAI nearest = null;
+            float best = config.directorGunshotRange;
+            foreach (VisitorAI visitor in _known)
+            {
+                if (visitor == null || !visitor.CanInvestigate) continue;
+                float distance = Flat(visitor.transform.position - shot.position).magnitude;
+                if (distance > best) continue;
+                best = distance;
+                nearest = visitor;
+            }
+            if (nearest != null) nearest.InvestigateGunshot(shot.position);
         }
 
         float CurrentNoise()

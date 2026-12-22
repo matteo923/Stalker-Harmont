@@ -86,6 +86,70 @@ namespace Harmont.Tests
             Assert.IsTrue(_visitor.GetComponent<ParticleSystem>().isEmitting, "Le nuage se forme.");
         }
 
+        /// <summary>
+        /// Coup de feu (GunshotFired puis NoiseEmitted, comme une arme) : le Visiteur se forme au loin hors du champ,
+        /// marche sans jamais approcher jusque dans le champ, s'y arrête et fixe la scène.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Gunshot_AtMorale50_VisitorFormsOutOfViewThenWatchesFromAfar()
+        {
+            SetMoral(50f);
+            yield return null;
+            Assert.AreEqual(VisitorState.Observing, _visitor.State, "Morale 50 : guet.");
+            var director = Object.FindAnyObjectByType<VisitorDirector>();
+            Assert.IsNotNull(director, "VisitorDirector absent de la cour.");
+
+            Camera cam = Camera.main;
+            Vector3 shot = cam.transform.position + cam.transform.forward * 0.5f;
+            EventBus.Publish(new GunshotFired(shot));
+            EventBus.Publish(new NoiseEmitted(shot, 60f));
+            Assert.IsTrue(_visitor.IsApproachingScene, "Le tir le met en route.");
+            Assert.IsFalse(director.IsSeen(cam, _visitor.transform.position), "Hors champ d'abord.");
+            Assert.IsTrue(_visitor.GetComponent<ParticleSystem>().isEmitting, "Le nuage se forme.");
+
+            Vector3 start = _visitor.transform.position;
+            float minDistance = float.MaxValue;
+            float elapsed = 0f;
+            Time.timeScale = 4f;
+            while (elapsed < 90f && _visitor.IsApproachingScene)
+            {
+                minDistance = Mathf.Min(minDistance, Flat(_visitor.transform.position - cam.transform.position).magnitude);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(_visitor.IsStaring, $"Arrivé, il observe (après {elapsed:F1} s).");
+            yield return new WaitForSeconds(2f); // le temps de se tourner
+            Time.timeScale = 1f;
+
+            Assert.Greater(Flat(_visitor.transform.position - start).magnitude, 2f, "Il s'est déplacé.");
+            Assert.Greater(minDistance, _visitor.Config.passiveMinViewerDistance - 1f, "Il reste au loin.");
+            Assert.IsTrue(director.IsSeen(cam, _visitor.transform.position), "Il finit visible dans le champ.");
+            Assert.Greater(Vector3.Dot(_visitor.transform.forward,
+                Flat(shot - _visitor.transform.position).normalized), 0.98f, "Il fixe la scène.");
+        }
+
+        /// <summary>De deux Visiteurs en guet, seul le plus proche du tir se met en route ; hors de portée, aucun.</summary>
+        [UnityTest]
+        public IEnumerator Gunshot_OnlyNearestVisitorInRangeReacts()
+        {
+            SetMoral(50f);
+            yield return null;
+            VisitorAI other = Object.Instantiate(_visitor.gameObject).GetComponent<VisitorAI>();
+            yield return null;
+            Assert.AreEqual(VisitorState.Observing, other.State);
+            Assert.IsTrue(_visitor.CanInvestigate && other.CanInvestigate, "Deux Visiteurs en guet.");
+
+            EventBus.Publish(new GunshotFired(new Vector3(500f, 0f, 0f)));
+            Assert.IsFalse(_visitor.IsApproachingScene || other.IsApproachingScene, "Trop loin : aucun ne réagit.");
+
+            Vector3 shot = Camera.main.transform.position;
+            bool firstNearest = Flat(_visitor.transform.position - shot).magnitude
+                                < Flat(other.transform.position - shot).magnitude;
+            EventBus.Publish(new GunshotFired(shot));
+            Assert.AreEqual(firstNearest, _visitor.IsApproachingScene);
+            Assert.AreEqual(!firstNearest, other.IsApproachingScene);
+        }
+
         [UnityTest]
         public IEnumerator MoraleChange_WhileLurking_SwitchesBehaviourAtOnce()
         {

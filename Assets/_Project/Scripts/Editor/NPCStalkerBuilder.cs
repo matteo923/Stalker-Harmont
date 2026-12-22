@@ -1,5 +1,6 @@
 using Harmont.AI;
 using Harmont.Combat;
+using Harmont.Items;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -26,6 +27,9 @@ namespace Harmont.Editor
         const string PerceptionConfigPath = ConfigFolder + "/NPCPerceptionConfig.asset";
         const string HostileConfigPath = ConfigFolder + "/HostileStalkerConfig.asset";
         const string WeaponPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_AssaultRifle.asset";
+        const string LootTablePath = "Assets/_Project/ScriptableObjects/Items/Loot/LootTable_Vautour.asset";
+        const string LootConfigPath = "Assets/_Project/ScriptableObjects/Items/InventoryConfig_Crate.asset";
+        const string CorpseName = "Vautour"; // « Fouiller Vautour »
         const string NpcLayer = "NPC";
         static readonly string[] OccluderLayers = { "Default", "Environment", "Interactable" }; // Interactable : portes
 
@@ -157,6 +161,7 @@ namespace Harmont.Editor
                 if (RagdollBuilder.Add(root, animator) == null) return;
                 root.AddComponent<NPCDeath>();
                 SetBlood(root);
+                if (!AddLoot(root)) return;
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
@@ -179,6 +184,28 @@ namespace Harmont.Editor
             var so = new SerializedObject(root.AddComponent<BloodEffects>());
             so.FindProperty("config").objectReferenceValue = BloodBuilder.Build();
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Cadavre fouillable : cases d'une caisse, butin de la table des Vautours ; faux si un asset manque.</summary>
+        static bool AddLoot(GameObject root)
+        {
+            var table = AssetDatabase.LoadAssetAtPath<LootTable>(LootTablePath);
+            var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(LootConfigPath);
+            if (table == null || config == null)
+            {
+                Debug.LogError($"[Harmont] Build NPC Stalker : {LootTablePath} (Build Loot Tables) ou {LootConfigPath} (Build Test Room) manquant.");
+                return false;
+            }
+            var inventorySo = new SerializedObject(root.AddComponent<InventoryManager>());
+            inventorySo.FindProperty("config").objectReferenceValue = config;
+            inventorySo.ApplyModifiedPropertiesWithoutUndo();
+            var containerSo = new SerializedObject(root.AddComponent<LootContainer>());
+            containerSo.FindProperty("displayName").stringValue = CorpseName;
+            containerSo.ApplyModifiedPropertiesWithoutUndo();
+            var corpseSo = new SerializedObject(root.AddComponent<LootableCorpse>());
+            corpseSo.FindProperty("table").objectReferenceValue = table;
+            corpseSo.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         static bool AddWeapon(GameObject root, Animator animator, WeaponData weapon)

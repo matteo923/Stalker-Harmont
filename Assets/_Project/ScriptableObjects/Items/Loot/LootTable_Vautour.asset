@@ -37,4 +37,8 @@ MonoBehaviour:
     chance: 0.3
     minAmount: 1
     maxAmount: 2
+  - item: {fileID: 11400000, guid: f78cd6aaa005cac4097329cff8785721, type: 2}
+    chance: 0.05
+    minAmount: 1
+    maxAmount: 1
   seed: 1301

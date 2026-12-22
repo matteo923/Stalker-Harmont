@@ -295,6 +295,9 @@ GameObject:
   - component: {fileID: 2529107713358360623}
   - component: {fileID: 4603147459143966613}
   - component: {fileID: 5409686730073484916}
+  - component: {fileID: 2050711938360822784}
+  - component: {fileID: 3963099472625570892}
+  - component: {fileID: 2565619345675806476}
   m_Layer: 12
   m_Name: NPC_Stalker
   m_TagString: Untagged
@@ -822,6 +825,49 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.BloodEffects
   config: {fileID: 11400000, guid: eb990a42b3b81f741b9ae5bf2588937c, type: 2}
+--- !u!114 &2050711938360822784
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d88b2734a3b05d842bd3430cb2bae319, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.InventoryManager
+  config: {fileID: 11400000, guid: 0d5edd5e702412646aa8d45832266683, type: 2}
+--- !u!114 &3963099472625570892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2aed093fc4ce882458a4ea5b9657fe9a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.LootContainer
+  displayName: Vautour
+  contents: []
+  promptFormat: Fouiller {0}
+  emptyPromptFormat: Fouiller {0} (vide)
+--- !u!114 &2565619345675806476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 448b8e5cd7ff95c499ac64c515bf4f33, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.LootableCorpse
+  table: {fileID: 11400000, guid: b7edebd52f6405a47ad0af275b9c2310, type: 2}
+  seed: 0
 --- !u!1 &4618375028056907856
 GameObject:
   m_ObjectHideFlags: 0

@@ -36,14 +36,15 @@ namespace Harmont.Editor
         {
             if (!AssetDatabase.IsValidFolder(LootFolder)) AssetDatabase.CreateFolder(ItemsFolder, "Loot");
 
-            // Pillard armé : surtout des munitions, parfois de quoi se soigner.
+            // Pillard armé : surtout des munitions, parfois de quoi se soigner, rarement un artefact commun.
             bool ok = Build("LootTable_Vautour", 1301,
                 new Line("Item_PistolAmmo", 0.7f, 4, 16),
                 new Line("Item_RifleAmmo", 0.35f, 5, 20),
                 new Line("Item_ShotgunShells", 0.25f, 2, 6),
                 new Line("Item_Bandage", 0.4f, 1, 2),
                 new Line("Item_Medkit", 0.1f, 1, 1),
-                new Line("Item_Scrap", 0.3f, 1, 2));
+                new Line("Item_Scrap", 0.3f, 1, 2),
+                new Line("Artifact_Goutte", 0.05f, 1, 1));
 
             // Civil : presque rien, quasiment pas de munitions.
             ok &= Build("LootTable_Civil", 1302,

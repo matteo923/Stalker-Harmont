@@ -15,6 +15,11 @@ namespace Harmont.Audio
         Shout,
         Gunshot,
         BulletImpact,
+        DryFire,
+        MagazineOut,
+        MagazineIn,
+        Chamber,
+        CasingDrop,
     }
 
     /// <summary>
@@ -56,6 +61,11 @@ namespace Harmont.Audio
                 PlaceholderSound.Shout => Shout(),
                 PlaceholderSound.Gunshot => Gunshot(),
                 PlaceholderSound.BulletImpact => BulletImpact(),
+                PlaceholderSound.CasingDrop => CasingDrop(),
+                PlaceholderSound.DryFire => Mechanism(0.12f, (0f, 2600f, 0.8f)),
+                PlaceholderSound.MagazineOut => Mechanism(0.25f, (0f, 1900f, 0.6f), (0.07f, 900f, 0.45f)),
+                PlaceholderSound.MagazineIn => Mechanism(0.25f, (0f, 750f, 0.6f), (0.05f, 1500f, 1f)),
+                PlaceholderSound.Chamber => Mechanism(0.35f, (0f, 1300f, 0.7f), (0.13f, 1000f, 1f)),
                 _ => new float[1],
             };
 
@@ -268,6 +278,42 @@ namespace Harmont.Audio
             return Normalize(data, 0.9f);
         }
 
+        // Douille de laiton : tintement clair, puis rebonds de plus en plus rapprochés et faibles.
+        static float[] CasingDrop()
+        {
+            var data = Buffer(0.6f);
+            float[] times = { 0f, 0.16f, 0.27f, 0.34f, 0.385f };
+            for (int b = 0; b < times.Length; b++)
+            {
+                float gain = Mathf.Pow(0.6f, b), detune = 1f + 0.03f * b;
+                for (int i = Mathf.RoundToInt(times[b] * SampleRate); i < data.Length; i++)
+                {
+                    float t = (float)i / SampleRate - times[b];
+                    data[i] += gain * Mathf.Clamp01(t / 0.0005f)
+                        * (0.6f * Mathf.Sin(TwoPi * 4300f * detune * t) * Mathf.Exp(-40f * t)
+                         + 0.4f * Mathf.Sin(TwoPi * 6900f * detune * t) * Mathf.Exp(-60f * t)
+                         + 0.2f * Mathf.Sin(TwoPi * 9700f * detune * t) * Mathf.Exp(-90f * t));
+                }
+            }
+            return Normalize(data, 0.8f);
+        }
+
+        /// <summary>Déclics d'un mécanisme d'acier : à chaque instant (s), choc bref et partiels à cette hauteur (Hz) et cette force.</summary>
+        static float[] Mechanism(float length, params (float time, float pitch, float gain)[] clicks)
+        {
+            var data = Buffer(length);
+            var rng = new System.Random(97);
+            foreach ((float time, float pitch, float gain) in clicks)
+                for (int i = Mathf.RoundToInt(time * SampleRate); i < data.Length; i++)
+                {
+                    float t = (float)i / SampleRate - time;
+                    data[i] += gain * (0.8f * Noise(rng) * Mathf.Exp(-350f * t)
+                        + 0.4f * Mathf.Sin(TwoPi * pitch * t) * Mathf.Exp(-70f * t)
+                        + 0.25f * Mathf.Sin(TwoPi * pitch * 2.37f * t) * Mathf.Exp(-110f * t));
+                }
+            return Normalize(data, 0.8f);
+        }
+
         /// <summary>Filtre résonant à deux pôles, gain proche de 1 à la fréquence centrale (Hz).</summary>
         static float Resonate(float input, float frequency, float bandwidth, ref float y1, ref float y2)
         {
@@ -325,6 +371,21 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Bullet Impact")]
         static void TestBulletImpact() => Play2D(PlaceholderSound.BulletImpact);
 
+        [UnityEditor.MenuItem(MenuRoot + "Dry Fire")]
+        static void TestDryFire() => Play2D(PlaceholderSound.DryFire);
+
+        [UnityEditor.MenuItem(MenuRoot + "Magazine Out")]
+        static void TestMagazineOut() => Play2D(PlaceholderSound.MagazineOut);
+
+        [UnityEditor.MenuItem(MenuRoot + "Magazine In")]
+        static void TestMagazineIn() => Play2D(PlaceholderSound.MagazineIn);
+
+        [UnityEditor.MenuItem(MenuRoot + "Chamber")]
+        static void TestChamber() => Play2D(PlaceholderSound.Chamber);
+
+        [UnityEditor.MenuItem(MenuRoot + "Casing Drop")]
+        static void TestCasingDrop() => Play2D(PlaceholderSound.CasingDrop);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
@@ -333,6 +394,11 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Shout", true)]
         [UnityEditor.MenuItem(MenuRoot + "Gunshot", true)]
         [UnityEditor.MenuItem(MenuRoot + "Bullet Impact", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Dry Fire", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Magazine Out", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Magazine In", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Chamber", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Casing Drop", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

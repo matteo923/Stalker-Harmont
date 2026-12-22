@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Harmont.Combat;
 using Harmont.Items;
 using Harmont.Player;
@@ -91,6 +92,8 @@ namespace Harmont.Tests
             float completedAt = -1f;
             void OnCompleted() => completedAt = Time.time;
             _weapon.ReloadCompleted += OnCompleted;
+            var sounds = new List<WeaponHandling>();
+            _player.GetComponentInChildren<WeaponHandlingAudio>().Played += sounds.Add;
             Assert.IsTrue(_weapon.TryReload(), "Le rechargement doit commencer.");
             float startedAt = Time.time;
 
@@ -110,6 +113,8 @@ namespace Harmont.Tests
             }
             _weapon.ReloadCompleted -= OnCompleted;
 
+            CollectionAssert.AreEqual(new[] { WeaponHandling.MagazineOut, WeaponHandling.MagazineIn, WeaponHandling.Chamber },
+                sounds, "Bruits du rechargement.");
             Assert.IsTrue(sawState, $"État {state} non joué par la couche UpperBody.");
             Assert.Greater(completedAt, 0f, "Rechargement jamais terminé.");
             float elapsed = completedAt - startedAt;
@@ -214,6 +219,22 @@ namespace Harmont.Tests
             Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(_layer).IsName(PlayerAnimator.PistolCarryState),
                 "Pistolet en main sans viser : pose de port (PistolCarry) attendue.");
             Assert.Greater(_playerAnimator.UpperBodyWeight, 0.95f, "La couche UpperBody doit tenir la pose de port.");
+        }
+
+        [UnityTest]
+        public IEnumerator Reload_InterruptedBySwitch_StopsSounds()
+        {
+            WeaponData pistol = _weapon.Slots[0];
+            if (_weapon.Weapon != pistol) Assert.IsTrue(_weapon.ToggleSlot(0));
+            Assert.IsTrue(_inventory.TryAdd(pistol.Ammo, pistol.MagazineSize));
+            yield return new WaitForSeconds(0.3f);
+            var sounds = new List<WeaponHandling>();
+            _player.GetComponentInChildren<WeaponHandlingAudio>().Played += sounds.Add;
+            Assert.IsTrue(_weapon.TryReload());
+            yield return new WaitForSeconds(0.7f);
+            Assert.IsTrue(_weapon.ToggleSlot(1));
+            yield return new WaitForSeconds(1.5f);
+            CollectionAssert.AreEqual(new[] { WeaponHandling.MagazineOut }, sounds, "Bruits joués après l'interruption.");
         }
 
         [UnityTest]

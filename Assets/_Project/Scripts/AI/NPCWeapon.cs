@@ -26,6 +26,8 @@ namespace Harmont.AI
         [SerializeField] Transform muzzle;
         [Tooltip("Son de tir, au bout du canon.")]
         [SerializeField] ShotAudio shotAudio;
+        [Tooltip("Douilles éjectées.")]
+        [SerializeField] CasingEjector casings;
         [Tooltip("Rotation de la main droite dans les clips Mixamo, écrite par Build NPC Stalker.")]
         [SerializeField] Quaternion clipCorrection = Quaternion.identity;
         [Tooltip("Repère de la main gauche dans l'os, écrit par Build NPC Stalker.")]
@@ -46,7 +48,7 @@ namespace Harmont.AI
         {
             _locomotion = GetComponent<NPCLocomotion>();
             _effects = GetComponent<ShotEffects>();
-            if (animator == null || weapon == null || model == null || muzzle == null || shotAudio == null)
+            if (animator == null || weapon == null || model == null || muzzle == null || shotAudio == null || casings == null)
             {
                 Debug.LogError("[NPCWeapon] Références manquantes (Tools/Harmont/Build NPC Stalker).", this);
                 enabled = false;
@@ -70,12 +72,13 @@ namespace Harmont.AI
             _hasWritten = false;
         }
 
-        /// <summary>Flash de bouche et son d'un coup.</summary>
+        /// <summary>Flash de bouche, son et douille d'un coup.</summary>
         public void PlayShot()
         {
             if (!isActiveAndEnabled) return;
             _effects.PlayFlash(muzzle, true); // pleine lumière : le brouillard éclairé cacherait le tireur
             shotAudio.Play(weapon);
+            casings.Eject(weapon, model);
         }
 
         /// <summary>Étincelles et marque de la balle au point touché.</summary>

@@ -51,6 +51,11 @@ namespace Harmont.Editor
             var hole = LoadOrCreateMaterial("M_BulletHole", unlitShader);
             SetAlphaBlend(hole, BuildHoleTexture(hole));
 
+            var casing = LoadOrCreateMaterial("M_Casing", Shader.Find("Universal Render Pipeline/Lit"));
+            casing.SetColor("_BaseColor", new Color(0.86f, 0.62f, 0.26f));
+            casing.SetFloat("_Metallic", 0.6f);
+            casing.SetFloat("_Smoothness", 0.6f);
+
             var config = AssetDatabase.LoadAssetAtPath<ShotEffectsConfig>(ConfigPath);
             if (config == null)
             {
@@ -60,6 +65,9 @@ namespace Harmont.Editor
             config.flashMaterial = flash;
             config.sparkMaterial = spark;
             config.decalMaterial = hole;
+            if (config.casingMaterial == null)
+                config.casingSurfaces = LayerMask.GetMask("Default", "Environment", "Interactable");
+            config.casingMaterial = casing;
             EditorUtility.SetDirty(config);
             AssetDatabase.SaveAssets();
             return config;

@@ -31,3 +31,24 @@ MonoBehaviour:
   decalSize: 0.08
   decalOffset: 0.004
   decalPoolSize: 64
+  impactClip: {fileID: 0}
+  impactVolume: 0.7
+  impactPitchJitter: 0.15
+  impactMinDistance: 2
+  impactMaxDistance: 40
+  impactSourcePoolSize: 6
+  casingMaterial: {fileID: 2100000, guid: 7775dbdf864f09749a3d1d19c6d62aa5, type: 2}
+  casingSurfaces:
+    serializedVersion: 2
+    m_Bits: 16897
+  casingScale: 1.4
+  casingVelocity: {x: 2, y: 1.6, z: 0.3}
+  casingVelocityJitter: {x: 0.5, y: 0.4, z: 0.4}
+  casingSpin: 1500
+  casingBounce: 0.35
+  casingMaxFall: 30
+  casingPoolSize: 40
+  casingClip: {fileID: 0}
+  casingVolume: 0.35
+  casingPitchJitter: 0.15
+  casingMaxDistance: 15

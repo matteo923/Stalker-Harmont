@@ -43,6 +43,8 @@ namespace Harmont.Editor
             public Vector3 SupportThumb;     // direction du pouce
             public Vector3 AimPosition;      // place en visée depuis l'épaule droite (droite, haut, avant)
             public float RecoilKick;         // recul de l'arme dans les mains (m)
+            public Vector3 CasingPort;       // fenêtre d'éjection (relevée sur le modèle), repère de l'arme (m)
+            public Vector2 CasingSize;       // rayon et longueur de la douille (m)
             public MagazineChange Magazine;  // échange de chargeur (s du clip, m, repère de l'arme)
         }
 
@@ -60,6 +62,7 @@ namespace Harmont.Editor
                 // Main gauche en coupe autour des doigts de la main droite.
                 SupportHand = new Vector3(-0.05f, -0.005f, -0.082f), SupportFingers = new Vector3(0.05f, -0.2f, 1f),
                 SupportThumb = Vector3.up, AimPosition = new Vector3(-0.08f, 0.1f, 0.45f), RecoilKick = 0.02f,
+                CasingPort = new Vector3(0.013f, 0.056f, 0.047f), CasingSize = new Vector2(0.005f, 0.018f), // 9x18
                 // Paume sous le talon, chargeur tiré dans l'axe de la poignée ; glissière ensuite (clip).
                 Magazine = new MagazineChange
                 {
@@ -80,6 +83,7 @@ namespace Harmont.Editor
                 // Paume sous le garde-main, doigts vers la droite, pouce vers le canon ; crosse à l'épaule.
                 SupportHand = new Vector3(-0.078f, 0.046f, 0.225f), SupportFingers = new Vector3(0.87f, 0f, 0.5f),
                 SupportThumb = new Vector3(-0.5f, 0f, 0.87f), AimPosition = new Vector3(0f, -0.09f, 0.36f), RecoilKick = 0.015f,
+                CasingPort = new Vector3(0.014f, 0.1f, 0.15f), CasingSize = new Vector2(0.005f, 0.0395f), // 5,45x39
                 // Main à gauche du chargeur, doigts devant ; il bascule vers l'avant pour sortir ; levier ensuite (clip).
                 Magazine = new MagazineChange
                 {
@@ -154,6 +158,8 @@ namespace Harmont.Editor
                 Quaternion.LookRotation(spec.SupportFingers, spec.SupportThumb).eulerAngles;
             so.FindProperty("aimPosition").vector3Value = spec.AimPosition;
             so.FindProperty("recoilKick").floatValue = spec.RecoilKick;
+            so.FindProperty("casingPort").vector3Value = spec.CasingPort;
+            so.FindProperty("casingSize").vector2Value = spec.CasingSize;
             so.FindProperty("magazineChange").boxedValue = spec.Magazine;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(weapon);

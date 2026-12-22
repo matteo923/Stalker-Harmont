@@ -74,6 +74,12 @@ namespace Harmont.Combat
         [SerializeField, Tooltip("Chargeur retiré, rangé puis remplacé pendant le clip de rechargement (MagazineSwap).")]
         MagazineChange magazineChange;
 
+        [Header("Douille (CasingEjector)")]
+        [SerializeField, Tooltip("Fenêtre d'éjection dans le repère de l'arme, en mètres.")]
+        Vector3 casingPort = new Vector3(0.015f, 0.05f, 0.05f);
+        [SerializeField, Tooltip("Rayon et longueur de la douille, en mètres (rayon nul : pas de douille).")]
+        Vector2 casingSize = new Vector2(0.005f, 0.018f);
+
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;
@@ -109,6 +115,8 @@ namespace Harmont.Combat
         public Vector3 AimPosition => aimPosition;
         public float RecoilKick => recoilKick;
         public MagazineChange MagazineChange => magazineChange;
+        public Vector3 CasingPort => casingPort;
+        public Vector2 CasingSize => casingSize;
 
         void OnValidate()
         {

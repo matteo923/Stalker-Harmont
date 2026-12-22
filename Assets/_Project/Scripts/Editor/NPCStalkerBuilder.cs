@@ -195,8 +195,13 @@ namespace Harmont.Editor
             ShotAudio audio = PlayerPrefabBuilder.AddShotAudio(muzzle, 1f);
 
             var effectsSo = new SerializedObject(root.AddComponent<ShotEffects>());
-            effectsSo.FindProperty("config").objectReferenceValue = ShotEffectsBuilder.Build();
+            ShotEffectsConfig shotConfig = ShotEffectsBuilder.Build();
+            effectsSo.FindProperty("config").objectReferenceValue = shotConfig;
             effectsSo.ApplyModifiedPropertiesWithoutUndo();
+            var casings = root.AddComponent<CasingEjector>();
+            var casingsSo = new SerializedObject(casings);
+            casingsSo.FindProperty("config").objectReferenceValue = shotConfig;
+            casingsSo.ApplyModifiedPropertiesWithoutUndo();
 
             var so = new SerializedObject(root.AddComponent<NPCWeapon>());
             so.FindProperty("animator").objectReferenceValue = animator;
@@ -204,6 +209,7 @@ namespace Harmont.Editor
             so.FindProperty("model").objectReferenceValue = model.transform;
             so.FindProperty("muzzle").objectReferenceValue = muzzle;
             so.FindProperty("shotAudio").objectReferenceValue = audio;
+            so.FindProperty("casings").objectReferenceValue = casings;
             so.FindProperty("clipCorrection").quaternionValue = clipGrip * Quaternion.Inverse(grip.WeaponRotation);
             so.FindProperty("leftHandFrame").quaternionValue = grip.LeftHandFrame;
             so.ApplyModifiedPropertiesWithoutUndo();

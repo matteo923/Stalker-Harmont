@@ -289,12 +289,28 @@ namespace Harmont.Editor
             SetReferences(shotEffects,
                 ("weapon", weaponController),
                 ("config", ShotEffectsBuilder.Build()));
+            var shotConfig = AssetDatabase.LoadAssetAtPath<ShotEffectsConfig>(ShotEffectsBuilder.ConfigPath);
 
             // Son de tir ; volume réduit : la bouche est près de l'oreille et une rafale superpose ses coups.
             SetReferences(AddShotAudio(muzzle, 0.6f), ("weapon", weaponController));
 
             // Modèles d'armes (gen_weapons.py) dans la main droite ; seul celui de l'arme en main est affiché.
             var weaponModels = root.AddComponent<WeaponModels>();
+            // Douilles éjectées par la fenêtre du modèle affiché.
+            SetReferences(root.AddComponent<CasingEjector>(),
+                ("weapon", weaponController), ("models", weaponModels), ("config", shotConfig));
+            // Clic à vide et bruits du rechargement, sur l'arme.
+            var handlingGo = new GameObject("WeaponHandling") { layer = playerLayer };
+            handlingGo.transform.SetParent(muzzle, false);
+            var handlingSource = handlingGo.AddComponent<AudioSource>();
+            handlingSource.playOnAwake = false;
+            handlingSource.spatialBlend = 1f;
+            handlingSource.volume = 0.6f;
+            handlingSource.minDistance = 3f; // caméra d'épaule
+            handlingSource.maxDistance = 25f;
+            handlingSource.dopplerLevel = 0f;
+            SetReferences(handlingGo.AddComponent<WeaponHandlingAudio>(),
+                ("weapon", weaponController), ("playerAnimator", playerAnimator));
             // Canon aligné sur le point visé et main gauche sur l'arme, après l'Animator.
             var aimRig = root.AddComponent<WeaponAimRig>();
             // Chargeur retiré, rangé et remplacé pendant le rechargement.

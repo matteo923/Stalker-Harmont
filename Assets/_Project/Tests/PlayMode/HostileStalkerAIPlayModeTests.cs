@@ -274,6 +274,7 @@ namespace Harmont.Tests
             Assert.IsTrue(fired, "ne tire pas");
             Assert.IsTrue(effects.IsFlashing, "pas de flash");
             Assert.IsTrue(weapon.ShotAudio.IsPlaying, "pas de son");
+            Assert.AreEqual(1, _npc.GetComponent<CasingEjector>().ActiveCount, "pas de douille");
             Vector3 toPlayer = player.transform.position + Vector3.up * 1.2f - weapon.Muzzle.position;
             float error = Vector3.Angle(weapon.Muzzle.forward, toPlayer);
             Debug.Log($"[Test] Canon à {error:0.0}° du joueur.");

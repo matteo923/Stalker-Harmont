@@ -77,6 +77,9 @@ namespace Harmont.Tests
             }
             yield return null;
             var weapon = _player.GetComponent<WeaponController>();
+            var casings = _player.GetComponent<CasingEjector>();
+            int landings = 0;
+            casings.Landed += _ => landings++;
             WeaponData pistol = weapon.Slots[0];
             Assert.IsNotNull(pistol.Balance, "Relancer Tools/Harmont/Build Weapons.");
             _balance = pistol.Balance;
@@ -109,6 +112,27 @@ namespace Harmont.Tests
                 Assert.AreEqual(pistol.Damage * multiplier, target.Last, 1e-3f, $"Multiplicateur {multiplier}.");
                 yield return new WaitForSeconds(pistol.SecondsPerShot + 0.05f);
             }
+
+            // Une douille par coup, au sol à la fin, dans le décor mais sans collider.
+            Assert.AreEqual(3, casings.ActiveCount, "Une douille par coup.");
+            float limit = Time.time + 4f;
+            while (casings.FlyingCount > 0 && Time.time < limit) yield return null;
+            Assert.AreEqual(0, casings.FlyingCount, "Douille jamais posée.");
+            Assert.AreEqual(0f, casings.Last.position.y, 0.02f, "Douille pas au sol.");
+            Assert.AreEqual(3, landings, "Un tintement par douille.");
+            Assert.IsNull(casings.Last.GetComponent<Collider>());
+
+            // Chargeur vidé : la détente suivante claque à vide.
+            var sounds = new System.Collections.Generic.List<WeaponHandling>();
+            _player.GetComponentInChildren<WeaponHandlingAudio>().Played += sounds.Add;
+            while (weapon.AmmoInMagazine > 0)
+            {
+                Assert.IsTrue(weapon.TryFire(), "Le coup doit partir.");
+                yield return new WaitForSeconds(pistol.SecondsPerShot + 0.05f);
+            }
+            Assert.IsEmpty(sounds, "Clic à vide avec des munitions.");
+            Assert.IsFalse(weapon.TryFire());
+            CollectionAssert.AreEqual(new[] { WeaponHandling.DryFire }, sounds);
         }
     }
 }

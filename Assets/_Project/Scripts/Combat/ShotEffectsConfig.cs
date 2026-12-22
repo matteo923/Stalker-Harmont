@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Harmont.Combat
 {
-    /// <summary>Réglages des effets de tir : flash de bouche, étincelles, marques et son d'impact (ShotEffects).</summary>
+    /// <summary>Réglages des effets de tir : flash de bouche, étincelles, marques et son d'impact (ShotEffects), douilles (CasingEjector).</summary>
     [CreateAssetMenu(menuName = "Harmont/Combat/Shot Effects", fileName = "ShotEffectsConfig")]
     public sealed class ShotEffectsConfig : ScriptableObject
     {
@@ -57,6 +57,33 @@ namespace Harmont.Combat
         public float impactMaxDistance = 40f;
         [Min(1), Tooltip("Sources en pool : la plus ancienne est reprise au-delà.")]
         public int impactSourcePoolSize = 6;
+
+        [Header("Douilles")]
+        [Tooltip("Matériau des douilles (laiton).")]
+        public Material casingMaterial;
+        [Tooltip("Surfaces où elles rebondissent.")]
+        public LayerMask casingSurfaces = 1;
+        [Min(0.1f), Tooltip("Grossissement par rapport à la taille réelle, pour rester visible à la troisième personne.")]
+        public float casingScale = 1.4f;
+        [Tooltip("Vitesse d'éjection dans le repère de l'arme (droite, haut, avant), en m/s.")]
+        public Vector3 casingVelocity = new Vector3(2f, 1.6f, 0.3f);
+        [Tooltip("Variation au hasard de cette vitesse, en m/s.")]
+        public Vector3 casingVelocityJitter = new Vector3(0.5f, 0.4f, 0.4f);
+        [Min(0f), Tooltip("Rotation maximale en vol, en degrés par seconde.")]
+        public float casingSpin = 1500f;
+        [Range(0f, 0.9f), Tooltip("Part de la vitesse rendue par un rebond.")]
+        public float casingBounce = 0.35f;
+        [Min(1f), Tooltip("Douille retirée si elle tombe de plus que cela sous le tireur, en mètres.")]
+        public float casingMaxFall = 30f;
+        [Min(1), Tooltip("Douilles en pool : la plus ancienne est reprise au-delà.")]
+        public int casingPoolSize = 40;
+        [Tooltip("Son d'une douille qui touche le sol (vide : son provisoire).")]
+        public AudioClip casingClip;
+        [Range(0f, 1f)] public float casingVolume = 0.35f;
+        [Range(0f, 0.5f), Tooltip("Variation au hasard de la hauteur d'une douille à l'autre.")]
+        public float casingPitchJitter = 0.15f;
+        [Min(0.1f), Tooltip("Distance où l'atténuation s'arrête, en mètres.")]
+        public float casingMaxDistance = 15f;
 
         void OnValidate()
         {

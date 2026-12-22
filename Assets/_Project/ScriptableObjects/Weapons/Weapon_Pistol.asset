@@ -22,6 +22,7 @@ MonoBehaviour:
   automatic: 0
   range: 40
   noiseRadius: 40
+  shotClip: {fileID: 0}
   magazineSize: 8
   reloadTime: 1.8
   ammo: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
@@ -46,3 +47,5 @@ MonoBehaviour:
     handEuler: {x: 10.553792, y: 11.309932, z: 2.1392164}
     pullOffset: {x: 0, y: -0.075, z: -0.014}
     pullEuler: {x: 0, y: 0, z: 0}
+  casingPort: {x: 0.013, y: 0.056, z: 0.047}
+  casingSize: {x: 0.005, y: 0.018}

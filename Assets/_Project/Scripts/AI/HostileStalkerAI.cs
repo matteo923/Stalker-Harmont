@@ -40,6 +40,7 @@ namespace Harmont.AI
     /// distances : il y court, s'y abrite, en sort d'un pas de côté pour tirer, y revient, et la quitte dès qu'elle ne
     /// le cache plus. Flee : presque mort, il lâche son arme et court loin du joueur ou du dernier bruit, sans jamais
     /// reprendre le combat ; le joueur qui l'achève perd de la morale. Mort (<see cref="NPCHealth"/>), il n'agit plus.
+    /// En escouade (<see cref="Squad"/>), il partage ses alertes et ne tire que si une place de tireur est libre.
     /// </summary>
     [RequireComponent(typeof(NPCLocomotion), typeof(NPCPerception))]
     public sealed class HostileStalkerAI : MonoBehaviour
@@ -127,6 +128,9 @@ namespace Harmont.AI
         /// <summary>Vrai s'il est arrivé à sa couverture et s'y cache.</summary>
         public bool IsInCover => _coverPhase == CoverPhase.Hide;
 
+        /// <summary>Son escouade, qui se déclare elle-même ; null s'il est seul.</summary>
+        public Squad Squad { get; internal set; }
+
         void Awake()
         {
             _locomotion = GetComponent<NPCLocomotion>();
@@ -187,7 +191,11 @@ namespace Harmont.AI
             if (State is HostileStalkerState.Patrol or HostileStalkerState.Alert)
             {
                 if (_perception.HasDetectedPlayer && _perception.CanSeePlayer) EnterCombat();
-                else if (TryGetClue(out Vector3 clue)) Investigate(clue);
+                else if (TryGetClue(out Vector3 clue))
+                {
+                    Investigate(clue);
+                    ShareAlert(clue);
+                }
             }
             switch (State)
             {
@@ -246,6 +254,20 @@ namespace Harmont.AI
             return true;
         }
 
+        void ShareAlert(Vector3 position)
+        {
+            if (Squad != null) Squad.ShareAlert(this, position);
+        }
+
+        /// <summary>Alerte transmise par l'escouade : il y va, sauf mort, au combat ou en fuite, et ne la retransmet pas.</summary>
+        public void ReceiveAlert(Vector3 position)
+        {
+            if (!isActiveAndEnabled || _health != null && _health.IsDead
+                || State is HostileStalkerState.Combat or HostileStalkerState.Flee) return;
+            _clueTime = Time.time; // prime sur ce qu'il a entendu jusque-là, dont le tir de l'allié qui la transmet
+            Investigate(position);
+        }
+
         void Investigate(Vector3 clue)
         {
             if (State == HostileStalkerState.Alert
@@ -301,6 +323,7 @@ namespace Harmont.AI
             _nextShotTime = Time.time + config.shoutToShotDelay;
             voice.PlayOneShot(config.shoutClip != null ? config.shoutClip : PlaceholderAudio.Get(PlaceholderSound.Shout));
             Shouted?.Invoke();
+            ShareAlert(_perception.LastSeenPosition.Value);
         }
 
         void UpdateCombat()
@@ -333,7 +356,13 @@ namespace Harmont.AI
             if (_coverPhase == CoverPhase.None) KeepDistance(distance, visible);
             Aim(distance);
             bool canFire = _coverPhase is CoverPhase.None or CoverPhase.Expose; // sinon le mur prendrait les balles
-            if (canFire && visible && _locomotion.IsAiming && distance <= config.maxCombatDistance && Time.time >= _nextShotTime) Fire();
+            canFire &= visible && _locomotion.IsAiming && distance <= config.maxCombatDistance;
+            if (!canFire)
+            {
+                if (Squad != null) Squad.ReleaseFire(this);
+            }
+            else if (Time.time >= _nextShotTime
+                && (Squad == null || Squad.TryClaimFire(this, config.squadMaxShooters))) Fire();
         }
 
         /// <summary>Choisit une couverture, puis alterne abri et sortie tant qu'elle le cache du joueur.</summary>
@@ -559,6 +588,7 @@ namespace Harmont.AI
             _locomotion.PlayFire();
             if (_weapon != null) _weapon.PlayShot();
             Fired?.Invoke();
+            ShareAlert(_targetPosition);
         }
 
         /// <summary>Lâche son arme et fuit l'auteur du dernier coup, à défaut le joueur combattu.</summary>

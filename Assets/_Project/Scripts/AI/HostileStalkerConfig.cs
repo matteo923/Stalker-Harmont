@@ -53,6 +53,10 @@ namespace Harmont.AI
         [Tooltip("Secondes de visée, arme épaulée, avant de pouvoir tirer.")]
         [Min(0f)] public float aimTime = 0.5f;
 
+        [Header("Combat : escouade")]
+        [Tooltip("Membres d'une même escouade (Squad) qui tirent en même temps, au plus.")]
+        [Min(1)] public int squadMaxShooters = 2;
+
         [Header("Fuite")]
         [Tooltip("En dessous de cette part de ses PV, il lâche son arme et fuit ; 0 : jamais.")]
         [Range(0f, 1f)] public float fleeHealthRatio = 0.2f;

@@ -27,6 +27,7 @@ namespace Harmont.Tests
     /// Combat : cri avant le premier tir, distances gardées, taux de coups au but selon que le joueur bouge ou non ;
     /// couverture : il s'y cache, en sort pour tirer et y revient, la quitte si elle ne cache plus ou si le joueur est parti.
     /// Fuite : sous 20 % de PV, arme lâchée, course loin du joueur, morale perdue par le joueur qui l'achève (lue dans l'overlay F1).
+    /// Escouade : un membre alerté alerte les autres ; deux tireurs au plus, la place d'un mort est reprise.
     /// </summary>
     public sealed class HostileStalkerAIPlayModeTests
     {
@@ -527,6 +528,92 @@ namespace Harmont.Tests
             Assert.AreEqual(HostileStalkerState.Flee, _ai.State);
             Hurt(health, 1000f, CreateOccupant()); // achevé par un autre que le joueur
             Assert.AreEqual(60f, moral.Score);
+        }
+
+        [UnityTest]
+        public IEnumerator Squad_AlertingOne_AlertsGroup()
+        {
+            HostileStalkerAI second = SpawnAlly(new Vector3(-4f, 0f, -4f)), third = SpawnAlly(new Vector3(4f, 0f, -4f));
+            HostileStalkerAI outsider = SpawnAlly(new Vector3(0f, 0f, -5f));
+            yield return null;
+            CreateSquad(_ai, second, third);
+
+            // Bruit à portée du premier seulement.
+            Vector3 noise = Origin + new Vector3(0f, 0f, 3f);
+            EventBus.Publish(new NoiseEmitted(noise, 4f));
+            yield return null;
+            yield return null;
+            foreach (HostileStalkerAI member in new[] { _ai, second, third })
+            {
+                Assert.AreEqual(HostileStalkerState.Alert, member.State);
+                Assert.AreEqual(noise, member.AlertPosition);
+            }
+            Assert.AreEqual(HostileStalkerState.Patrol, outsider.State, "alerté hors de l'escouade");
+            float start = second.transform.position.z;
+            yield return new WaitForSeconds(2f);
+            Assert.Greater(second.transform.position.z, start + 0.5f, "alerté mais immobile");
+        }
+
+        [UnityTest]
+        public IEnumerator Squad_TwoShootersAtMost_DeadOneIsReplaced()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 40f);
+            var playerHealth = player.GetComponent<PlayerHealth>();
+            playerHealth.Changed += value => { if (value < playerHealth.Max) playerHealth.Restore(playerHealth.Max); };
+            var members = new[]
+            {
+                _ai, SpawnAlly(new Vector3(-3f, 0f, 0f)), SpawnAlly(new Vector3(3f, 0f, 0f)), SpawnAlly(new Vector3(6f, 0f, 0f)),
+            };
+            yield return null;
+            Squad squad = CreateSquad(members);
+            var shots = new int[members.Length];
+            for (int i = 0; i < members.Length; i++)
+            {
+                int index = i;
+                members[i].Fired += () => shots[index]++;
+            }
+
+            // Tous en combat, avec assez de temps pour que chacun ait pu tirer.
+            float limit = Time.time + 15f;
+            while (!System.Array.TrueForAll(members, m => m.State == HostileStalkerState.Combat) && Time.time < limit)
+                yield return null;
+            Assert.IsTrue(System.Array.TrueForAll(members, m => m.State == HostileStalkerState.Combat), "groupe pas au combat");
+            limit = Time.time + 6f;
+            while (Time.time < limit)
+            {
+                yield return null;
+                Assert.LessOrEqual(squad.ShooterCount, 2);
+            }
+            Assert.AreEqual(2, System.Array.FindAll(shots, s => s > 0).Length, "deux tireurs attendus");
+
+            int dead = System.Array.FindIndex(shots, s => s > 0);
+            Hurt(members[dead].GetComponent<NPCHealth>(), 1000f, player);
+            limit = Time.time + 6f;
+            while (System.Array.FindAll(shots, s => s > 0).Length < 3 && Time.time < limit)
+            {
+                yield return null;
+                Assert.LessOrEqual(squad.ShooterCount, 2);
+            }
+            Assert.AreEqual(3, System.Array.FindAll(shots, s => s > 0).Length, "place du mort jamais reprise");
+        }
+
+        HostileStalkerAI SpawnAlly(Vector3 offset)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            GameObject ally = Object.Instantiate(prefab, Origin + offset, Quaternion.identity);
+            _objects.Add(ally.GetComponent<NPCWeapon>().Muzzle.parent.gameObject);
+            _objects.Add(ally);
+            ally.GetComponentInChildren<Animator>().cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            return ally.GetComponent<HostileStalkerAI>();
+        }
+
+        Squad CreateSquad(params HostileStalkerAI[] members)
+        {
+            var go = new GameObject("Squad");
+            _objects.Add(go);
+            var squad = go.AddComponent<Squad>();
+            squad.SetMembers(members);
+            return squad;
         }
 
         static void Hurt(NPCHealth health, float amount, GameObject source) =>

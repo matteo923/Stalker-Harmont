@@ -155,6 +155,7 @@ namespace Harmont.Editor
                 // Mort : arme lâchée, corps qui s’effondre.
                 if (RagdollBuilder.Add(root, animator) == null) return;
                 root.AddComponent<NPCDeath>();
+                SetBlood(root);
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
@@ -172,6 +173,13 @@ namespace Harmont.Editor
         }
 
         /// <summary>Pose l'AK-74 sous la main droite comme Build Player (modèle en pose en T, à l'origine) ; faux s'il manque.</summary>
+        static void SetBlood(GameObject root)
+        {
+            var so = new SerializedObject(root.AddComponent<BloodEffects>());
+            so.FindProperty("config").objectReferenceValue = BloodBuilder.Build();
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         static bool AddWeapon(GameObject root, Animator animator, WeaponData weapon)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabBuilder.RifleModelPath);

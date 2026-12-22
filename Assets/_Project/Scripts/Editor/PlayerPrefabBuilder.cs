@@ -329,6 +329,7 @@ namespace Harmont.Editor
 
             // Mort : le corps s’effondre et lâche une copie de l’arme.
             SetReferences(playerAnimator, ("ragdoll", RagdollBuilder.Add(root, animator)), ("weaponModels", weaponModels));
+            SetReferences(root.AddComponent<BloodEffects>(), ("config", BloodBuilder.Build()));
 
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();

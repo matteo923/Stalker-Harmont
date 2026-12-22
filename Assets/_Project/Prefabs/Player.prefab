@@ -491,6 +491,7 @@ GameObject:
   - component: {fileID: 7771928326073277791}
   - component: {fileID: 9029481553066159238}
   - component: {fileID: 1058416110923153871}
+  - component: {fileID: 3861819638118952193}
   - component: {fileID: 5142569890844805740}
   m_Layer: 8
   m_Name: Player
@@ -1197,6 +1198,19 @@ MonoBehaviour:
     buckle: 0
     leg: 1
     ballDrop: 0
+--- !u!114 &3861819638118952193
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15b6613af6d21f24bae3e4d2d3038ace, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.BloodEffects
+  config: {fileID: 11400000, guid: eb990a42b3b81f741b9ae5bf2588937c, type: 2}
 --- !u!114 &5142569890844805740
 MonoBehaviour:
   m_ObjectHideFlags: 0

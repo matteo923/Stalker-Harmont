@@ -43,9 +43,13 @@ namespace Harmont.Combat
             public float ballDrop;
         }
 
+        /// <summary>Indice du buste dans <see cref="Parts"/> (ordre de RagdollBuilder).</summary>
+        public const int ChestPart = 2;
+
         const float MaxStep = 0.01f;            // s, pas de la physique en temps réel
         const float MaxFrame = 0.05f;           // s, image longue : la chute ralentit au lieu de sauter
         const float MinFallDuration = 0.8f;     // s, avant de pouvoir être immobile
+        const float MinCutDuration = 1.5f;      // s simulées avant de pouvoir écourter la chute : le corps est au sol
         const float SettleTime = 0.25f;         // s d'immobilité
         const float MaxInheritedSpeed = 8f;     // m/s ; au-delà : téléportation, sans élan
         const float MaxInheritedSpin = 8f;      // rad/s
@@ -74,7 +78,7 @@ namespace Harmont.Combat
         PhysicsMaterial _legMaterial; // jambes peu adhérentes : les pieds glissent au lieu de rester plantés sous le corps
         bool _realtime, _ownsSimulation;
         SimulationMode _simulationMode;
-        float _time, _still;
+        float _time, _realTime, _still;
 
         /// <summary>Vrai de <see cref="Collapse"/> à <see cref="StandUp"/>.</summary>
         public bool IsActive { get; private set; }
@@ -127,7 +131,7 @@ namespace Harmont.Combat
             IsActive = true;
             IsSettled = false;
             _realtime = realtime;
-            _time = _still = 0f;
+            _time = _realTime = _still = 0f;
             animator.enabled = false;
             foreach (SkinnedMeshRenderer skin in _skins) skin.updateWhenOffscreen = true; // le corps quitte ses limites
 
@@ -290,13 +294,36 @@ namespace Harmont.Combat
             return Quaternion.Inverse(space) * Quaternion.Inverse(target) * start * space;
         }
 
+        /// <summary>Trajet d’une balle, de son tireur au point touché ; faux pour tout autre coup.</summary>
+        public static bool TryGetShotDirection(in DamageInfo hit, out Vector3 direction)
+        {
+            direction = Vector3.zero;
+            if (hit.type != DamageType.Physical || hit.source == null) return false;
+            direction = hit.point - (hit.source.transform.position + Vector3.up * ShoulderHeight);
+            if (direction.sqrMagnitude < 0.01f) return false;
+            direction.Normalize();
+            return true;
+        }
+
+        /// <summary>Os du membre le plus proche d’un point, physique active ou non.</summary>
+        public Transform NearestBone(Vector3 point)
+        {
+            Transform nearest = transform;
+            float best = float.PositiveInfinity;
+            foreach (Part part in parts)
+            {
+                float distance = (part.bone.position + part.bone.rotation * part.frame * part.center - point).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = part.bone;
+            }
+            return nearest;
+        }
+
         /// <summary>Balle : pousse le membre touché, le buste pour ce que ce membre ne peut encaisser.</summary>
         void Push(in DamageInfo hit)
         {
-            if (hit.type != DamageType.Physical || hit.source == null || config.hitImpulse <= 0f) return;
-            Vector3 direction = hit.point - (hit.source.transform.position + Vector3.up * ShoulderHeight);
-            if (direction.sqrMagnitude < 0.01f) return;
-            direction.Normalize();
+            if (config.hitImpulse <= 0f || !TryGetShotDirection(hit, out Vector3 direction)) return;
 
             int struck = 0;
             float nearest = float.PositiveInfinity;
@@ -356,6 +383,7 @@ namespace Harmont.Combat
                 _simulationMode = Physics.simulationMode;
                 Physics.simulationMode = SimulationMode.Script;
             }
+            _realTime += Time.unscaledDeltaTime; // l’écran de mort, lui, n’attend pas les images longues
             float frame = Mathf.Min(Time.unscaledDeltaTime, MaxFrame);
             int steps = Mathf.Max(1, Mathf.CeilToInt(frame / MaxStep));
             for (int i = 0; i < steps && frame > 0f; i++)
@@ -380,7 +408,8 @@ namespace Harmont.Combat
             float fastest = 0f;
             foreach (Rigidbody body in _bodies) fastest = Mathf.Max(fastest, body.linearVelocity.magnitude);
             _still = fastest < config.settleSpeed ? _still + step : 0f;
-            IsSettled = _time >= MinFallDuration && _still >= SettleTime || _time >= config.maxFallDuration;
+            IsSettled = _time >= MinFallDuration && _still >= SettleTime || _time >= config.maxFallDuration
+                || _realTime >= config.maxFallDuration && _time >= MinCutDuration;
         }
 
         /// <summary>Vitesse de chaque membre, relevée sur la pose affichée.</summary>

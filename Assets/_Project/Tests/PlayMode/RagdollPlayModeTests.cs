@@ -15,7 +15,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Effondrement physique du prefab NPC_Stalker : au coup mortel, il lâche son arme, s'écroule sans traverser le sol
-    /// ni se disloquer, s'immobilise, et son cadavre ne barre pas le passage. La mort du joueur est dans
+    /// ni se disloquer, s'immobilise, et son cadavre ne barre pas le passage ; les balles le font saigner (BloodEffects). La mort du joueur est dans
     /// HitDeathPlayModeTests.
     /// </summary>
     public sealed class RagdollPlayModeTests
@@ -149,6 +149,31 @@ namespace Harmont.Tests
             }
             Assert.Greater(_walker.transform.position.x, body.x + 1.5f, "bloqué par le cadavre");
             Assert.Less(highest, 0.15f, "monte sur le cadavre");
+        }
+
+        [UnityTest]
+        public IEnumerator Bullets_DrawBlood_ThenPoolSpreads()
+        {
+            var blood = _npc.GetComponent<BloodEffects>();
+            _health.TakeDamage(new DamageInfo(1f, DamageType.Gravity, _shooter, Origin + Vector3.up));
+            Assert.AreEqual(0, blood.StainCount, "seules les balles font saigner");
+
+            _health.TakeDamage(new DamageInfo(1f, DamageType.Physical, _shooter, Origin + new Vector3(0f, 1.25f, 0.15f)));
+            Assert.AreEqual(1, blood.StainCount, "tache sur le corps");
+            Assert.Greater(blood.SplatCount, 0, "éclaboussures au sol");
+            Assert.Greater(blood.DropCount, 0, "gouttes");
+            var stain = _npc.GetComponentInChildren<UnityEngine.Rendering.Universal.DecalProjector>();
+            Assert.IsNotNull(stain, "la tache doit être portée par un os");
+            Assert.IsTrue(_ragdoll.Parts.Any(p => p.bone == stain.transform.parent));
+            yield return new WaitForSeconds(1f);
+            Assert.AreEqual(0f, blood.PoolDiameter, "flaque avant la mort");
+
+            Shoot(1.25f);
+            yield return WaitSettled();
+            float early = blood.PoolDiameter;
+            Assert.Greater(early, 0f, "pas de flaque sous le cadavre");
+            yield return new WaitForSeconds(1.5f);
+            Assert.Greater(blood.PoolDiameter, early, "la flaque ne s’étend pas");
         }
 
         [UnityTest]

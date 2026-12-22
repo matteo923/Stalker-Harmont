@@ -116,7 +116,11 @@ namespace Harmont.Tests
             Transform hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
             Assert.Greater(hips.position.y, StandingHipsHeight, "Debout avant la mort.");
 
-            _health.TakeDamage(new DamageInfo(_health.Max, DamageType.Physical));
+            // Balle venue de face.
+            _health.TakeDamage(new DamageInfo(_health.Max, DamageType.Physical, _systems,
+                _player.transform.position + new Vector3(0f, 1.3f, 0.15f)));
+            var blood = _player.GetComponent<BloodEffects>();
+            Assert.Greater(blood.StainCount, 0, "Le joueur touché saigne.");
             float diedAt = Time.realtimeSinceStartup;
             yield return null;
             Assert.AreEqual(GameState.Dead, gameState.Current);
@@ -164,6 +168,9 @@ namespace Harmont.Tests
             Assert.AreEqual(GameState.Playing, gameState.Current, "Reprendre doit repasser en Playing.");
             Assert.IsFalse(playerAnimator.IsDead);
             Assert.IsFalse(ragdoll.IsActive);
+            Assert.AreEqual(0, blood.StainCount + blood.SplatCount, "Reprendre efface le sang.");
+            Assert.AreEqual(0f, blood.PoolDiameter);
+            Assert.IsEmpty(_player.GetComponentsInChildren<UnityEngine.Rendering.Universal.DecalProjector>());
             Assert.IsEmpty(_player.GetComponentsInChildren<Joint>(), "Articulations restantes.");
             Assert.IsTrue(_animator.enabled);
             Assert.IsTrue(_player.GetComponent<CharacterController>().enabled, "Le joueur doit pouvoir marcher.");

@@ -24,6 +24,7 @@ namespace Harmont.Editor
         const string RendererPath = SettingsFolder + "/Harmont_URP_Renderer.asset";
         const string VolumetricFogShaderPath = "Assets/_Project/Shaders/VolumetricFog.shader";
         const float ShadowDistance = 40f;
+        const float DecalDistance = 60f;
         static readonly string PostProcessDataPath =
             UniversalRenderPipelineAsset.packagePath + "/Runtime/Data/PostProcessData.asset";
 
@@ -70,6 +71,7 @@ namespace Harmont.Editor
             if (renderer.postProcessData == null)
                 renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(PostProcessDataPath);
             AddVolumetricFog(renderer);
+            AddDecals(renderer);
             EditorUtility.SetDirty(renderer);
         }
 
@@ -89,7 +91,33 @@ namespace Harmont.Editor
             fog.SetActive(true);
             EditorUtility.SetDirty(fog);
 
-            // Table des identifiants locaux tenue par URP pour retrouver chaque feature.
+            UpdateFeatureMap(renderer);
+        }
+
+        // Décalques (sang) : dessinés après l’opaque, sans prépasse de normales.
+        static void AddDecals(UniversalRendererData renderer)
+        {
+            var decals = renderer.rendererFeatures.Find(f => f is DecalRendererFeature) as DecalRendererFeature;
+            if (decals == null)
+            {
+                decals = ScriptableObject.CreateInstance<DecalRendererFeature>();
+                decals.name = "Decals";
+                AssetDatabase.AddObjectToAsset(decals, renderer);
+                renderer.rendererFeatures.Add(decals);
+            }
+
+            var so = new SerializedObject(decals);
+            so.FindProperty("m_Settings.technique").intValue = 2; // ScreenSpace (énumération interne à URP)
+            so.FindProperty("m_Settings.maxDrawDistance").floatValue = DecalDistance;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            decals.SetActive(true);
+            EditorUtility.SetDirty(decals);
+            UpdateFeatureMap(renderer);
+        }
+
+        // Table des identifiants locaux tenue par URP pour retrouver chaque feature.
+        static void UpdateFeatureMap(UniversalRendererData renderer)
+        {
             var so = new SerializedObject(renderer);
             SerializedProperty map = so.FindProperty("m_RendererFeatureMap");
             map.arraySize = renderer.rendererFeatures.Count;

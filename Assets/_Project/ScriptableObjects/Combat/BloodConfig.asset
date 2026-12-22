@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8220e490043fe446ab843905fef2ebc, type: 3}
+  m_Name: BloodConfig
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.BloodConfig
+  sprayMaterial: {fileID: 2100000, guid: 0f9bb25519b7d6e4cb05571310b767dd, type: 2}
+  dropsPerHit: 45
+  dropSpeed: {x: 1, y: 5}
+  dropLifetime: {x: 0.25, y: 0.6}
+  dropSize: {x: 0.018, y: 0.055}
+  backSpray: 0.25
+  splatMaterials:
+  - {fileID: 2100000, guid: 02bbac6db79017148b34afabe14fa9bb, type: 2}
+  - {fileID: 2100000, guid: c220f511f3f6ffd4899f7a72fbaa6be6, type: 2}
+  - {fileID: 2100000, guid: d47374fbc17b3a14184e933f43c1927c, type: 2}
+  - {fileID: 2100000, guid: 5ca01d1274154dc4a93ded393ab13afe, type: 2}
+  splatsPerHit: 5
+  splatSize: {x: 0.25, y: 0.9}
+  splatSpread: 35
+  splatRange: 2.2
+  splatPoolSize: 30
+  surfaces:
+    serializedVersion: 2
+    m_Bits: 16897
+  stainMaterial: {fileID: 2100000, guid: 239a97afd90c7374381950ef3f0f5743, type: 2}
+  stainSize: {x: 0.18, y: 0.48}
+  stainDuration: 4
+  stainPoolSize: 8
+  poolMaterial: {fileID: 2100000, guid: 5c9e496ac8dd62544bd62b45c63780b6, type: 2}
+  poolSize: {x: 0.9, y: 1.4}
+  poolDelay: 0.7
+  poolDuration: 9
+  drawDistance: 40

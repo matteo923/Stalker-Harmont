@@ -100,11 +100,11 @@ namespace Harmont.Combat
             _flashEndTime = Time.time + config.flashDuration;
         }
 
-        /// <summary>Étincelles, son, et marque si la surface est fixe, au point touché.</summary>
+        /// <summary>Étincelles (sauf sur un corps qui saigne), son, et marque si la surface est fixe, au point touché.</summary>
         public void PlayImpact(RaycastHit hit)
         {
             if (_sparks == null) return;
-            EmitSparks(hit.point, hit.normal);
+            if (hit.collider.GetComponentInParent<BloodEffects>() == null) EmitSparks(hit.point, hit.normal); // sinon, du sang
             PlayImpactSound(hit.point);
             if (hit.rigidbody == null && hit.collider.GetComponentInParent<IDamageable>() == null)
                 PlaceDecal(hit.point, hit.normal);

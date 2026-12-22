@@ -293,6 +293,7 @@ GameObject:
   - component: {fileID: 3384280009715399667}
   - component: {fileID: 2529107713358360623}
   - component: {fileID: 4603147459143966613}
+  - component: {fileID: 5409686730073484916}
   m_Layer: 12
   m_Name: NPC_Stalker
   m_TagString: Untagged
@@ -791,6 +792,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ed09b1dc88c21ee459d0552222a1277f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.NPCDeath
+--- !u!114 &5409686730073484916
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15b6613af6d21f24bae3e4d2d3038ace, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.BloodEffects
+  config: {fileID: 11400000, guid: eb990a42b3b81f741b9ae5bf2588937c, type: 2}
 --- !u!1 &6589836199877330054
 GameObject:
   m_ObjectHideFlags: 0

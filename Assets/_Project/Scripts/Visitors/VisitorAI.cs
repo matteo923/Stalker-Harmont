@@ -51,11 +51,15 @@ namespace Harmont.Visitors
     /// vers l'extérieur et cessent d'apparaître, puis il reste inactif le temps de la répulsion. Une poursuite
     /// prend fin (comme s'il avait été semé) : ensuite il reprend le guet si la morale le demande, sinon disparaît.
     /// Un déclencheur (couche Ignore Raycast) créé au réveil permet à la décharge de le toucher.
+    /// Balles (<see cref="IDamageable"/>, dégâts Physical) : aucune blessure ; visible, il se disperse
+    /// <see cref="VisitorConfig.bulletDisperseTime"/> s (arrêté, contact rompu, balles suivantes sans effet), puis
+    /// se reforme et reprend ce qu'il faisait. La zone touchée est un collider plein (couche Ignore Raycast) qui
+    /// n'entre en collision avec rien.
     /// L'agent est désactivé dans le prefab et activé seulement une fois posé sur le NavMesh.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(ParticleSystem))]
     [DisallowMultipleComponent]
-    public sealed class VisitorAI : MonoBehaviour, IRepellable
+    public sealed class VisitorAI : MonoBehaviour, IRepellable, IDamageable
     {
         [SerializeField] VisitorConfig config;
 
@@ -109,6 +113,13 @@ namespace Harmont.Visitors
         float _repelEnd;
         ParticleSystem.Particle[] _scatterBuffer;
 
+        CapsuleCollider _bulletHitbox;
+        VisitorVisualController _visual;
+        bool _dispersed;
+        float _disperseEnd;
+        bool _reforming;
+        float _spread;
+
         /// <summary>État courant.</summary>
         public VisitorState State => _state;
 
@@ -149,6 +160,9 @@ namespace Harmont.Visitors
         /// <summary>Vrai tant qu'il est repoussé par une décharge (recul puis inactivité).</summary>
         public bool IsRepelled => _state == VisitorState.Repelled;
 
+        /// <summary>Vrai tant qu'une balle le tient dispersé (arrêté, sans contact).</summary>
+        public bool IsDispersed => _dispersed;
+
         /// <summary>Identifiant du ralentissement posé sur le PlayerMotor au contact.</summary>
         public static string ContactModifierId => ContactModifier;
 
@@ -176,7 +190,9 @@ namespace Harmont.Visitors
             _defaultStoppingDistance = _agent.stoppingDistance;
             _agent.enabled = false;
             _path = new NavMeshPath();
+            _visual = GetComponent<VisitorVisualController>();
             CreateRepelHitbox();
+            CreateBulletHitbox();
         }
 
         /// <summary>Déclencheur enfant que la décharge (OverlapSphere) touche ; hors des rayons par défaut.</summary>
@@ -189,6 +205,22 @@ namespace Harmont.Visitors
             hitbox.radius = config != null ? config.repelHitRadius : 0.6f;
             hitbox.height = config != null ? config.repelHitHeight : 1.9f;
             hitbox.center = Vector3.up * hitbox.height * 0.5f;
+        }
+
+        /// <summary>
+        /// Collider plein que touchent les tirs (ils ignorent les déclencheurs) : actif seulement quand il est
+        /// visible et formé, sans collision avec aucune couche (le joueur et les boulons le traversent).
+        /// </summary>
+        void CreateBulletHitbox()
+        {
+            var go = new GameObject("BulletHitbox") { layer = IgnoreRaycastLayer };
+            go.transform.SetParent(transform, false);
+            _bulletHitbox = go.AddComponent<CapsuleCollider>();
+            _bulletHitbox.enabled = false;
+            _bulletHitbox.excludeLayers = ~0;
+            _bulletHitbox.radius = config != null ? config.bulletHitRadius : 0.4f;
+            _bulletHitbox.height = config != null ? config.repelHitHeight : 1.9f;
+            _bulletHitbox.center = Vector3.up * _bulletHitbox.height * 0.5f;
         }
 
         void Start()
@@ -223,6 +255,16 @@ namespace Harmont.Visitors
 
         void Update()
         {
+            if (_dispersed && Time.time >= _disperseEnd) EndDispersion();
+            // Dispersé, il ne fait rien : la balle ne fait que le retarder.
+            if (!_dispersed) TickState();
+            if (_dispersed || _reforming) TickSpread(Time.deltaTime);
+            _bulletHitbox.enabled = CanBeDispersed;
+            if (config != null) TickContact(Time.deltaTime);
+        }
+
+        void TickState()
+        {
             switch (_state)
             {
                 case VisitorState.Passive: TickPassive(); break;
@@ -231,7 +273,6 @@ namespace Harmont.Visitors
                 case VisitorState.Dissipating: TickDissipating(); break;
                 case VisitorState.Repelled: TickRepelled(); break;
             }
-            if (config != null) TickContact(Time.deltaTime);
         }
 
         /// <summary>Comportement associé à un état de morale.</summary>
@@ -256,6 +297,8 @@ namespace Harmont.Visitors
 
         void OnDisable()
         {
+            CancelDispersion();
+            if (_bulletHitbox != null) _bulletHitbox.enabled = false;
             SetContact(false);
             if (_muffle > 0f) ApplyMuffle(0f);
         }
@@ -330,6 +373,7 @@ namespace Harmont.Visitors
 
         void EnterState(VisitorState next)
         {
+            CancelDispersion();
             if (next != VisitorState.Observing) StopListening();
             _state = next;
             switch (next)
@@ -569,6 +613,7 @@ namespace Harmont.Visitors
 
         void BeginObserveFade()
         {
+            CancelDispersion();
             _particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             _observePhase = ObservePhase.Fading;
             _observeTimer = Time.time + config.dissipateTimeout;
@@ -929,6 +974,7 @@ namespace Harmont.Visitors
                            || (_state == VisitorState.Observing && _observePhase != ObservePhase.Hidden);
             if (!visible) return;
 
+            CancelDispersion();
             if (_state == VisitorState.Aggressive) _shaken = true; // la poursuite ne reprendra pas
             StopListening();
             _inReach = false;
@@ -990,6 +1036,88 @@ namespace Harmont.Visitors
             // Inactivité finie : guet si la morale le demande, sinon il disparaît (jamais de reprise de poursuite).
             _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             EnterState(DesiredState() == VisitorState.Observing ? VisitorState.Observing : VisitorState.Gone);
+        }
+
+        // ---------- Balles ----------
+
+        /// <summary>Vrai si une balle peut le disperser : visible (traversée, apparition, poursuite) et formé.</summary>
+        bool CanBeDispersed => config != null && !_dispersed
+                               && (_state == VisitorState.Passive || _state == VisitorState.Aggressive || IsStaring);
+
+        /// <summary>
+        /// Balle (dégâts Physical) : aucune blessure, il se disperse un instant puis se reforme et reprend son
+        /// comportement. Les autres types de dégâts sont sans effet.
+        /// </summary>
+        public void TakeDamage(in DamageInfo info)
+        {
+            if (info.type != DamageType.Physical || !isActiveAndEnabled || !CanBeDispersed) return;
+            _dispersed = true;
+            _reforming = false;
+            _disperseEnd = Time.time + config.bulletDisperseTime;
+            _bulletHitbox.enabled = false;
+            _inReach = false;
+            SetContact(false);
+            if (_agent.enabled && _agent.isOnNavMesh)
+            {
+                _agent.isStopped = true;
+                _agent.velocity = Vector3.zero;
+            }
+            _particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (_visual != null) _visual.CondensationPaused = true;
+        }
+
+        /// <summary>Fin de la dispersion : il reprend sa route, ses poussières reviennent en place.</summary>
+        void EndDispersion()
+        {
+            _dispersed = false;
+            _reforming = true;
+            if (_agent.enabled && _agent.isOnNavMesh) _agent.isStopped = false;
+        }
+
+        /// <summary>
+        /// Écarte les poussières du centre (vite puis tenues), ou les ramène d'autant ; une fois revenues,
+        /// l'émission et l'attraction vers la silhouette reprennent.
+        /// </summary>
+        void TickSpread(float dt)
+        {
+            float goal = _dispersed ? 1f : 0f;
+            float time = _dispersed ? config.bulletDisperseTime * 0.5f : config.bulletReformTime;
+            float spread = Mathf.MoveTowards(_spread, goal, dt / time);
+            MoveDust((spread - _spread) * config.bulletScatterDistance);
+            _spread = spread;
+            if (!_reforming || _spread > 0f) return;
+            CancelDispersion();
+            _particles.Play(true);
+        }
+
+        /// <summary>Déplace chaque poussière de <paramref name="offset"/> m en s'éloignant du centre du nuage.</summary>
+        void MoveDust(float offset)
+        {
+            int count = _particles.particleCount;
+            if (count == 0 || offset == 0f) return;
+            if (_scatterBuffer == null || _scatterBuffer.Length < count)
+                _scatterBuffer = new ParticleSystem.Particle[count];
+            count = _particles.GetParticles(_scatterBuffer, count);
+            Vector3 center = Vector3.up * config.repelHitHeight * 0.5f;
+            if (_particles.main.simulationSpace != ParticleSystemSimulationSpace.Local) center += transform.position;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 outward = _scatterBuffer[i].position - center;
+                float distance = outward.magnitude;
+                if (distance < 1e-3f) continue;
+                // Au retour, jamais au-delà du centre.
+                _scatterBuffer[i].position += outward * (Mathf.Max(offset, -distance) / distance);
+            }
+            _particles.SetParticles(_scatterBuffer, count);
+        }
+
+        /// <summary>Oublie la dispersion en cours sans relancer l'émission (l'appelant décide de la suite du nuage).</summary>
+        void CancelDispersion()
+        {
+            _dispersed = false;
+            _reforming = false;
+            _spread = 0f;
+            if (_visual != null) _visual.CondensationPaused = false;
         }
 
         // ---------- Dissipating ----------

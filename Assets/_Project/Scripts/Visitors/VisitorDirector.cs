@@ -194,7 +194,7 @@ namespace Harmont.Visitors
 
         /// <summary>
         /// Vrai si le joueur verrait ce point (au sol) : dans le champ de la caméra, marge comprise, et non masqué.
-        /// Sondé à plusieurs hauteurs d'homme ; le corps du joueur ne masque rien.
+        /// Sondé à plusieurs hauteurs d'homme ; le corps du joueur et le nuage d'un Visiteur ne masquent rien.
         /// </summary>
         public bool IsSeen(Camera cam, Vector3 groundPoint)
         {
@@ -208,7 +208,8 @@ namespace Harmont.Visitors
                     continue;
                 if (!Physics.Linecast(eye, p, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
                     return true;
-                if (hit.collider.GetComponentInParent<PlayerMotor>() != null)
+                if (hit.collider.GetComponentInParent<PlayerMotor>() != null
+                    || hit.collider.GetComponentInParent<VisitorAI>() != null)
                     return true;
             }
             return false;

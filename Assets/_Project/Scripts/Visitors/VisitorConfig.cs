@@ -126,6 +126,16 @@ namespace Harmont.Visitors
         [Min(0.1f)] public float repelHitRadius = 0.6f;
         [Min(0.2f)] public float repelHitHeight = 1.9f;
 
+        [Header("Balles")]
+        [Tooltip("Durée (s) pendant laquelle une balle le disperse : arrêté, sans contact, insensible aux balles suivantes.")]
+        [Min(0.05f)] public float bulletDisperseTime = 0.3f;
+        [Tooltip("Durée (s) que mettent ensuite les poussières à revenir en place (il agit déjà).")]
+        [Min(0.02f)] public float bulletReformTime = 0.25f;
+        [Tooltip("Distance (m) dont les poussières s'écartent sous l'impact.")]
+        [Min(0f)] public float bulletScatterDistance = 0.8f;
+        [Tooltip("Rayon (m) de la zone que les balles touchent (même hauteur que celle de l'Éclat).")]
+        [Min(0.1f)] public float bulletHitRadius = 0.4f;
+
         [Header("Directeur d'apparitions")]
         [Tooltip("Intervalle (s) entre deux décisions du directeur.")]
         [Min(0.1f)] public float directorTickInterval = 2f;

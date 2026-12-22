@@ -18,7 +18,7 @@ namespace Harmont.Tests
     /// Tests PlayMode dans la cour Test_Visitor (générée par Build Visitor Test) : le Visiteur y est actif ;
     /// à morale moyenne, un bruit le fait apparaître dans le champ et fixer le joueur ; un changement de
     /// morale en cours de partie (curseur F1) bascule aussitôt son comportement ; état selon chaque tranche de morale,
-    /// porte ouverte refermée au calme (laissée en poursuite), poursuite, barrage, contact et répulsion par l'Éclat.
+    /// porte ouverte refermée au calme (laissée en poursuite), poursuite, barrage, contact, répulsion par l'Éclat, balles.
     /// </summary>
     public sealed class VisitorYardPlayModeTests
     {
@@ -471,6 +471,109 @@ namespace Harmont.Tests
             elapsed = 0f;
             while (elapsed < eclat.Repulse.duration + 2f && _visitor != null) { elapsed += Time.deltaTime; yield return null; }
             Assert.IsTrue(_visitor == null, "Morale basse : la poursuite est finie, il disparaît sans reprendre.");
+        }
+
+        /// <summary>
+        /// Un vrai tir du pistolet en poursuite : dispersé et arrêté 0,3 s, balles suivantes au travers, puis il se
+        /// reforme et reprend la poursuite.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Bullet_DuringChase_OnlyDelays()
+        {
+            var weapon = Object.FindAnyObjectByType<Harmont.Combat.WeaponController>();
+            var motor = Object.FindAnyObjectByType<Harmont.Player.PlayerMotor>();
+            var inventory = weapon.GetComponent<InventoryManager>();
+            var particles = _visitor.GetComponent<ParticleSystem>();
+            Harmont.Combat.WeaponData pistol = weapon.Slots[0];
+            Assert.IsTrue(inventory.TryAdd(pistol.Ammo, pistol.MagazineSize), "Munitions de test non ajoutées.");
+            if (weapon.Weapon != pistol) Assert.IsTrue(weapon.ToggleSlot(0));
+            var mouse = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>();
+            try
+            {
+                Assert.IsTrue(weapon.TryReload());
+                yield return new WaitForSeconds(pistol.ReloadTime + 0.2f);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse,
+                    new UnityEngine.InputSystem.LowLevel.MouseState().WithButton(
+                        UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+                yield return new WaitForSeconds(0.8f); // caméra de visée en place
+                Assert.IsTrue(weapon.IsAiming, "La visée simulée n'est pas prise en compte.");
+
+                Transform eye = Camera.main.transform;
+                yield return StartChase(motor.transform, eye.position + Flat(eye.forward).normalized * 7f);
+                yield return new WaitForSeconds(0.5f); // le nuage se forme
+                Assert.Greater(particles.particleCount, 0);
+
+                Assert.IsTrue(weapon.TryFire(), "Le coup doit partir.");
+                Assert.IsTrue(_visitor.IsDispersed, "La balle doit le toucher et le disperser.");
+                float hitTime = Time.time;
+                Vector3 at = _visitor.transform.position;
+                float compact = MeanDustRadius(particles);
+                yield return new WaitForSeconds(0.2f);
+                Assert.IsTrue(_visitor.IsDispersed);
+                Assert.Greater(MeanDustRadius(particles), compact + 0.4f, "Les poussières s'écartent.");
+                Assert.Less(Vector3.Distance(at, _visitor.transform.position), 0.05f, "Arrêté pendant la dispersion.");
+
+                while (_visitor.IsDispersed && Time.time - hitTime < 2f) yield return null;
+                Assert.AreEqual(0.3f, Time.time - hitTime, 0.1f, "Dispersé 0,3 s.");
+                Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "La poursuite reprend.");
+                yield return new WaitForSeconds(0.6f);
+                Assert.IsTrue(particles.isEmitting, "Le nuage est reformé.");
+                Assert.Less(MeanDustRadius(particles), compact + 0.2f, "Les poussières sont revenues.");
+                Assert.Greater(Vector3.Distance(at, _visitor.transform.position), 0.3f, "Il avance de nouveau.");
+            }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(mouse);
+            }
+        }
+
+        /// <summary>
+        /// Au contact : une balle rompt le contact, qui reprend une fois reformé ; aucun dégât, même énorme, ne le
+        /// tue ; les autres types sont sans effet ; le joueur traverse la zone que les balles touchent.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Bullet_AtContact_BreaksItBriefly_NeverKills()
+        {
+            var motor = Object.FindAnyObjectByType<Harmont.Player.PlayerMotor>();
+            yield return StartChase(motor.transform, motor.transform.position + motor.transform.forward * 1f);
+            float elapsed = 0f;
+            while (elapsed < 2f && !_visitor.IsInContact) { elapsed += Time.deltaTime; yield return null; }
+            Assert.IsTrue(_visitor.IsInContact);
+
+            _visitor.TakeDamage(new DamageInfo(50f, DamageType.Gravity));
+            Assert.IsFalse(_visitor.IsDispersed, "Seules les balles le dispersent.");
+            for (int i = 0; i < 5; i++)
+            {
+                _visitor.TakeDamage(new DamageInfo(10000f, DamageType.Physical));
+                Assert.IsTrue(_visitor.IsDispersed);
+                Assert.IsFalse(_visitor.IsInContact, "Contact rompu.");
+                Assert.IsFalse(motor.HasSpeedModifier(VisitorAI.ContactModifierId), "Vitesse rendue.");
+                yield return new WaitForSeconds(0.45f);
+                Assert.IsFalse(_visitor.IsDispersed);
+                Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Jamais tué ni semé par les balles.");
+                Assert.IsTrue(_visitor.IsInContact, "Reformé, il touche de nouveau.");
+            }
+
+            Vector3 through = Flat(_visitor.transform.position - motor.transform.position).normalized * 1.5f;
+            Vector3 from = motor.transform.position;
+            motor.GetComponent<CharacterController>().Move(through);
+            Assert.Greater(Flat(motor.transform.position - from).magnitude, 1.3f, "Le joueur traverse le nuage.");
+
+            // Une morale remontée pendant la dispersion l'emporte : le nuage ne se reforme pas.
+            _visitor.TakeDamage(new DamageInfo(10f, DamageType.Physical));
+            SetMoral(80f);
+            yield return new WaitForSeconds(0.6f);
+            Assert.IsTrue(_visitor == null || _visitor.State == VisitorState.Dissipating);
+            Assert.IsTrue(_visitor == null || !_visitor.GetComponent<ParticleSystem>().isEmitting);
+        }
+
+        static float MeanDustRadius(ParticleSystem system)
+        {
+            var dust = new ParticleSystem.Particle[system.particleCount];
+            int count = system.GetParticles(dust);
+            float sum = 0f;
+            for (int i = 0; i < count; i++) sum += (dust[i].position - Vector3.up * 0.95f).magnitude;
+            return count > 0 ? sum / count : 0f;
         }
 
         /// <summary>Cible factice dotée de PV, sans PlayerMotor.</summary>

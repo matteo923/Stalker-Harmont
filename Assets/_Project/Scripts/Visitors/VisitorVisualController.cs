@@ -113,6 +113,9 @@ namespace Harmont.Visitors
             set => condensation = Mathf.Clamp01(value);
         }
 
+        /// <summary>Vrai : l'attraction vers la silhouette est suspendue (nuage dispersé par une balle).</summary>
+        public bool CondensationPaused { get; set; }
+
         /// <summary>Nombre de points de surface (espace local) de la silhouette cible.</summary>
         public int TargetPointCount => targetPoints != null ? targetPoints.Length : 0;
 
@@ -142,7 +145,7 @@ namespace Harmont.Visitors
 
         void LateUpdate()
         {
-            if (condensation <= 0f || targetPoints == null || targetPoints.Length == 0) return;
+            if (CondensationPaused || condensation <= 0f || targetPoints == null || targetPoints.Length == 0) return;
             if (_particles == null && !TryGetComponent(out _particles)) return;
 
             int max = _particles.main.maxParticles;

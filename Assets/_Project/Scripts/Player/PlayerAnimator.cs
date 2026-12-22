@@ -379,7 +379,8 @@ namespace Harmont.Player
             if (speed > 1e-4f)
             {
                 Vector2 dir = _smoothed / speed;
-                cadence = Cadence(speed, Natural(walkSpeeds, dir), Natural(runSpeeds, dir));
+                cadence = Cadence(speed, Natural(walkSpeeds, dir), Natural(runSpeeds, dir),
+                    config.animationMinCadence, config.animationMaxCadence);
                 move = _smoothed / cadence;
             }
             animator.SetFloat(MoveX, move.x);
@@ -388,10 +389,9 @@ namespace Harmont.Player
         }
 
         /// <summary>Cadence k pour la vitesse <paramref name="speed"/> (position dans le blend tree = speed / k).</summary>
-        float Cadence(float speed, float walk, float run)
+        internal static float Cadence(float speed, float walk, float run, float minCadence, float maxCadence)
         {
-            float minCadence = config.animationMinCadence;
-            float maxCadence = Mathf.Clamp(config.animationMaxCadence, 1f, run / walk);
+            maxCadence = Mathf.Clamp(maxCadence, 1f, run / walk);
             if (speed <= minCadence * walk)
                 return minCadence;
             if (speed <= maxCadence * walk)
@@ -403,7 +403,7 @@ namespace Harmont.Player
         }
 
         /// <summary>Vitesse naturelle dans la direction locale <paramref name="dir"/> (ellipse par quadrant).</summary>
-        static float Natural(Vector4 speeds, Vector2 dir)
+        internal static float Natural(Vector4 speeds, Vector2 dir)
         {
             float rx = dir.x >= 0f ? speeds.x : speeds.y;
             float ry = dir.y >= 0f ? speeds.z : speeds.w;

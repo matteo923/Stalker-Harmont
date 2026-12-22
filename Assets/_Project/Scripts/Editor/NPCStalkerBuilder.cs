@@ -1,0 +1,128 @@
+using Harmont.AI;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Prefabs/NPC_Stalker.prefab : NavMeshAgent, NPCLocomotion, NPCHealth (capsule du corps, sphère de tête
+    /// sur l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
+    /// Réexécutable : écrase le prefab sans doublon, garde les réglages.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class NPCStalkerBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build NPC Stalker";
+        public const string PrefabPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
+        const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker_NPC.fbx";
+        const string ConfigParent = "Assets/_Project/ScriptableObjects";
+        const string ConfigFolder = ConfigParent + "/AI";
+        const string LocomotionConfigPath = ConfigFolder + "/NPCLocomotionConfig.asset";
+        const string HealthConfigPath = ConfigFolder + "/NPCHealthConfig.asset";
+        const string NpcLayer = "NPC";
+
+        const float Height = 1.8f;
+        const float Radius = 0.3f;
+        const float BodyHeight = 1.5f;    // capsule du corps, sous la tête
+        const float BodyRadius = 0.25f;
+        const float HeadRadius = 0.13f;
+        const float HeadCenter = 0.1f;    // m, centre de la tête au-dessus de l'os Head
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int layer = LayerMask.NameToLayer(NpcLayer);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(ModelPath);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimatorBuilder.ControllerPath);
+            if (layer < 0 || model == null || avatar == null || !avatar.isHuman || controller == null)
+            {
+                Debug.LogError($"[Harmont] Build NPC Stalker : layer {NpcLayer} (Setup Project), {ModelPath} (gen_stalker.py) "
+                    + $"ou {AnimatorBuilder.ControllerPath} (Build Animator) manquant.");
+                return;
+            }
+            if (!AnimatorBuilder.TryReadNaturalSpeeds(controller, out Vector4 walkSpeeds, out Vector4 runSpeeds))
+            {
+                Debug.LogError("[Harmont] Build NPC Stalker : vitesses naturelles illisibles dans AC_Player (Build Animator).");
+                return;
+            }
+
+            if (!AssetDatabase.IsValidFolder(ConfigFolder))
+                AssetDatabase.CreateFolder(ConfigParent, "AI");
+            var locomotionConfig = LoadOrCreate<NPCLocomotionConfig>(LocomotionConfigPath);
+            var healthConfig = LoadOrCreate<NPCHealthConfig>(HealthConfigPath);
+
+            var root = new GameObject("NPC_Stalker");
+            try
+            {
+                var agent = root.AddComponent<NavMeshAgent>();
+                agent.radius = Radius;
+                agent.height = Height;
+                agent.baseOffset = 0f;
+
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
+                go.name = "Model";
+                go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (!go.TryGetComponent(out Animator animator))
+                    animator = go.AddComponent<Animator>();
+                animator.avatar = avatar;
+                animator.runtimeAnimatorController = controller;
+                animator.applyRootMotion = false; // déplacement par NavMeshAgent
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+
+                var body = root.AddComponent<CapsuleCollider>();
+                body.center = new Vector3(0f, BodyHeight * 0.5f, 0f);
+                body.height = BodyHeight;
+                body.radius = BodyRadius;
+
+                Transform headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+                if (headBone == null)
+                {
+                    Debug.LogError($"[Harmont] Build NPC Stalker : os Head introuvable dans {ModelPath}.");
+                    return;
+                }
+                var headGo = new GameObject("HeadHitbox");
+                headGo.transform.SetParent(headBone, false);
+                headGo.transform.position = headBone.position + Vector3.up * HeadCenter;
+                var head = headGo.AddComponent<SphereCollider>();
+                head.radius = HeadRadius / headGo.transform.lossyScale.x;
+
+                var health = root.AddComponent<NPCHealth>();
+                health.Config = healthConfig;
+                health.HeadCollider = head;
+
+                var so = new SerializedObject(root.AddComponent<NPCLocomotion>());
+                so.FindProperty("config").objectReferenceValue = locomotionConfig;
+                so.FindProperty("animator").objectReferenceValue = animator;
+                so.FindProperty("walkSpeeds").vector4Value = walkSpeeds;
+                so.FindProperty("runSpeeds").vector4Value = runSpeeds;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = layer;
+
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool success);
+                if (success)
+                    Debug.Log($"[Harmont] Build NPC Stalker : {PrefabPath} généré (tête à {headGo.transform.position.y:0.00} m).");
+                else
+                    Debug.LogError($"[Harmont] Build NPC Stalker : échec de l'enregistrement de {PrefabPath}.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null) return asset;
+            asset = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(asset, path);
+            return asset;
+        }
+    }
+}

@@ -25,6 +25,7 @@ namespace Harmont.Editor
             public int PelletsPerShot;
             public float FireRateRpm;
             public float Range;
+            public float NoiseRadius;
             public int MagazineSize;
             public float ReloadTime;
             public string AmmoFile;
@@ -40,7 +41,7 @@ namespace Harmont.Editor
             {
                 File = "Weapon_Pistol", Id = "pistol_pm", Name = "Pistolet PM",
                 Description = "Pistolet de service soviétique, compact et rustique. Huit coups de 9x18, peu de recul, peu de portée.",
-                Damage = 25f, PelletsPerShot = 1, FireRateRpm = 240f, Range = 40f,
+                Damage = 25f, PelletsPerShot = 1, FireRateRpm = 240f, Range = 40f, NoiseRadius = 40f,
                 MagazineSize = 8, ReloadTime = 1.8f, AmmoFile = "Item_PistolAmmo",
                 Spread = 1.5f, RecoilVertical = 0.8f, RecoilHorizontal = 0.25f, RecoilRecoveryTime = 0.12f
             },
@@ -48,7 +49,7 @@ namespace Harmont.Editor
             {
                 File = "Weapon_AssaultRifle", Id = "rifle_ak74", Name = "Fusil d'assaut AK-74",
                 Description = "Fusil d'assaut de l'armée soviétique, crosse en bois et garde-main bakélite. Trente coups de 5,45x39 en rafale, fiable dans la boue comme dans le gel.",
-                Damage = 34f, PelletsPerShot = 1, FireRateRpm = 600f, Range = 120f,
+                Damage = 34f, PelletsPerShot = 1, FireRateRpm = 600f, Range = 120f, NoiseRadius = 40f,
                 MagazineSize = 30, ReloadTime = 2.6f, AmmoFile = "Item_RifleAmmo",
                 Spread = 0.8f, RecoilVertical = 1.6f, RecoilHorizontal = 0.6f, RecoilRecoveryTime = 0.2f
             },
@@ -91,6 +92,7 @@ namespace Harmont.Editor
             so.FindProperty("pelletsPerShot").intValue = spec.PelletsPerShot;
             so.FindProperty("fireRateRpm").floatValue = spec.FireRateRpm;
             so.FindProperty("range").floatValue = spec.Range;
+            so.FindProperty("noiseRadius").floatValue = spec.NoiseRadius;
             so.FindProperty("magazineSize").intValue = spec.MagazineSize;
             so.FindProperty("reloadTime").floatValue = spec.ReloadTime;
             so.FindProperty("ammo").objectReferenceValue = ammo;

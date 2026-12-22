@@ -19,6 +19,7 @@ MonoBehaviour:
   pelletsPerShot: 1
   fireRateRpm: 600
   range: 120
+  noiseRadius: 40
   magazineSize: 30
   reloadTime: 2.6
   ammo: {fileID: 11400000, guid: c2b94702185cbcc4d8698bf72330293c, type: 2}

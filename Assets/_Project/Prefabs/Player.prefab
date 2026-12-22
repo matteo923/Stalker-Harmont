@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &103477785626109000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4229883844872972484}
+  m_Layer: 8
+  m_Name: Muzzle
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4229883844872972484
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 103477785626109000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.25, y: 1.4, z: 0.7}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5619471923600168326}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &605726628791437058
 GameObject:
   m_ObjectHideFlags: 0
@@ -340,6 +371,7 @@ GameObject:
   - component: {fileID: 2425305022996441958}
   - component: {fileID: 5609615362554742961}
   - component: {fileID: 5943930971553105211}
+  - component: {fileID: 3867506912542818729}
   - component: {fileID: 5142569890844805740}
   m_Layer: 8
   m_Name: Player
@@ -369,6 +401,7 @@ Transform:
   - {fileID: 2082642392595236103}
   - {fileID: 5019572030536016110}
   - {fileID: 7383407335745855077}
+  - {fileID: 4229883844872972484}
   - {fileID: 5077139206144606059}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -638,6 +671,21 @@ MonoBehaviour:
     m_Bits: 4294967039
   inventory: {fileID: 0}
   cameraController: {fileID: 4770709674468340311}
+  muzzle: {fileID: 4229883844872972484}
+--- !u!114 &3867506912542818729
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb72944d8abdf574485a19a1d34aaf2c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.ShotEffects
+  weapon: {fileID: 5943930971553105211}
+  config: {fileID: 11400000, guid: b40825febb96f3848adb5fd64c74d697, type: 2}
 --- !u!114 &5142569890844805740
 MonoBehaviour:
   m_ObjectHideFlags: 0

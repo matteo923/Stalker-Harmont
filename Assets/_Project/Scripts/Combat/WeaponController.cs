@@ -12,7 +12,9 @@ namespace Harmont.Combat
     /// La cadence de WeaponData est respectée. Chaque coup consomme une munition du chargeur (vide au départ) ;
     /// chargeur vide : clic sec (<see cref="DryFired"/>). Reload prend les munitions (<see cref="WeaponData.Ammo"/>)
     /// dans l'InventoryManager du joueur, à la fin de <see cref="WeaponData.ReloadTime"/> ; sans réserve, pas de rechargement.
-    /// Chaque coup relève la caméra du recul de l'arme, résorbé ensuite progressivement (PlayerCameraController).
+    /// Chaque coup relève la caméra du recul de l'arme, résorbé ensuite progressivement (PlayerCameraController),
+    /// et publie <see cref="GunshotFired"/> puis <see cref="NoiseEmitted"/> (<see cref="WeaponData.NoiseRadius"/>)
+    /// à la bouche de l'arme ; chaque plomb qui touche une surface lève <see cref="Impact"/> (effets : ShotEffects).
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
@@ -26,6 +28,8 @@ namespace Harmont.Combat
         InventoryManager inventory;
         [SerializeField, Tooltip("Caméra du joueur qui reçoit le recul de chaque coup.")]
         PlayerCameraController cameraController;
+        [SerializeField, Tooltip("Bouche de l'arme : origine du bruit, du flash et de GunshotFired (sinon ce transform).")]
+        Transform muzzle;
 
         float _nextShotTime;
         int _ammoInMagazine;
@@ -36,6 +40,8 @@ namespace Harmont.Combat
         public event Action Fired;
         /// <summary>Levé pour chaque IDamageable touché (une fois par plomb).</summary>
         public event Action<IDamageable, DamageInfo> Hit;
+        /// <summary>Levé pour chaque plomb qui touche une surface, endommageable ou non.</summary>
+        public event Action<RaycastHit> Impact;
         /// <summary>Levé quand la détente est pressée chargeur vide (clic sec).</summary>
         public event Action DryFired;
         /// <summary>Levé au début d'un rechargement.</summary>
@@ -44,6 +50,10 @@ namespace Harmont.Combat
         public event Action ReloadCompleted;
 
         public WeaponData Weapon => weapon;
+        /// <summary>Position de la bouche de l'arme (ce transform sans bouche assignée).</summary>
+        public Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position;
+        /// <summary>Bouche de l'arme (null : ce transform).</summary>
+        public Transform Muzzle => muzzle != null ? muzzle : transform;
         public bool IsAiming => input != null && input.IsAiming;
         public InventoryManager Inventory => inventory != null ? inventory : inventory = GetComponent<InventoryManager>();
         public int AmmoInMagazine => _ammoInMagazine;
@@ -98,6 +108,9 @@ namespace Harmont.Combat
             for (int i = 0; i < weapon.PelletsPerShot; i++)
                 FirePellet(center);
             ApplyRecoil();
+            Vector3 origin = MuzzlePosition;
+            EventBus.Publish(new GunshotFired(origin));
+            if (weapon.NoiseRadius > 0f) EventBus.Publish(new NoiseEmitted(origin, weapon.NoiseRadius));
             Fired?.Invoke();
             return true;
         }
@@ -138,6 +151,7 @@ namespace Harmont.Combat
                     QueryTriggerInteraction.Ignore))
                 return;
 
+            Impact?.Invoke(hit);
             var target = hit.collider.GetComponentInParent<IDamageable>();
             if (target == null) return;
 

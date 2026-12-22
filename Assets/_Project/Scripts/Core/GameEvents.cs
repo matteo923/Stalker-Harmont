@@ -15,6 +15,17 @@ namespace Harmont.Core
         }
     }
 
+    /// <summary>Coup de feu tiré, à la position de la bouche de l'arme.</summary>
+    public readonly struct GunshotFired
+    {
+        public readonly Vector3 position;
+
+        public GunshotFired(Vector3 position)
+        {
+            this.position = position;
+        }
+    }
+
     /// <summary>Dégâts subis par le joueur.</summary>
     public readonly struct DamageTaken
     {

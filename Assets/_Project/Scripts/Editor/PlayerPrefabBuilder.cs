@@ -43,6 +43,7 @@ namespace Harmont.Editor
         const float HandSide = 0.25f;
         const float HandHeight = 1.4f;
         const float HandForward = 0.45f;
+        const float MuzzleForward = 0.25f;
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -251,15 +252,26 @@ namespace Harmont.Editor
             var weaponData = AssetDatabase.LoadAssetAtPath<WeaponData>(DefaultWeaponPath);
             if (weaponData == null)
                 Debug.LogWarning($"[Harmont] Build Player : {DefaultWeaponPath} absent (Tools/Harmont/Build Weapons) ; arme non assignée.");
+            // Bouche de l'arme, devant la main droite : origine du bruit, de GunshotFired et du flash.
+            var muzzle = new GameObject("Muzzle") { layer = playerLayer }.transform;
+            muzzle.SetParent(root.transform, false);
+            muzzle.localPosition = new Vector3(HandSide, HandHeight, HandForward + MuzzleForward);
             var weaponController = root.AddComponent<WeaponController>();
             SetReferences(weaponController,
                 ("input", input),
                 ("weapon", weaponData),
                 ("viewCamera", cameraGo.GetComponent<Camera>()),
-                ("cameraController", cameraController));
+                ("cameraController", cameraController),
+                ("muzzle", muzzle));
             var weaponSo = new SerializedObject(weaponController);
             weaponSo.FindProperty("hitMask").intValue = ~(1 << playerLayer);
             weaponSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Flash de bouche, étincelles et marques d'impact en pool (Tools/Harmont/Build Shot Effects).
+            var shotEffects = root.AddComponent<ShotEffects>();
+            SetReferences(shotEffects,
+                ("weapon", weaponController),
+                ("config", ShotEffectsBuilder.Build()));
 
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();

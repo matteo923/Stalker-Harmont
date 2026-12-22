@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Harmont.Combat
 {
-    /// <summary>Définition d'une arme à feu : dégâts, cadence, chargeur, rechargement, précision, recul, portée et munition.</summary>
+    /// <summary>Définition d'une arme à feu : dégâts, cadence, chargeur, rechargement, précision, recul, portée, bruit et munition.</summary>
     [CreateAssetMenu(menuName = "Harmont/Combat/Weapon", fileName = "Weapon")]
     public class WeaponData : ScriptableObject
     {
@@ -21,6 +21,8 @@ namespace Harmont.Combat
         float fireRateRpm = 300f;
         [SerializeField, Min(0f), Tooltip("Portée utile, en mètres : au-delà, le tir ne touche plus.")]
         float range = 50f;
+        [SerializeField, Min(0f), Tooltip("Rayon où le coup de feu s'entend (NoiseEmitted), en mètres.")]
+        float noiseRadius = 40f;
 
         [Header("Chargeur")]
         [SerializeField, Min(1), Tooltip("Coups par chargeur.")]
@@ -49,6 +51,8 @@ namespace Harmont.Combat
         /// <summary>Délai minimal entre deux coups, en secondes.</summary>
         public float SecondsPerShot => 60f / fireRateRpm;
         public float Range => range;
+        /// <summary>Rayon où le coup de feu s'entend, en mètres.</summary>
+        public float NoiseRadius => noiseRadius;
         public int MagazineSize => magazineSize;
         public float ReloadTime => reloadTime;
         public ItemData Ammo => ammo;
@@ -64,6 +68,7 @@ namespace Harmont.Combat
             pelletsPerShot = Mathf.Max(1, pelletsPerShot);
             fireRateRpm = Mathf.Max(1f, fireRateRpm);
             range = Mathf.Max(0f, range);
+            noiseRadius = Mathf.Max(0f, noiseRadius);
             magazineSize = Mathf.Max(1, magazineSize);
             reloadTime = Mathf.Max(0f, reloadTime);
             spreadDegrees = Mathf.Max(0f, spreadDegrees);

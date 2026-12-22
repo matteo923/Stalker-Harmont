@@ -1,5 +1,6 @@
 using System.Collections;
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Visitors;
 using NUnit.Framework;
@@ -16,7 +17,8 @@ namespace Harmont.Tests
     /// <summary>
     /// Tests PlayMode dans la cour Test_Visitor (générée par Build Visitor Test) : le Visiteur y est actif ;
     /// à morale moyenne, un bruit le fait apparaître dans le champ et fixer le joueur ; un changement de
-    /// morale en cours de partie (curseur F1) bascule aussitôt son comportement.
+    /// morale en cours de partie (curseur F1) bascule aussitôt son comportement ; état selon chaque tranche de morale,
+    /// porte ouverte refermée au calme (laissée en poursuite), poursuite, barrage, contact et répulsion par l'Éclat.
     /// </summary>
     public sealed class VisitorYardPlayModeTests
     {
@@ -108,6 +110,112 @@ namespace Harmont.Tests
             yield return null;
             Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite aussitôt.");
             Assert.IsTrue(_visitor.GetComponent<ParticleSystem>().isEmitting, "Le nuage se forme pour la poursuite.");
+        }
+
+        /// <summary>
+        /// État selon la morale, sur toute la plage : chaque score passe par le guet caché (bascule immédiate)
+        /// et doit donner le comportement de sa tranche (haute : passif, moyenne : guet, basse : poursuite).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StateFollowsMorale_AcrossAllBands()
+        {
+            (float score, MoralState moral, VisitorState visitor)[] cases =
+            {
+                (95f, MoralState.High, VisitorState.Passive),
+                (70f, MoralState.High, VisitorState.Passive),
+                (69f, MoralState.Medium, VisitorState.Observing),
+                (35f, MoralState.Medium, VisitorState.Observing),
+                (34f, MoralState.Low, VisitorState.Aggressive),
+                (5f, MoralState.Low, VisitorState.Aggressive),
+            };
+            foreach (var c in cases)
+            {
+                SetMoral(50f);
+                yield return null;
+                Assert.AreEqual(VisitorState.Observing, _visitor.State, "Morale 50 : guet caché avant chaque cas.");
+                Assert.IsFalse(_visitor.IsStaring);
+
+                SetMoral(c.score);
+                yield return null;
+                Assert.AreEqual(c.moral, _moral.State, $"Morale {c.score} : tranche.");
+                Assert.AreEqual(c.visitor, _visitor.State, $"Morale {c.score} : comportement.");
+                Assert.AreEqual(c.visitor, VisitorAI.StateFor(c.moral));
+
+                if (c.visitor == VisitorState.Aggressive)
+                {
+                    SetMoral(80f); // morale remontée en poursuite : il se dissipe
+                    yield return null;
+                    Assert.AreEqual(VisitorState.Dissipating, _visitor.State, "Poursuite + morale haute : dissipation.");
+                    yield return RespawnVisitor();
+                }
+                else if (c.visitor == VisitorState.Passive)
+                {
+                    yield return RespawnVisitor(); // la traversée ne rebascule qu'à sa fin
+                }
+            }
+        }
+
+        /// <summary>
+        /// Porte fermée : en guet ou en traversée, le Visiteur ferme la porte ouverte la plus proche (à moins de
+        /// doorCloseRadius) puis attend sa recharge ; en poursuite, il la laisse ouverte.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Door_OpenNearby_ClosedWhenCalm_LeftOpenWhenAggressive()
+        {
+            var doors = Object.FindObjectsByType<Door>();
+            Door door = System.Array.Find(doors, d => d.name == "Door_North");
+            Door other = System.Array.Find(doors, d => d.name == "Door_West");
+            Assert.IsNotNull(door, "Door_North absente de la cour.");
+            Assert.IsNotNull(other, "Door_West absente de la cour.");
+            var trigger = _visitor.GetComponent<VisitorWorldTrigger>();
+            Assert.IsNotNull(trigger, "VisitorWorldTrigger absent du Visiteur.");
+            var agent = _visitor.GetComponent<NavMeshAgent>();
+            Vector3 nearDoor = door.transform.position + new Vector3(0.5f, 0f, -3f);
+
+            foreach (float score in new[] { 50f, 80f })
+            {
+                if (score > 50f) yield return RespawnVisitor();
+                trigger = _visitor.GetComponent<VisitorWorldTrigger>();
+                agent = _visitor.GetComponent<NavMeshAgent>();
+                SetMoral(score);
+                yield return null;
+                VisitorState expected = score > 50f ? VisitorState.Passive : VisitorState.Observing;
+                Assert.AreEqual(expected, _visitor.State);
+
+                door.Open();
+                yield return null;
+                Assert.IsTrue(door.IsOpen);
+                // En guet, l'agent est coupé : le Visiteur se pose directement.
+                // En traversée, Warp efface le chemin : on lui rend sa destination pour qu'il ne se dissipe pas.
+                if (agent.enabled)
+                {
+                    Assert.IsTrue(agent.Warp(Sample(nearDoor)));
+                    Assert.IsTrue(agent.SetDestination(_visitor.CrossingEnd));
+                }
+                else _visitor.transform.position = Sample(nearDoor);
+                float elapsed = 0f;
+                while (elapsed < 1f && door.IsOpen) { elapsed += Time.deltaTime; yield return null; }
+                Assert.IsFalse(door.IsOpen, $"{expected} : il ferme la porte ouverte toute proche.");
+                Assert.AreEqual(expected, _visitor.State, "Toujours au calme quand il ferme.");
+                Assert.AreSame(door, trigger.LastClosedDoor);
+                Assert.IsTrue(trigger.OnCooldown, "Recharge après une porte fermée.");
+
+                door.Open(); // pendant la recharge, elle reste ouverte
+                yield return new WaitForSeconds(_visitor.Config.worldScanInterval * 3f);
+                Assert.IsTrue(door.IsOpen, $"{expected} : pas de seconde porte pendant la recharge.");
+                door.Close();
+            }
+
+            // Poursuite : la porte reste ouverte.
+            yield return RespawnVisitor();
+            var target = new GameObject("ChaseTarget").transform;
+            target.position = new Vector3(0f, 0f, -18f);
+            SceneManager.MoveGameObjectToScene(target.gameObject, _scene);
+            other.Open();
+            yield return StartChase(target, other.transform.position + new Vector3(3f, 0f, 0.5f));
+            yield return new WaitForSeconds(_visitor.Config.worldScanInterval * 3f);
+            Assert.AreEqual(VisitorState.Aggressive, _visitor.State);
+            Assert.IsTrue(other.IsOpen, "En poursuite, il ne ferme pas les portes.");
         }
 
         [UnityTest]
@@ -385,6 +493,26 @@ namespace Harmont.Tests
             yield return null;
             Assert.AreEqual(VisitorState.Aggressive, _visitor.State, "Morale basse : poursuite.");
             Assert.IsTrue(_visitor.GetComponent<NavMeshAgent>().Warp(Sample(at)));
+        }
+
+        /// <summary>
+        /// Remplace le Visiteur courant par un neuf, à morale 50, par le VisitorDirector de la cour (point hors de
+        /// la vue du joueur) : la traversée et la dissipation ne rebasculent qu'à leur fin.
+        /// </summary>
+        IEnumerator RespawnVisitor()
+        {
+            var director = Object.FindAnyObjectByType<VisitorDirector>();
+            Assert.IsNotNull(director, "VisitorDirector absent de la cour.");
+            if (_visitor != null) Object.Destroy(_visitor.gameObject);
+            SetMoral(50f);
+            yield return null;
+            VisitorAI fresh = director.TrySpawn();
+            Assert.IsNotNull(fresh, "Le directeur doit pouvoir faire apparaître un Visiteur neuf.");
+            SceneManager.MoveGameObjectToScene(fresh.gameObject, _scene);
+            yield return null;
+            yield return null;
+            _visitor = fresh;
+            Assert.AreEqual(VisitorState.Observing, _visitor.State, "Visiteur neuf, morale 50 : guet.");
         }
 
         static Vector3 Sample(Vector3 p)

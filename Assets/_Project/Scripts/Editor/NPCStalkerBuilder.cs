@@ -9,7 +9,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/NPC_Stalker.prefab : NavMeshAgent, NPCLocomotion, NPCHealth (capsule du corps, sphère de tête
-    /// sur l'os Head), NPCPerception (yeux sous l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
+    /// sur l'os Head), NPCPerception (yeux sous l'os Head), HostileStalkerAI (ronde vide), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
     /// Réexécutable : écrase le prefab sans doublon, garde les réglages.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -115,6 +115,8 @@ namespace Harmont.Editor
                 perceptionSo.FindProperty("config").objectReferenceValue = perceptionConfig;
                 perceptionSo.FindProperty("eyes").objectReferenceValue = eyes;
                 perceptionSo.ApplyModifiedPropertiesWithoutUndo();
+
+                root.AddComponent<HostileStalkerAI>(); // sans ordre tant que la scène ne lui donne pas de ronde
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;

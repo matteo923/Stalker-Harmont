@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 4845449798378308745}
   - component: {fileID: 6819855150066016950}
   - component: {fileID: 790615741237474072}
+  - component: {fileID: 3384280009715399667}
   m_Layer: 12
   m_Name: NPC_Stalker
   m_TagString: Untagged
@@ -127,6 +128,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.NPCPerception
   config: {fileID: 11400000, guid: 2eef8d2f4e8fe0a4abfc69ff685b340f, type: 2}
   eyes: {fileID: 3540051062957108960}
+--- !u!114 &3384280009715399667
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c10dabd6c6fd1074380412f82a3b1bc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.HostileStalkerAI
+  patrolPoints: []
 --- !u!1 &6589836199877330054
 GameObject:
   m_ObjectHideFlags: 0

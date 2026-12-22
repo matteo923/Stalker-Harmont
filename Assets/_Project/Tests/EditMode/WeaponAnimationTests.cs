@@ -133,6 +133,72 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void RifleCarry_HoldsRifleAcrossChest()
+        {
+            AnimatorController controller = Controller();
+            AnimatorState carry = State(controller, AnimatorBuilder.RifleCarryState);
+            Assert.IsTrue(((AnimationClip)carry.motion).isLooping, "La pose de port doit boucler.");
+            Assert.IsTrue(carry.transitions.Any(t => t.destinationState.name == AnimatorBuilder.RifleAimState
+                && t.conditions.Any(c => c.parameter == AnimatorBuilder.AimParameter && c.mode == AnimatorConditionMode.If)),
+                "Port → RifleAim à la visée attendu.");
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            var player = Object.Instantiate(prefab);
+            player.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var animator = player.GetComponentInChildren<Animator>();
+                Transform rifle = animator.GetComponentsInChildren<Transform>(true).First(t => t.name == "SM_Weapon_AssaultRifle");
+                player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                ((AnimationClip)carry.motion).SampleAnimation(animator.gameObject, 0f);
+                // En travers de la poitrine : canon vers le bas à gauche, poignée devant le buste à droite.
+                Assert.Less(rifle.forward.x, -0.5f, $"Canon vers la gauche attendu ({rifle.forward}).");
+                Assert.Less(rifle.forward.y, -0.3f, $"Canon vers le bas attendu ({rifle.forward}).");
+                Assert.Greater(rifle.position.z, 0.1f, "Arme devant le buste attendue.");
+                Assert.AreEqual(1.15f, rifle.position.y, 0.15f, "Poignée à hauteur de poitrine attendue.");
+                Transform left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                Vector3 local = rifle.InverseTransformPoint(left.position);
+                Assert.Greater(local.z, 0.15f, "Main gauche sur le garde-main, devant la poignée, attendue.");
+                Assert.Less(new Vector2(local.x, local.y).magnitude, 0.12f, "Main gauche contre l'arme attendue.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(player);
+            }
+        }
+
+        [Test]
+        public void PistolCarry_HoldsPistolUpNearShoulder()
+        {
+            AnimatorState carry = State(Controller(), AnimatorBuilder.PistolCarryState);
+            Assert.IsTrue(carry.transitions.Any(t => t.destinationState.name == AnimatorBuilder.PistolAimState
+                && t.conditions.Any(c => c.parameter == AnimatorBuilder.AimParameter && c.mode == AnimatorConditionMode.If)),
+                "Port → PistolAim à la visée attendu.");
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            var player = Object.Instantiate(prefab);
+            player.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var animator = player.GetComponentInChildren<Animator>();
+                Transform pistol = animator.GetComponentsInChildren<Transform>(true).First(t => t.name == "SM_Weapon_Pistol");
+                player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                ((AnimationClip)carry.motion).SampleAnimation(animator.gameObject, 0f);
+                Assert.Greater(pistol.forward.y, 0.9f, $"Canon vers le haut attendu ({pistol.forward}).");
+                Assert.AreEqual(1.4f, pistol.position.y, 0.1f, "Arme levée à hauteur du menton attendue.");
+                Assert.Greater(pistol.position.x, 0.05f, "Arme du côté de l'épaule droite attendue.");
+                Assert.Greater(pistol.position.z, 0.2f, "Arme devant le visage, sans le toucher, attendue.");
+                float support = Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.LeftHand).position,
+                    animator.GetBoneTransform(HumanBodyBones.RightHand).position);
+                Assert.Less(support, 0.15f, "Main gauche en soutien de la main droite attendue.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(player);
+            }
+        }
+
+        [Test]
         public void WeaponsAndPrefab_AreWired()
         {
             Assert.AreEqual(WeaponAnimationSet.Pistol, AssetDatabase.LoadAssetAtPath<WeaponData>(PistolPath).AnimationSet);

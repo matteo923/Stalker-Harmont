@@ -33,7 +33,9 @@ namespace Harmont.Player
     /// Armes (WeaponController) : Weapon suit le jeu d'animations de l'arme en main (WeaponData.AnimationSet), Fire
     /// part à chaque coup, Reload au début d'un rechargement ; la couche monte pendant le geste (tag WeaponAction)
     /// et l'Animation Event ReloadMagazine du clip remplit le chargeur (AnimatorEventRelay → WeaponController).
-    /// Un coup reçu n'interrompt pas un rechargement.
+    /// Un coup reçu n'interrompt pas un rechargement. Arme en main sans viser : la couche reste pleine sur la pose
+    /// de port (RifleCarry, PistolCarry), à l'arrêt comme en déplacement ; le buste ne s'oriente vers le point visé qu'en visée,
+    /// en charge, pendant un geste ou un coup reçu.
     /// </para>
     /// </summary>
     [DefaultExecutionOrder(100)] // après PlayerMotor
@@ -47,6 +49,8 @@ namespace Harmont.Player
         public const string PistolReloadState = "PistolReload";
         public const string RifleFireState = "RifleFire";
         public const string RifleReloadState = "RifleReload";
+        public const string RifleCarryState = "RifleCarry";
+        public const string PistolCarryState = "PistolCarry";
         /// <summary>Tag des états de tir et de rechargement de la couche UpperBody.</summary>
         public const string WeaponActionTag = "WeaponAction";
         const string IdleState = "Idle";
@@ -90,13 +94,13 @@ namespace Harmont.Player
 
         Vector2 _smoothed, _smoothVelocity;
         int _upperLayer = -1;
-        float _upperWeight;
+        float _upperWeight, _lookWeight;
         float _lastHitTime = float.NegativeInfinity;
         bool _dead, _deathAnimationEnded;
         AnimatorUpdateMode _updateMode;
         AnimatorCullingMode _cullingMode;
 
-        /// <summary>Poids courant de la couche UpperBody (0 sans visée, charge ni geste).</summary>
+        /// <summary>Poids courant de la couche UpperBody (0 sans visée, charge, geste ni arme en main).</summary>
         public float UpperBodyWeight => _upperWeight;
         /// <summary>Vrai de PlayerDied à la reprise.</summary>
         public bool IsDead => _dead;
@@ -178,6 +182,10 @@ namespace Harmont.Player
             || animator.GetCurrentAnimatorStateInfo(_upperLayer).IsTag(WeaponActionTag)
             || animator.GetNextAnimatorStateInfo(_upperLayer).IsTag(WeaponActionTag));
 
+        /// <summary>Vrai si une arme animée est en main : pose de port hors visée.</summary>
+        bool CarriesWeapon() => WeaponsAnimated && weapon.Weapon != null
+            && weapon.Weapon.AnimationSet != WeaponAnimationSet.None;
+
         bool IsReloadAnimated() => WeaponsAnimated && (weapon.IsReloading || animator.GetBool(ReloadParam)
             || IsReloadState(animator.GetCurrentAnimatorStateInfo(_upperLayer))
             || IsReloadState(animator.GetNextAnimatorStateInfo(_upperLayer)));
@@ -223,7 +231,7 @@ namespace Harmont.Player
             animator.SetBool(DeadParam, true);
             if (_upperLayer >= 0)
             {
-                _upperWeight = 0f;
+                _upperWeight = _lookWeight = 0f;
                 animator.SetLayerWeight(_upperLayer, 0f);
             }
         }
@@ -276,8 +284,10 @@ namespace Harmont.Player
             animator.SetBool(AimParam, aiming);
             animator.SetBool(ChargeParam, charging);
 
-            float target = aiming || charging || IsThrowing() || IsHit() || IsWeaponAction() ? 1f : 0f;
-            _upperWeight = Mathf.MoveTowards(_upperWeight, target, Time.deltaTime / config.upperBodyBlendTime);
+            bool active = aiming || charging || IsThrowing() || IsHit() || IsWeaponAction();
+            float step = Time.deltaTime / config.upperBodyBlendTime;
+            _lookWeight = Mathf.MoveTowards(_lookWeight, active ? 1f : 0f, step);
+            _upperWeight = Mathf.MoveTowards(_upperWeight, active || CarriesWeapon() ? 1f : 0f, step);
             animator.SetLayerWeight(_upperLayer, _upperWeight);
         }
 
@@ -290,7 +300,7 @@ namespace Harmont.Player
                 animator.SetLookAtWeight(0f);
                 return;
             }
-            float weight = _upperWeight * config.lookAtWeight;
+            float weight = Mathf.Min(_upperWeight, _lookWeight) * config.lookAtWeight;
             if (weight <= 0f || !thrower.TryGetAimPoint(out Vector3 target))
             {
                 animator.SetLookAtWeight(0f);

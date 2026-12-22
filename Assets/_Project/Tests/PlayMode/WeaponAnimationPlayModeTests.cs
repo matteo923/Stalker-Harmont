@@ -14,7 +14,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Armes animées du prefab Player : le rechargement suit l'animation (chargeur rempli à l'Animation Event
     /// ReloadMagazine du clip de la couche UpperBody, pas au minuteur ni au début du geste), couche pleine pendant le
-    /// geste, retour à la visée de l'arme ; un tir joue l'état de tir de l'arme en main.
+    /// geste, retour à l'arme tenue (visée ou port) ; un tir joue l'état de tir de l'arme en main.
     /// </summary>
     public sealed class WeaponAnimationPlayModeTests
     {
@@ -120,11 +120,37 @@ namespace Harmont.Tests
             Assert.IsFalse(_weapon.IsReloading);
             Assert.Greater(maxWeightDuringReload, 0.9f, "La couche UpperBody doit être pleine pendant le rechargement.");
 
-            // Fin du clip : retour à la visée de l'arme.
+            // Fin du clip : arme tenue de nouveau, en visée ou portée (sans visée, la visée cède au port).
             yield return new WaitForSeconds(1.2f);
             string aimState = slot == 0 ? "PistolAim" : "RifleAim";
-            Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(_layer).IsName(aimState)
-                || _animator.GetNextAnimatorStateInfo(_layer).IsName(aimState), $"Retour à {aimState} attendu.");
+            string carryState = slot == 0 ? PlayerAnimator.PistolCarryState : PlayerAnimator.RifleCarryState;
+            bool Held(AnimatorStateInfo info) => info.IsName(aimState) || info.IsName(carryState);
+            Assert.IsTrue(Held(_animator.GetCurrentAnimatorStateInfo(_layer)) || Held(_animator.GetNextAnimatorStateInfo(_layer)),
+                $"Retour à {aimState} ou {carryState} attendu.");
+        }
+
+        [UnityTest]
+        public IEnumerator Rifle_CarriedWhenNotAiming()
+        {
+            if (_weapon.Weapon != _weapon.Slots[1]) Assert.IsTrue(_weapon.ToggleSlot(1));
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(_layer).IsName(PlayerAnimator.RifleCarryState),
+                "Fusil en main sans viser : pose de port (RifleCarry) attendue.");
+            Assert.Greater(_playerAnimator.UpperBodyWeight, 0.95f, "La couche UpperBody doit tenir la pose de port.");
+
+            Assert.IsTrue(_weapon.ToggleSlot(1), "Fusil rangé.");
+            yield return new WaitForSeconds(0.5f);
+            Assert.Less(_playerAnimator.UpperBodyWeight, 0.05f, "Arme rangée : couche UpperBody éteinte hors visée.");
+        }
+
+        [UnityTest]
+        public IEnumerator Pistol_CarriedWhenNotAiming()
+        {
+            if (_weapon.Weapon != _weapon.Slots[0]) Assert.IsTrue(_weapon.ToggleSlot(0));
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(_layer).IsName(PlayerAnimator.PistolCarryState),
+                "Pistolet en main sans viser : pose de port (PistolCarry) attendue.");
+            Assert.Greater(_playerAnimator.UpperBodyWeight, 0.95f, "La couche UpperBody doit tenir la pose de port.");
         }
 
         [UnityTest]

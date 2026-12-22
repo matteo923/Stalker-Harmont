@@ -1,3 +1,4 @@
+using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
 using UnityEngine;
@@ -6,10 +7,13 @@ using UnityEngine.Rendering;
 namespace Harmont.AI
 {
     /// <summary>
-    /// Perception d'un PNJ, partie vue : le joueur est en vue si un point de son corps (tête, buste, jambes) est dans le
+    /// Perception d'un PNJ. Vue : le joueur est en vue si un point de son corps (tête, buste, jambes) est dans le
     /// cône des yeux, à portée et non masqué. En vue, <see cref="Awareness"/> monte vers 1, lentement dans le noir, plus
     /// vite en pleine lumière, plus vite encore lampe allumée ; hors de vue, elle retombe. À 1 le joueur est détecté, et
-    /// le reste jusqu'à l'oubli complet. Gizmos : champ de vision découpé par les obstacles et rayons vers le joueur.
+    /// le reste jusqu'à l'oubli complet. Ouïe : un bruit (<see cref="NoiseEmitted"/>) à portée ou un coup de feu
+    /// (<see cref="GunshotFired"/>) laisse sa position en mémoire, sans détecter le joueur.
+    /// <see cref="LastKnownPosition"/> réunit les deux sens. Gizmos : champ de vision découpé par les obstacles, rayons
+    /// vers le joueur, dernier bruit entendu.
     /// </summary>
     public sealed class NPCPerception : MonoBehaviour
     {
@@ -34,7 +38,7 @@ namespace Harmont.AI
         Flashlight _flashlight;
         Light _flashlightLight;
         Light[] _lights;
-        float _nextLightRefresh, _lastCheck, _nextCheck;
+        float _nextLightRefresh, _lastCheck, _nextCheck, _seenTime, _heardTime;
 
         /// <summary>Vrai si le joueur est en vue au dernier contrôle, détecté ou non.</summary>
         public bool CanSeePlayer { get; private set; }
@@ -44,6 +48,15 @@ namespace Harmont.AI
         public bool HasDetectedPlayer { get; private set; }
         /// <summary>Dernière position (pieds) où le joueur a été en vue ; null s'il a été oublié ou jamais vu.</summary>
         public Vector3? LastSeenPosition { get; private set; }
+        /// <summary>Origine du dernier bruit entendu ; null si rien entendu ou oublié.</summary>
+        public Vector3? LastHeardPosition { get; private set; }
+        /// <summary>Vrai si le dernier bruit entendu, encore en mémoire, est un coup de feu.</summary>
+        public bool HeardGunshot { get; private set; }
+        /// <summary>Position à surveiller : le joueur s'il est en vue, sinon la plus récente vue ou entendue ; null si aucune.</summary>
+        public Vector3? LastKnownPosition =>
+            LastHeardPosition.HasValue && !CanSeePlayer && (!LastSeenPosition.HasValue || _heardTime > _seenTime)
+                ? LastHeardPosition
+                : LastSeenPosition;
         /// <summary>Éclairage du joueur à la dernière vue, hors lampe : 0 dans le noir, 1 en pleine lumière.</summary>
         public float PlayerLight { get; private set; }
 
@@ -58,12 +71,17 @@ namespace Harmont.AI
         {
             _lastCheck = Time.time;
             _nextCheck = Time.time + Random.value * (config != null ? config.checkInterval : 0f); // PNJ désynchronisés
+            EventBus.Subscribe<NoiseEmitted>(OnNoise);
+            EventBus.Subscribe<GunshotFired>(OnGunshot);
         }
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<NoiseEmitted>(OnNoise);
+            EventBus.Unsubscribe<GunshotFired>(OnGunshot);
             CanSeePlayer = false;
             Forget();
+            ForgetNoise();
         }
 
         // Après l'Animator : la tête est à sa place.
@@ -78,6 +96,7 @@ namespace Harmont.AI
             if (CanSeePlayer)
             {
                 LastSeenPosition = _player.transform.position;
+                _seenTime = Time.time;
                 Awareness = Mathf.Min(1f, Awareness + elapsed / DetectionTime());
                 if (Awareness >= 1f) HasDetectedPlayer = true;
             }
@@ -86,6 +105,7 @@ namespace Harmont.AI
                 Awareness = Mathf.Max(0f, Awareness - elapsed / config.forgetTime);
                 if (Awareness <= 0f) Forget();
             }
+            if (LastHeardPosition.HasValue && Time.time >= _heardTime + config.noiseMemory) ForgetNoise();
         }
 
         void Forget()
@@ -93,6 +113,29 @@ namespace Harmont.AI
             Awareness = 0f;
             HasDetectedPlayer = false;
             LastSeenPosition = null;
+        }
+
+        void ForgetNoise()
+        {
+            LastHeardPosition = null;
+            HeardGunshot = false;
+        }
+
+        void OnNoise(NoiseEmitted noise)
+        {
+            // Une arme publie aussi un NoiseEmitted à chaque tir : il ne remplace pas le coup de feu déjà reconnu.
+            if (HeardGunshot && _heardTime == Time.time) return;
+            Hear(noise.position, noise.radius, false);
+        }
+
+        void OnGunshot(GunshotFired shot) => Hear(shot.position, config.gunshotHearingDistance, true);
+
+        void Hear(Vector3 position, float radius, bool gunshot)
+        {
+            if ((position - transform.position).sqrMagnitude > radius * radius) return;
+            LastHeardPosition = position;
+            HeardGunshot = gunshot;
+            _heardTime = Time.time;
         }
 
         bool FindPlayer()
@@ -203,7 +246,7 @@ namespace Harmont.AI
         /// <summary>
         /// Champ de vision réel, coupé par les obstacles, dans le plan horizontal et le plan vertical du regard (gris :
         /// rien, jaune : joueur remarqué, rouge : détecté) ; vers le joueur, trait vert si le point est vu, rouge sinon ;
-        /// sphère sur la dernière position vue.
+        /// sphère sur la dernière position vue ; trait et sphère cyan (magenta : coup de feu) sur le dernier bruit entendu.
         /// </summary>
         void OnDrawGizmos()
         {
@@ -227,6 +270,12 @@ namespace Harmont.AI
             {
                 Gizmos.color = color;
                 Gizmos.DrawWireSphere(LastSeenPosition.Value, 0.4f);
+            }
+            if (LastHeardPosition.HasValue)
+            {
+                Gizmos.color = HeardGunshot ? Color.magenta : Color.cyan;
+                Gizmos.DrawLine(eyes.position, LastHeardPosition.Value);
+                Gizmos.DrawWireSphere(LastHeardPosition.Value, 0.3f);
             }
             string lamp = _flashlight != null && _flashlight.IsOn ? ", lampe allumée" : "";
             UnityEditor.Handles.Label(eyes.position + Vector3.up * 0.4f, CanSeePlayer

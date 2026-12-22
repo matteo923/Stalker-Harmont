@@ -1,5 +1,6 @@
 using System.Collections;
 using Harmont.AI;
+using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
 using NUnit.Framework;
@@ -13,17 +14,18 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Vue du prefab NPC_Stalker face au prefab Player : cône, portée, occlusion, et durée de détection dans le noir,
-    /// en pleine lumière et lampe allumée.
+    /// en pleine lumière et lampe allumée. Ouïe : boulon réel, rayon du bruit, coup de feu, oubli.
     /// </summary>
     public sealed class NPCPerceptionPlayModeTests
     {
         const string NpcPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string PlayerPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string BoltConfigPath = "Assets/_Project/ScriptableObjects/Items/BoltConfig.asset";
 
         // Loin de l'origine : à l'écart des scènes éventuellement chargées.
         static readonly Vector3 Origin = new(900f, 0f, 900f);
 
-        GameObject _floor, _wall, _npc, _player, _lamp;
+        GameObject _floor, _wall, _npc, _player, _lamp, _pool;
         NPCPerception _perception;
         Flashlight _flashlight;
         UnityEngine.Rendering.AmbientMode _ambientMode;
@@ -51,7 +53,7 @@ namespace Harmont.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            foreach (GameObject go in new[] { _npc, _player, _floor, _wall, _lamp })
+            foreach (GameObject go in new[] { _npc, _player, _floor, _wall, _lamp, _pool })
                 if (go != null) Object.Destroy(go);
             RenderSettings.ambientMode = _ambientMode;
             RenderSettings.ambientLight = _ambient;
@@ -165,6 +167,89 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(4.6f);
             Assert.IsFalse(_perception.HasDetectedPlayer, "jamais oublié");
             Assert.IsFalse(_perception.LastSeenPosition.HasValue);
+        }
+
+        [UnityTest]
+        public IEnumerator Bolt_BehindNpc_DrawsAttention()
+        {
+            BoltPool pool = CreateBoltPool();
+            Vector3 target = Origin + new Vector3(0f, 0f, -4f); // derrière lui, hors de vue
+            pool.Launch(target + Vector3.up * 1.5f, Quaternion.identity, Vector3.down * 3f);
+            Assert.IsNull(_perception.LastKnownPosition, "alerté avant le choc");
+            float end = Time.time + 3f;
+            while (!_perception.LastKnownPosition.HasValue && Time.time < end) yield return null;
+            Assert.IsTrue(_perception.LastKnownPosition.HasValue, "boulon non entendu");
+            Assert.Less(Vector3.Distance(target, _perception.LastKnownPosition.Value), 0.5f);
+            Assert.IsFalse(_perception.HeardGunshot);
+            Assert.IsFalse(_perception.HasDetectedPlayer, "un bruit ne détecte pas le joueur");
+        }
+
+        [UnityTest]
+        public IEnumerator Bolt_TooFar_IsIgnored()
+        {
+            BoltPool pool = CreateBoltPool();
+            BoltProjectile bolt = pool.Launch(Origin + new Vector3(0f, 1.5f, -12f), Quaternion.identity, Vector3.down * 3f);
+            var impact = bolt.GetComponent<BoltImpact>();
+            float end = Time.time + 3f;
+            while (impact.SoundsThisThrow == 0 && Time.time < end) yield return null;
+            Assert.Greater(impact.SoundsThisThrow, 0, "le boulon n'a pas touché le sol");
+            Assert.IsNull(_perception.LastKnownPosition);
+        }
+
+        [Test]
+        public void Gunshot_IsRecognized_WithinRange()
+        {
+            Vector3 far = Origin + Vector3.back * 60f, near = Origin + Vector3.back * 30f;
+            EventBus.Publish(new GunshotFired(far));
+            Assert.IsNull(_perception.LastHeardPosition, "entendu hors de portée");
+            // Même ordre que WeaponController : le bruit du tir ne masque pas le coup de feu.
+            EventBus.Publish(new GunshotFired(near));
+            EventBus.Publish(new NoiseEmitted(near, 40f));
+            Assert.AreEqual(near, _perception.LastKnownPosition);
+            Assert.IsTrue(_perception.HeardGunshot);
+        }
+
+        [UnityTest]
+        public IEnumerator Noise_YieldsToSight_ThenIsForgotten()
+        {
+            PlacePlayer(0f, 8f);
+            yield return new WaitForSeconds(0.5f);
+            Vector3 noise = Origin + Vector3.back * 3f;
+            EventBus.Publish(new NoiseEmitted(noise, 6f));
+            Assert.IsTrue(_perception.CanSeePlayer);
+            Assert.AreEqual(_perception.LastSeenPosition, _perception.LastKnownPosition, "le joueur en vue prime");
+            Object.Destroy(_player);
+            yield return new WaitForSeconds(0.3f);
+            EventBus.Publish(new NoiseEmitted(noise, 6f));
+            Assert.AreEqual(noise, _perception.LastKnownPosition, "le bruit le plus récent prime hors de vue");
+            yield return new WaitForSeconds(9.5f);
+            Assert.AreEqual(noise, _perception.LastKnownPosition, "oublié trop tôt");
+            yield return new WaitForSeconds(0.8f);
+            Assert.IsNull(_perception.LastKnownPosition, "jamais oublié");
+        }
+
+        [Test]
+        public void Disabled_HearsNothing()
+        {
+            _perception.enabled = false;
+            EventBus.Publish(new NoiseEmitted(Origin, 6f));
+            Assert.IsNull(_perception.LastKnownPosition);
+        }
+
+        BoltPool CreateBoltPool()
+        {
+            _pool = new GameObject("TestBoltPool");
+            _pool.SetActive(false);
+            var pool = _pool.AddComponent<BoltPool>();
+#if UNITY_EDITOR
+            var config = AssetDatabase.LoadAssetAtPath<BoltConfig>(BoltConfigPath);
+            Assert.IsNotNull(config, $"{BoltConfigPath} introuvable (Tools/Harmont/Build Test Room).");
+            var so = new SerializedObject(pool);
+            so.FindProperty("config").objectReferenceValue = config;
+            so.ApplyModifiedPropertiesWithoutUndo();
+#endif
+            _pool.SetActive(true);
+            return pool;
         }
     }
 }

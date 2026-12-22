@@ -26,6 +26,12 @@ namespace Harmont.AI
         [Tooltip("Durée de l'oubli complet, joueur hors de vue.")]
         [Min(0.01f)] public float forgetTime = 5f;
 
+        [Header("Ouïe")]
+        [Tooltip("Distance à laquelle un coup de feu est reconnu, en mètres (les autres bruits portent leur propre rayon).")]
+        [Min(0f)] public float gunshotHearingDistance = 40f;
+        [Tooltip("Secondes pendant lesquelles la position d'un bruit reste en mémoire.")]
+        [Min(0.01f)] public float noiseMemory = 10f;
+
         [Header("Éclairage reçu (luminosité perçue, 0 à 1)")]
         [Tooltip("À ce niveau et en dessous, le joueur est dans le noir.")]
         [Range(0f, 1f)] public float darkLevel = 0.1f;

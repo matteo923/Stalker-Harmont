@@ -107,6 +107,32 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void RifleModel_PointsForwardAndLevelInAimPose()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Assert.IsNotNull(prefab, "Player.prefab introuvable (Tools/Harmont/Build Player).");
+            var player = Object.Instantiate(prefab);
+            player.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var animator = player.GetComponentInChildren<Animator>();
+                Transform rifle = animator.GetComponentsInChildren<Transform>(true)
+                    .FirstOrDefault(t => t.name == "SM_Weapon_AssaultRifle");
+                Assert.IsNotNull(rifle, "Modèle du fusil absent de la main droite.");
+                var clip = (AnimationClip)State(Controller(), AnimatorBuilder.RifleAimState).motion;
+                player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                clip.SampleAnimation(animator.gameObject, 0f);
+                Assert.Less(Vector3.Angle(rifle.forward, Vector3.forward), 5f,
+                    $"En visée, le canon doit pointer vers l'avant (canon {rifle.forward}).");
+                Assert.Less(Vector3.Angle(rifle.up, Vector3.up), 10f, $"En visée, le fusil doit rester droit (dessus {rifle.up}).");
+            }
+            finally
+            {
+                Object.DestroyImmediate(player);
+            }
+        }
+
+        [Test]
         public void WeaponsAndPrefab_AreWired()
         {
             Assert.AreEqual(WeaponAnimationSet.Pistol, AssetDatabase.LoadAssetAtPath<WeaponData>(PistolPath).AnimationSet);

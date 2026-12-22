@@ -1,3 +1,4 @@
+using System.Linq;
 using Harmont.Combat;
 using Harmont.Items;
 using Harmont.Player;
@@ -431,7 +432,8 @@ namespace Harmont.Editor
         /// <summary>
         /// Pose chaque modèle d'arme sous l'os de la main droite, origine (poignée) au creux de la paume :
         /// en pose en T, canon dans l'axe de l'avant-bras, dessus de l'arme vers le pouce (avant du personnage),
-        /// flanc droit contre la paume. Matériau M_Weapon (couleurs de sommet), couche du joueur.
+        /// flanc droit contre la paume. Le fusil est orienté d'après la pose de visée au fusil (TryRifleGrip) : canon à
+        /// l'horizontale vers le garde-main tenu par la main gauche. Matériau M_Weapon (couleurs de sommet), couche du joueur.
         /// </summary>
         static void CreateWeaponModels(WeaponModels target, WeaponController controller, Animator animator, int layer,
             params (WeaponData weapon, string modelPath)[] weapons)
@@ -466,6 +468,9 @@ namespace Harmont.Editor
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, hand);
                 go.name = prefab.name;
                 go.transform.SetPositionAndRotation(gripPosition, gripRotation);
+                if (weapon.AnimationSet == WeaponAnimationSet.Rifle
+                    && TryRifleGrip(animator, out Vector3 localPosition, out Quaternion localRotation))
+                    go.transform.SetLocalPositionAndRotation(localPosition, localRotation);
                 foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
                 foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
@@ -478,6 +483,56 @@ namespace Harmont.Editor
                 entry.FindPropertyRelative("model").objectReferenceValue = go;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Prise du fusil dans le repère de la main droite, relevée sur la pose de visée au fusil (état RifleAim de
+        /// AC_Player) : poignée au creux de la paume, canon à l'horizontale dans la direction de la main droite vers la
+        /// main gauche (garde-main), dessus vers le haut. Faux si l'état ou les os manquent.
+        /// </summary>
+        static bool TryRifleGrip(Animator animator, out Vector3 localPosition, out Quaternion localRotation)
+        {
+            localPosition = Vector3.zero;
+            localRotation = Quaternion.identity;
+            var controller = animator.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
+            AnimationClip aim = controller == null ? null : controller.layers
+                .Where(l => l.name == AnimatorBuilder.UpperBodyLayer)
+                .SelectMany(l => l.stateMachine.states).Select(s => s.state)
+                .FirstOrDefault(s => s.name == AnimatorBuilder.RifleAimState)?.motion as AnimationClip;
+            if (aim == null)
+            {
+                Debug.LogWarning("[Harmont] Build Player : état RifleAim absent de AC_Player ; fusil posé dans l'axe de l'avant-bras.");
+                return false;
+            }
+
+            var clone = Object.Instantiate(animator.gameObject);
+            clone.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var cloneAnimator = clone.GetComponent<Animator>();
+                clone.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                aim.SampleAnimation(clone, 0f);
+                Transform hand = FindBone(cloneAnimator, HumanBodyBones.RightHand);
+                Transform forearm = FindBone(cloneAnimator, HumanBodyBones.RightLowerArm);
+                Transform support = FindBone(cloneAnimator, HumanBodyBones.LeftHand);
+                if (hand == null || forearm == null || support == null)
+                    return false;
+
+                Vector3 barrel = Vector3.ProjectOnPlane(support.position - hand.position, Vector3.up);
+                if (barrel.sqrMagnitude < 1e-4f)
+                    return false;
+                Quaternion rotation = Quaternion.LookRotation(barrel.normalized, Vector3.up);
+                Vector3 along = (hand.position - forearm.position).normalized;
+                Vector3 palmSide = rotation * Vector3.right; // flanc droit de l'arme, tourné vers la paume
+                Vector3 grip = hand.position + along * GripForward - palmSide * GripBelowPalm;
+                localPosition = hand.InverseTransformPoint(grip);
+                localRotation = Quaternion.Inverse(hand.rotation) * rotation;
+                return true;
+            }
+            finally
+            {
+                Object.DestroyImmediate(clone);
+            }
         }
 
         static Transform FindBone(Animator animator, HumanBodyBones bone)

@@ -1,32 +1,19 @@
-"""S06-T06 — Modèle provisoire du Stalker (le modèle définitif viendra au sprint d'art).
+"""Personnages Stalker (S06-T06, rig S06-T07, PNJ S12-T02) : joueur et PNJ, low-poly réaliste.
 
-Humanoïde low-poly de 1 500 à 3 000 triangles, pose en T, regard vers -Y (avant Blender) :
-veste, pantalon, bottes, gants, capuche épaisse (deux coques et un bord), masque à gaz
-(plaque, deux oculaires, cartouche filtrante), sac à dos (corps, rabat, poches, couchage
-roulé, bretelles), ceinturon à poches et conteneurs.
+Pose en T, regard vers -Y (avant Blender), triangles sans plafond. Les deux partagent l'armature aux noms Humanoid de
+Unity (21 os), les mains (prises d'arme), les manches, les jambes et le masque à gaz ; tenue, visage et couleurs propres :
+- joueur (SK_Stalker) : tête nue, cheveux courts, balafre, veste courte à capuche rabattue, gilet porte-chargeurs, treillis
+  camouflé, étui de cuisse, sac d'assaut où pend le masque ; poches à chargeur du ceinturon là où MagazineSwap amène la main ;
+- PNJ (SK_Stalker_NPC) : manteau long à capuche relevée, bonnet, tour de cou, gros sac et couchage ; masque optionnel en
+  maillage séparé (SK_Stalker_NPC_GasMask, rigide sur Head).
+Poids analytiques (4 influences au plus) ; sangles et poches recopient ceux du tissu. Origine au sol entre les pieds.
+Atlas 512 par personnage : dépliage métrique, cuisson Cycles (position, occlusion, arêtes), peinture par pixel, tramage Bayer.
 
-Rig Humanoid (S06-T07) : armature aux noms Humanoid de Unity (Hips, Spine, Chest, Neck, Head,
-Left/Right Shoulder, UpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot, Toes). Poids
-automatiques (diffusion de chaleur de Blender) sur les parties souples (veste, manches,
-poignets, pantalon, tiges de bottes, capuche), puis corrigés : os limités à ceux de la zone et
-à leurs voisins dans la hiérarchie, jamais du côté opposé ; poids dessinés en secours si la
-diffusion échoue et pour les pièces rigides (tête et masque, poches, mains, pieds, sac,
-ceinturon) ; 4 influences au plus, poids < 0,01 retirés, normalisation, symétrie gauche/droite.
-Origine au sol entre les pieds (le sac décale la boîte englobante vers +Y : l'origine reste
-celle du squelette, pas le centre de la boîte).
-
-Texture 512 générée (atlas 4 × 4 de cellules de 128 px, tramage Bayer, graine fixe).
-
-Variante PNJ (S12-T02) : SK_Stalker_NPC, même armature et mêmes mains, triangles sans plafond, low-poly
-réaliste : manteau long à capuche fendu devant, visage et bonnet, tour de cou, sac à dos équipé, ceinturon, bottes ;
-masque à gaz optionnel en maillage séparé (SK_Stalker_NPC_GasMask, rigide sur Head). Atlas 512 cuit (Cycles) puis peint.
-
-Écrit Assets/_Project/Art/Models/Characters/SK_Stalker.fbx et SK_Stalker_NPC.fbx,
-      Assets/_Project/Art/Textures/T_Stalker.png et T_Stalker_NPC.png,
-      Docs/stalker_preview.png et Docs/stalker_npc_preview.png.
+Écrit Assets/_Project/Art/Models/Characters/{SK_Stalker,SK_Stalker_NPC}.fbx,
+      Assets/_Project/Art/Textures/{T_Stalker,T_Stalker_NPC}.png, Docs/{stalker,stalker_npc}_preview.png.
 
     blender --background --factory-startup --python-exit-code 1 --python gen_stalker.py [-- player npc]
-    (sans argument : les deux variantes)
+    (sans argument : les deux)
 """
 
 import math
@@ -47,10 +34,8 @@ PREVIEW = os.path.join(ROOT, "Docs", "stalker_preview.png")
 
 NAME = "SK_Stalker"
 RIG_NAME = "SK_Stalker_Rig"
-TRI_MIN, TRI_MAX = 1500, 3000
 TEX_SIZE = 512
-GRID = 4
-SEED = 606
+SEED = 1202
 
 # --- Squelette (mètres, pose en T) ----------------------------------------------
 
@@ -91,20 +76,7 @@ def bone_list():
     return bones
 
 
-# --- Atlas de texture ------------------------------------------------------------
-
-CELLS = {
-    "jacket": (0, 0), "sleeve": (1, 0), "pants": (2, 0), "boots": (3, 0),
-    "gloves": (0, 1), "hood": (1, 1), "rubber": (2, 1), "lens": (3, 1),
-    "filter": (0, 2), "canvas": (1, 2), "strap": (2, 2), "dark": (3, 2),
-    "pads": (0, 3), "metal": (1, 3), "sole": (2, 3), "leather": (3, 3),
-}
-
-
-def cell_rect(cell):
-    cx, cy = CELLS[cell]
-    pad = 2.0 / TEX_SIZE
-    return (cx / GRID + pad, cy / GRID + pad, (cx + 1) / GRID - pad, (cy + 1) / GRID - pad)
+UNIT = (0.0, 0.0, 1.0, 1.0)  # UV provisoires, refaites au dépliage
 
 
 def cuv(rect, u, v):
@@ -142,21 +114,22 @@ def newell(points):
 class Builder:
     def __init__(self):
         self.verts, self.weights, self.faces, self.uvs, self.smooth = [], [], [], [], []
-        self.soft = []  # sommet d'une partie souple : poids automatiques
-        self.auto = False
-        self.follow = {}  # sommet d'une protection -> sommet du tissu dont il recopie les poids finaux
-        self.rigid = set()  # sommets des mains : exclus de la diffusion de chaleur
+        self.cell, self.part = "coat", 0
+        self.manual = False  # UV métriques fournies ; sinon projection automatique
+        self.cells, self.parts, self.metric = [], [], []
 
     def vert(self, p, w):
         self.verts.append(Vector(p))
         self.weights.append(norm_w(w))
-        self.soft.append(self.auto)
         return len(self.verts) - 1
 
     def face(self, idx, uv, smooth):
         self.faces.append(list(idx))
         self.uvs.append([tuple(x) for x in uv])
         self.smooth.append(smooth)
+        self.cells.append(self.cell)
+        self.parts.append(self.part)
+        self.metric.append(self.manual)
 
     def face_toward(self, idx, uv, smooth, direction):
         """Face orientée pour que sa normale aille dans le sens de `direction`."""
@@ -165,12 +138,13 @@ class Builder:
         self.face(idx, uv, smooth)
 
 
-def tube(b, rings, axis, cell, n, start="flat", end="flat", smooth=True, phase=0.0, cap_cell=None):
+def tube(b, rings, axis, cell, n, start="flat", end="flat", smooth=True, phase=0.0):
     """Tube à sections elliptiques. rings : (centre, rx, ry, poids) ; rx suit `axis` projeté.
 
     start/end : "flat" (bouchon plat), None (ouvert) ou un point (pôle en éventail).
     """
-    rect, cap_rect = cell_rect(cell), cell_rect(cap_cell or cell)
+    rect = cap_rect = UNIT
+    b.cell = cell
     centers = [Vector(r[0]) for r in rings]
     m = len(rings)
     angles = [phase + 2 * math.pi * j / n for j in range(n)]
@@ -223,9 +197,10 @@ def tube(b, rings, axis, cell, n, start="flat", end="flat", smooth=True, phase=0
 def pad_shell(b, ids, centers, rows, direction, count, thickness, cell):
     """Protection souple (genouillère, coudière) posée sur un tube : coque de `count` colonnes du tube, les plus
     tournées vers `direction`, sur les anneaux `rows` ; épaisseur `thickness` vers l'extérieur. Chaque sommet
-    recopie ensuite les poids finaux du sommet du tissu sous lui (Builder.follow) : la protection plie avec
+    recopie les poids du sommet du tissu sous lui : la protection plie avec
     l'articulation au lieu de rester rigide."""
-    rect = cell_rect(cell)
+    rect = UNIT
+    b.cell = cell
     n = len(ids[0])
     r0 = rows[len(rows) // 2]
     dots = [(b.verts[ids[r0][j]] - centers[r0]).normalized().dot(direction) for j in range(n)]
@@ -243,7 +218,6 @@ def pad_shell(b, ids, centers, rows, direction, count, thickness, cell):
             out = (p - centers[r]).normalized()
             for shell, offset in ((orow, thickness), (irow, -0.004)):
                 v = b.vert(p + out * offset, b.weights[src])
-                b.follow[v] = src
                 shell.append(v)
         outer.append(orow)
         inner.append(irow)
@@ -274,47 +248,10 @@ def pad_shell(b, ids, centers, rows, direction, count, thickness, cell):
             b.face_toward([outer[r][c], outer[r + 1][c], inner[r + 1][c], inner[r][c]], edge_uv, False, side)
 
 
-BOX_FACES = [(0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6)]
-
-
-def box(b, lo, hi, w, cell):
-    rect = cell_rect(cell)
-    corners = [Vector((hi[0] if k & 1 else lo[0], hi[1] if k & 2 else lo[1],
-                       hi[2] if k & 4 else lo[2])) for k in range(8)]
-    ids = [b.vert(c, w(c) if callable(w) else w) for c in corners]
-    quad = [cuv(rect, 0, 0), cuv(rect, 1, 0), cuv(rect, 1, 1), cuv(rect, 0, 1)]
-    for f in BOX_FACES:
-        b.face([ids[k] for k in f], quad, False)
-
-
-def sbox(b, side, x0, x1, y0, y1, z0, z1, w, cell):
-    """Boîte décrite côté gauche (x > 0), placée en miroir pour side = -1."""
-    xa, xb = side * x0, side * x1
-    box(b, (min(xa, xb), y0, z0), (max(xa, xb), y1, z1), w, cell)
-
-
-def ellipsoid(b, c, r, n, lat, w_fn, cell):
-    rings = []
-    for k in range(1, lat):
-        th = -math.pi / 2 + math.pi * k / lat
-        z = c[2] + r[2] * math.sin(th)
-        rings.append(((c[0], c[1], z), r[0] * math.cos(th), r[1] * math.cos(th), w_fn(z)))
-    tube(b, rings, (1, 0, 0), cell, n,
-         start=(c[0], c[1], c[2] - r[2]), end=(c[0], c[1], c[2] + r[2]))
-
-
 # --- Parties du corps ------------------------------------------------------------
 
 HEAD = {"Head": 1.0}
 PACK = {"Chest": 0.7, "Spine": 0.3}
-HOOD_CENTER = Vector((0.0, 0.02, 1.615))
-HOOD_RADII = Vector((0.13, 0.145, 0.16))
-
-
-def head_weight(z):
-    if z >= 1.53:
-        return HEAD
-    return blend({"Neck": 1.0}, HEAD, (z - 1.47) / 0.06)
 
 
 def hood_weight(p):
@@ -323,24 +260,6 @@ def hood_weight(p):
     return blend({"Chest": 1.0}, {"Neck": 1.0}, (p.z - 1.36) / 0.10)
 
 
-def build_torso(b):
-    rings = [
-        ((0, 0, 0.86), 0.170, 0.122, {"Hips": 1}),
-        ((0, 0, 0.97), 0.166, 0.116, {"Hips": 1}),
-        ((0, 0, 1.10), 0.158, 0.110, {"Spine": 0.8, "Hips": 0.2}),
-        ((0, 0, 1.25), 0.178, 0.120, {"Chest": 0.5, "Spine": 0.5}),
-        ((0, 0.005, 1.36), 0.188, 0.116, {"Chest": 1}),
-        ((0, 0.01, 1.44), 0.125, 0.092, {"Chest": 0.8, "Neck": 0.2}),
-        ((0, 0.01, 1.49), 0.062, 0.060, {"Neck": 1}),
-    ]
-    # Avant (-Y) en u = 0,75 de la cellule : fermeture éclair peinte à cet endroit.
-    soft(b, tube, rings, (1, 0, 0), "jacket", 12)
-    for side in (1, -1):  # poches de poitrine
-        sbox(b, side, 0.03, 0.10, -0.128, -0.10, 1.20, 1.31, {"Chest": 1}, "pads")
-
-
-# Mains : pose en T, paume vers le bas (-Z), pouce vers l'avant (-Y), en mètres côté gauche (x > 0). Pas d'os de doigts :
-# la main gauche s'ouvre en C (garde-main du fusil, main qui tient l'arme), la droite se referme sur une poignée.
 FINGERS = [  # nom, y de la base, rayon, longueur relative
     ("index", -0.0305, 0.0098, 0.96), ("middle", -0.0100, 0.0102, 1.0),
     ("ring", 0.0105, 0.0098, 0.95), ("pinky", 0.0295, 0.0084, 0.80),
@@ -383,309 +302,9 @@ def build_hand(b, side, w):
     digit(THUMB_PATHS[shape], THUMB_RADII)
 
 
-def build_arm(b, side):
-    sh, ua, la, hand = (side_name(side, k) for k in ("Shoulder", "UpperArm", "LowerArm", "Hand"))
-
-    def at(x):
-        return (side * x, 0.005, 1.41)
-
-    # Manche fermée qui part du cœur du buste (pôle) : bras baissé, son haut ne s'ouvre jamais sur le vide.
-    # Anneau à l'articulation de l'épaule (moitié épaule, moitié bras) et trois anneaux autour du coude.
-    sleeve = [
-        (at(0.09), 0.064, 0.068, {"Chest": 0.5, sh: 0.5}),
-        (at(0.17), 0.074, 0.079, {sh: 0.5, ua: 0.5}),
-        (at(0.25), 0.067, 0.071, {ua: 0.9, sh: 0.1}),
-        (at(0.33), 0.060, 0.062, {ua: 1}),
-        (at(0.40), 0.056, 0.058, {ua: 0.85, la: 0.15}),
-        (at(0.46), 0.054, 0.056, {ua: 0.5, la: 0.5}),
-        (at(0.52), 0.052, 0.053, {ua: 0.15, la: 0.85}),
-        (at(0.60), 0.050, 0.050, {la: 1}),
-        (at(0.69), 0.047, 0.047, {la: 1}),
-    ]
-    ids, centers = soft(b, tube, sleeve, (0, 0, 1), "sleeve", 10, at(0.02), "flat")
-    pad_shell(b, ids, centers, (4, 5, 6), Vector((0, 1, 0)), 4, 0.012, "pads")  # coudière
-    # Poignet du gant, refermé autour de la main (jamais creux).
-    soft(b, tube, [(at(0.665), 0.053, 0.053, {la: 1}), (at(0.708), 0.049, 0.049, {la: 0.4, hand: 0.6}),
-                   (at(0.722), 0.034, 0.034, {la: 0.2, hand: 0.8})], (0, 0, 1), "gloves", 8, "flat", at(0.726))
-    first = len(b.verts)
-    build_hand(b, side, {hand: 1})
-    b.rigid.update(range(first, len(b.verts)))
-
-
-def build_leg(b, side):
-    ul, ll, foot, toes = (side_name(side, k) for k in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
-    x = side * 0.10
-    # Jambe fermée en haut (pôle dans le bassin) ; trois anneaux autour du genou (articulation à 0,50 m).
-    pants = [
-        ((x, 0.0, 0.95), 0.092, 0.096, {"Hips": 0.6, ul: 0.4}),
-        ((x, 0.0, 0.74), 0.080, 0.084, {ul: 1}),
-        ((x, 0.002, 0.57), 0.068, 0.072, {ul: 0.85, ll: 0.15}),
-        ((x, 0.004, 0.50), 0.064, 0.068, {ul: 0.5, ll: 0.5}),
-        ((x, 0.006, 0.43), 0.062, 0.067, {ul: 0.15, ll: 0.85}),
-        ((x, 0.008, 0.33), 0.059, 0.065, {ll: 1}),
-        ((x, 0.012, 0.20), 0.050, 0.054, {ll: 1}),
-    ]
-    ids, centers = soft(b, tube, pants, (1, 0, 0), "pants", 10, (x, 0.0, 1.02), "flat")
-    pad_shell(b, ids, centers, (2, 3, 4), Vector((0, -1, 0)), 4, 0.014, "pads")  # genouillère
-    # Botte : tige (lacets peints à l'avant), pied, bout, semelle.
-    soft(b, tube, [((x, 0.012, 0.27), 0.060, 0.066, {ll: 1}),
-                   ((x, 0.015, 0.11), 0.058, 0.068, {foot: 0.6, ll: 0.4})],
-         (1, 0, 0), "boots", 10, "flat", None)
-    sbox(b, side, 0.044, 0.156, -0.10, 0.08, 0.02, 0.115, {foot: 1}, "leather")
-    sbox(b, side, 0.048, 0.152, -0.205, -0.10, 0.02, 0.085, {toes: 1}, "leather")
-    sbox(b, side, 0.04, 0.16, -0.215, 0.09, 0.0, 0.022,
-         lambda p: {toes: 1} if p.y < -0.1 else {foot: 1}, "sole")
-
-
-def build_head(b):
-    ellipsoid(b, (0, 0.01, 1.60), (0.095, 0.11, 0.12), 10, 6, head_weight, "dark")
-    # Masque à gaz : plaque faciale bombée vers l'avant, oculaires, cartouche filtrante.
-    tube(b, [((0, -0.05, 1.595), 0.094, 0.110, HEAD),
-             ((0, -0.085, 1.593), 0.092, 0.106, HEAD),
-             ((0, -0.10, 1.590), 0.084, 0.098, HEAD)],
-         (1, 0, 0), "rubber", 10, start=None, end=(0, -0.112, 1.585))
-    for side in (1, -1):
-        x = side * 0.042
-        tube(b, [((x, -0.085, 1.628), 0.036, 0.036, HEAD), ((x, -0.112, 1.628), 0.036, 0.036, HEAD)],
-             (1, 0, 0), "metal", 8, start=None, end=None)
-        tube(b, [((x, -0.09, 1.628), 0.029, 0.029, HEAD), ((x, -0.121, 1.628), 0.029, 0.029, HEAD)],
-             (1, 0, 0), "rubber", 8, start=None, end="flat", cap_cell="lens")
-    tube(b, [((0, -0.095, 1.552), 0.024, 0.024, HEAD), ((0, -0.128, 1.530), 0.024, 0.024, HEAD)],
-         (1, 0, 0), "rubber", 8, start=None, end=None)
-    d = Vector((0, -0.55, -0.835)).normalized()
-    p0 = Vector((0, -0.118, 1.537))
-    tube(b, [(p0, 0.043, 0.043, HEAD), (p0 + d * 0.09, 0.043, 0.043, HEAD)],
-         (1, 0, 0), "filter", 10, cap_cell="metal")
-
-
-def build_hood(b):
-    """Capuche épaisse : coque extérieure, doublure, bord ; tombe sur les épaules à l'arrière."""
-    alphas = [52, 70, 95, 125, 155]  # angle depuis l'avant (-Y) ; 52° = bord de l'ouverture
-    nb = 12
-    c, r = HOOD_CENTER, HOOD_RADII
-
-    def point(alpha, j, scale):
-        al, be = math.radians(alpha), 2 * math.pi * j / nb
-        dx, dy, dz = math.sin(al) * math.cos(be), -math.cos(al), math.sin(al) * math.sin(be)
-        k = max(0.0, -dz)  # bas de la capuche : tombe et s'élargit sur les épaules
-        return Vector((c.x + r.x * scale * dx * (1 + 0.45 * k),
-                       c.y + r.y * scale * dy * (1 + 0.2 * k),
-                       c.z + r.z * scale * dz * (1 + 0.7 * k)))
-
-    rims = []
-    for scale, cell, outward in ((1.0, "hood", 1.0), (0.88, "dark", -1.0)):
-        rect = cell_rect(cell)
-        grid = []
-        for alpha in alphas:
-            row = []
-            for j in range(nb):
-                p = point(alpha, j, scale)
-                row.append(b.vert(p, hood_weight(p)))
-            grid.append(row)
-        back = point(180, 0, scale)
-        pole = b.vert(back, hood_weight(back))
-        nv = len(alphas)
-        for i in range(nv - 1):
-            for j in range(nb):
-                j2 = (j + 1) % nb
-                idx = [grid[i][j], grid[i][j2], grid[i + 1][j2], grid[i + 1][j]]
-                uv = [cuv(rect, j / nb, i / nv), cuv(rect, (j + 1) / nb, i / nv),
-                      cuv(rect, (j + 1) / nb, (i + 1) / nv), cuv(rect, j / nb, (i + 1) / nv)]
-                mid = sum((b.verts[k] for k in idx), Vector()) / 4
-                b.face_toward(idx, uv, True, (mid - c) * outward)
-        for j in range(nb):
-            j2 = (j + 1) % nb
-            idx = [grid[-1][j], grid[-1][j2], pole]
-            uv = [cuv(rect, j / nb, (nv - 1) / nv), cuv(rect, (j + 1) / nb, (nv - 1) / nv),
-                  cuv(rect, (j + 0.5) / nb, 1.0)]
-            mid = sum((b.verts[k] for k in idx), Vector()) / 3
-            b.face_toward(idx, uv, True, (mid - c) * outward)
-        rims.append(grid[0])
-    rect = cell_rect("hood")
-    outer, inner = rims
-    for j in range(nb):
-        j2 = (j + 1) % nb
-        b.face_toward([outer[j], outer[j2], inner[j2], inner[j]],
-                      [cuv(rect, j / nb, 0), cuv(rect, (j + 1) / nb, 0),
-                       cuv(rect, (j + 1) / nb, 0.04), cuv(rect, j / nb, 0.04)],
-                      False, Vector((0, -1, 0)))
-
-
-def build_gear(b):
-    # Sac à dos : corps, rabat, poche extérieure, poches latérales, couchage roulé dessous.
-    tube(b, [((0, 0.225, 1.00), 0.150, 0.085, PACK), ((0, 0.225, 1.04), 0.168, 0.098, PACK),
-             ((0, 0.225, 1.34), 0.168, 0.098, PACK), ((0, 0.22, 1.41), 0.150, 0.082, PACK)],
-         (1, 0, 0), "canvas", 10)
-    box(b, (-0.155, 0.135, 1.385), (0.155, 0.318, 1.428), PACK, "canvas")
-    box(b, (-0.11, 0.31, 1.06), (0.11, 0.35, 1.24), PACK, "canvas")
-    for side in (1, -1):
-        sbox(b, side, 0.16, 0.20, 0.17, 0.28, 1.05, 1.22, PACK, "canvas")
-    tube(b, [((-0.21, 0.225, 0.935), 0.06, 0.06, {"Spine": 0.6, "Chest": 0.4}),
-             ((0.21, 0.225, 0.935), 0.06, 0.06, {"Spine": 0.6, "Chest": 0.4})],
-         (0, 0, 1), "pads", 10)
-    # Bretelles : du haut du sac, par-dessus l'épaule, jusqu'au ceinturon.
-    k = 1 / math.sqrt(2)
-    for side in (1, -1):
-        path = [(0.10, 0.15, 1.40), (0.11, 0.06, 1.475), (0.115, -0.05, 1.47),
-                (0.12, -0.125, 1.38), (0.125, -0.13, 1.20), (0.125, -0.125, 1.04)]
-        tube(b, [((side * x, y, z), 0.028 / k, 0.007 / k, {"Chest": 1}) for x, y, z in path],
-             (1, 0, 0), "strap", 4, smooth=False, phase=math.pi / 4)
-    # Ceinturon, boucle, poches, conteneurs à artefacts.
-    hips = {"Hips": 1}
-    tube(b, [((0, 0, 0.925), 0.174, 0.124, hips), ((0, 0, 0.985), 0.172, 0.122, hips)],
-         (1, 0, 0), "strap", 12, start=None, end=None, smooth=False)
-    box(b, (-0.03, -0.132, 0.93), (0.03, -0.118, 0.98), hips, "metal")
-    for side in (1, -1):
-        sbox(b, side, 0.06, 0.13, -0.15, -0.105, 0.88, 0.97, hips, "pads")
-        tube(b, [((side * 0.18, 0.02, 0.87), 0.033, 0.033, hips),
-                 ((side * 0.18, 0.02, 0.97), 0.033, 0.033, hips)],
-             (1, 0, 0), "metal", 8)
-
-
-def soft(b, fn, *args):
-    """Construit une partie souple (poids automatiques corrigés)."""
-    b.auto = True
-    result = fn(b, *args)
-    b.auto = False
-    return result
-
-
-def build_body():
-    b = Builder()
-    build_torso(b)
-    for side in (1, -1):
-        build_arm(b, side)
-        build_leg(b, side)
-    build_head(b)
-    soft(b, build_hood)
-    build_gear(b)
-    return b
-
-
 # --- Texture ---------------------------------------------------------------------
 
 BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
-
-
-def paint_texture():
-    rng = np.random.default_rng(SEED)
-    c = TEX_SIZE // GRID
-    yy, xx = np.mgrid[0:c, 0:c]
-    u, v = (xx + 0.5) / c, (yy + 0.5) / c
-
-    def noise(block):
-        g = rng.random((c // block + 1, c // block + 1))
-        return np.kron(g, np.ones((block, block)))[:c, :c]
-
-    def fabric(rgb, amount=0.12, weave=True):
-        n = 0.6 * noise(8) + 0.4 * noise(2) - 0.5
-        f = 1 + 2 * amount * n
-        if weave:
-            f -= 0.04 * ((xx + yy) % 4 == 0)
-        return np.array(rgb)[None, None, :] * f[..., None]
-
-    def shade(img, mask, factor):
-        img[mask] *= factor
-
-    def seam(img, along_u, pos, width=1.0, factor=0.72):
-        coord = u if along_u else v
-        d = np.abs(((coord - pos) + 0.5) % 1.0 - 0.5) * c
-        shade(img, d < width, factor)
-        stitch = (np.abs(d - width - 1.5) < 0.6) & (((yy if along_u else xx) // 3) % 2 == 0)
-        shade(img, stitch, 1.18)
-
-    cells = {}
-    img = fabric((0.40, 0.42, 0.27))  # veste : avant en u = 0,75
-    for pos in (0.0, 0.25, 0.5):
-        seam(img, True, pos)
-    shade(img, v < 0.07, 0.78)
-    shade(img, v > 0.86, 0.88)
-    zip_d = np.abs(u - 0.75) * c
-    img[zip_d < 1.5] = (0.10, 0.10, 0.09)
-    img[(zip_d < 1.5) & (yy % 4 < 2)] = (0.55, 0.55, 0.50)
-    cells["jacket"] = img
-
-    img = fabric((0.40, 0.42, 0.27))  # manche : couture dessous (u = 0,5), poignet
-    seam(img, True, 0.5)
-    shade(img, v > 0.9, 0.75)
-    cells["sleeve"] = img
-
-    img = fabric((0.28, 0.30, 0.24))  # pantalon
-    seam(img, True, 0.0)
-    seam(img, True, 0.5)
-    cells["pants"] = img
-
-    img = fabric((0.12, 0.11, 0.095), 0.2, weave=False)  # tige de botte : lacets à l'avant
-    laces = (np.abs(u - 0.25) < 0.07) & (yy % 10 < 2)
-    img[laces] = (0.30, 0.27, 0.22)
-    img[(np.abs(np.abs(u - 0.25) - 0.075) < 0.012) & (yy % 10 < 3)] = (0.45, 0.45, 0.42)
-    cells["boots"] = img
-
-    img = fabric((0.15, 0.15, 0.14), 0.15, weave=False)  # gants
-    shade(img, (xx % 32 < 1), 0.7)
-    cells["gloves"] = img
-
-    img = fabric((0.43, 0.45, 0.29))  # capuche : couture sommitale (u = 0,25), bord
-    seam(img, True, 0.25)
-    shade(img, v < 0.08, 0.7)
-    cells["hood"] = img
-
-    img = fabric((0.19, 0.20, 0.18), 0.08, weave=False)  # caoutchouc du masque
-    shade(img, noise(2) > 0.92, 1.3)
-    cells["rubber"] = img
-
-    rr = np.hypot(u - 0.5, v - 0.5) * 2  # oculaire : verre sombre, reflet, sertissage
-    img = np.zeros((c, c, 3))
-    img[:] = (0.05, 0.09, 0.08)
-    img += (0.10 * (1 - rr))[..., None]
-    hl = np.hypot((u - 0.36) / 1.4, v - 0.66) < 0.11
-    img[hl] = (0.62, 0.72, 0.66)
-    img[rr > 0.86] = (0.42, 0.43, 0.41)
-    cells["lens"] = img
-
-    img = fabric((0.32, 0.35, 0.21), 0.1, weave=False)  # cartouche : peinture olive, côtes, éclats
-    shade(img, yy % 16 < 3, 0.65)
-    img[noise(2) > 0.94] = (0.48, 0.48, 0.45)
-    cells["filter"] = img
-
-    img = fabric((0.46, 0.42, 0.29))  # toile du sac : surpiqûres au bord
-    edge = np.minimum(np.minimum(xx, c - 1 - xx), np.minimum(yy, c - 1 - yy))
-    shade(img, edge < 3, 0.78)
-    shade(img, (edge == 6) & (((xx + yy) // 3) % 2 == 0), 0.75)
-    cells["canvas"] = img
-
-    img = fabric((0.27, 0.21, 0.13), 0.1)  # sangles
-    for pos in (0.0, 0.25, 0.5, 0.75):
-        seam(img, True, pos, 0.8, 0.7)
-    cells["strap"] = img
-
-    cells["dark"] = fabric((0.06, 0.06, 0.06), 0.25, weave=False)
-
-    img = fabric((0.21, 0.22, 0.17))  # rembourrages, poches, couchage
-    shade(img, (xx % 21 == 0) | (yy % 21 == 0), 0.7)
-    cells["pads"] = img
-
-    img = fabric((0.44, 0.45, 0.44), 0.15, weave=False)  # métal
-    shade(img, noise(1) > 0.97, 1.35)
-    cells["metal"] = img
-
-    img = fabric((0.08, 0.08, 0.08), 0.15, weave=False)  # semelle crantée
-    shade(img, yy % 8 < 3, 0.55)
-    cells["sole"] = img
-
-    cells["leather"] = fabric((0.13, 0.115, 0.10), 0.2, weave=False)
-
-    tex = np.zeros((TEX_SIZE, TEX_SIZE, 3))
-    for name, (cx, cy) in CELLS.items():
-        tex[cy * c:(cy + 1) * c, cx * c:(cx + 1) * c] = cells[name]
-    levels = 31
-    th = np.tile(BAYER4, (TEX_SIZE // 4, TEX_SIZE // 4))[..., None]
-    tex = np.floor(np.clip(tex, 0, 1) * levels + th) / levels
-    return np.clip(tex, 0, 1)
-
-
-def make_texture():
-    return save_texture(paint_texture(), TEXTURE_PATH)
 
 
 def save_texture(tex, path):
@@ -734,106 +353,10 @@ def make_rig():
     return rig
 
 
-def make_stalker():
-    b = build_body()
-    me = bpy.data.meshes.new(NAME)
-    me.from_pydata([tuple(p) for p in b.verts], [], b.faces)
-    if len(me.polygons) != len(b.faces):
-        raise AssertionError("from_pydata a modifié le nombre de faces")
-    uv = me.uv_layers.new(name="UVMap")
-    uv.data.foreach_set("uv", [c for face in b.uvs for p in face for c in p])
-    me.polygons.foreach_set("use_smooth", b.smooth)
-    me.update()
-    obj = bpy.data.objects.new(NAME, me)
-    bpy.context.collection.objects.link(obj)
-
-    rig = make_rig()
-    auto = auto_weights(obj, rig, b.rigid)
-    weights, stats = correct_weights(b, auto)
-    for i, src in b.follow.items():  # protections : poids finaux du tissu dessous
-        weights[i] = dict(weights[src])
-    for g in list(obj.vertex_groups):
-        obj.vertex_groups.remove(g)
-    groups = {name: obj.vertex_groups.new(name=name) for name, *_ in bone_list()}
-    for i, w in enumerate(weights):
-        for bone, value in w.items():
-            groups[bone].add([i], value, "REPLACE")
-    me.materials.append(make_material(make_texture()))
-    return obj, rig, b, stats
-
-
-# --- Poids automatiques corrigés ---------------------------------------------------
+# --- Poids -----------------------------------------------------------------------
 
 MAX_INFLUENCES = 4      # limite de Unity (Skin Weights : 4 Bones)
 MIN_WEIGHT = 0.01
-SIDE_X = 0.02           # au-delà, un sommet central appartient à un côté
-MIRROR_TOL = 1e-5
-FALLBACK_MAX = 0.10     # part maximale de sommets souples sans solution de diffusion
-
-
-def auto_weights(obj, rig, rigid):
-    """Parente le maillage à l'armature ; renvoie {os: poids} par sommet (diffusion de chaleur de Blender).
-
-    La diffusion se calcule sur une copie sans les sommets `rigid` (mains : les doigts, qu'aucun os ne traverse,
-    rendraient le système sans solution pour tout le corps) ; ils reçoivent {} et gardent leurs poids dessinés."""
-    keep = [i for i in range(len(obj.data.vertices)) if i not in rigid]
-    index = {v: k for k, v in enumerate(keep)}
-    me = bpy.data.meshes.new("HeatCopy")
-    me.from_pydata([tuple(obj.data.vertices[i].co) for i in keep], [],
-                   [[index[i] for i in p.vertices] for p in obj.data.polygons if all(i in index for i in p.vertices)])
-    copy = bpy.data.objects.new("HeatCopy", me)
-    bpy.context.collection.objects.link(copy)
-
-    def parent(child, kind):
-        bpy.ops.object.select_all(action="DESELECT")
-        child.select_set(True)
-        rig.select_set(True)
-        bpy.context.view_layer.objects.active = rig
-        bpy.ops.object.parent_set(type=kind)
-
-    parent(copy, "ARMATURE_AUTO")
-    names = {g.index: g.name for g in copy.vertex_groups}
-    weights = [{} for _ in obj.data.vertices]
-    for k, v in enumerate(me.vertices):
-        weights[keep[k]] = {names[g.group]: g.weight for g in v.groups if g.weight > 0}
-    bpy.data.objects.remove(copy)
-    bpy.data.meshes.remove(me)
-
-    parent(obj, "ARMATURE")
-    if obj.parent != rig or not any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers):
-        raise AssertionError("parentage ARMATURE non appliqué")
-    return weights
-
-
-def bone_side(name):
-    return 1 if name.startswith("Left") else -1 if name.startswith("Right") else 0
-
-
-def mirror_bone(name):
-    side = bone_side(name)
-    if side == 0:
-        return name
-    return ("Right" + name[4:]) if side > 0 else ("Left" + name[5:])
-
-
-def bone_neighbours():
-    near = {name: {name} for name, *_ in bone_list()}
-    for name, parent, *_ in bone_list():
-        if parent:
-            near[name].add(parent)
-            near[parent].add(name)
-    return near
-
-
-def allowed_bones(designed, x, near):
-    """Os de la zone (poids dessinés) et leurs voisins directs, sans ceux du côté opposé."""
-    allowed = set().union(*(near[k] for k in designed))
-    sides = {bone_side(k) for k in designed} - {0}
-    if not sides and abs(x) > SIDE_X:
-        sides = {1 if x > 0 else -1}
-    if len(sides) == 1:
-        allowed = {k for k in allowed if bone_side(k) in (0, *sides)}
-    return allowed
 
 
 def finish_weights(w):
@@ -844,81 +367,7 @@ def finish_weights(w):
     return {k: v / total for k, v in top}
 
 
-def finish_weights_centered(w):
-    """Comme finish_weights pour un sommet de l'axe : garde ou retire chaque paire gauche/droite entière."""
-    pairs = {}
-    for k, v in w.items():
-        pairs.setdefault(k.replace("Right", "Left"), []).append((k, v))
-    kept, count = {}, 0
-    for _, members in sorted(pairs.items(), key=lambda kv: (-kv[1][0][1], kv[0])):
-        if members[0][1] < MIN_WEIGHT or count + len(members) > MAX_INFLUENCES:
-            continue
-        kept.update(members)
-        count += len(members)
-    if not kept:
-        return finish_weights(w)
-    total = sum(kept.values())
-    return {k: v / total for k, v in kept.items()}
-
-
-def mirror_index(verts, soft):
-    from mathutils.kdtree import KDTree
-    tree = KDTree(len(verts))
-    for i, p in enumerate(verts):
-        tree.insert(p, i)
-    tree.balance()
-    mirror = {}
-    for i, p in enumerate(verts):
-        if not soft[i]:
-            continue
-        found = [(d, j) for _, j, d in tree.find_range(Vector((-p.x, p.y, p.z)), MIRROR_TOL) if soft[j]]
-        if found:
-            mirror[i] = min(found)[1]
-    return mirror
-
-
-def correct_weights(b, auto):
-    near = bone_neighbours()
-    stats = {"soft": 0, "fallback": 0, "trimmed": 0.0, "asym": 0.0, "unmirrored": 0}
-    raw = []
-    for i, designed in enumerate(b.weights):
-        if not b.soft[i]:
-            raw.append(finish_weights(designed))
-            continue
-        stats["soft"] += 1
-        allowed = allowed_bones(designed, b.verts[i].x, near)
-        heat = auto[i]
-        kept = {k: v for k, v in heat.items() if k in allowed}
-        stats["trimmed"] += sum(heat.values()) - sum(kept.values())
-        if sum(kept.values()) < 0.05:  # diffusion sans solution : poids dessinés
-            stats["fallback"] += 1
-            kept = designed
-        raw.append(finish_weights(kept))
-    # Symétrie : côté gauche (x ≥ 0) moyenné avec son miroir, côté droit recopié en miroir.
-    mirror = mirror_index(b.verts, b.soft)
-    out = list(raw)
-    for i in range(len(raw)):
-        if not b.soft[i]:
-            continue
-        j = mirror.get(i)
-        if j is None:
-            stats["unmirrored"] += 1
-            continue
-        mw = {mirror_bone(k): v for k, v in raw[j].items()}
-        keys = set(raw[i]) | set(mw)
-        stats["asym"] = max(stats["asym"], max(abs(raw[i].get(k, 0) - mw.get(k, 0)) for k in keys))
-        avg = {k: 0.5 * (raw[i].get(k, 0) + mw.get(k, 0)) for k in keys}
-        if abs(b.verts[i].x) <= MIRROR_TOL:
-            out[i] = finish_weights_centered(avg)
-        elif b.verts[i].x > 0:
-            out[i] = finish_weights(avg)
-    for i, j in mirror.items():
-        if b.verts[i].x < -MIRROR_TOL:
-            out[i] = {mirror_bone(k): v for k, v in out[j].items()}
-    return out, stats
-
-
-# --- Variante PNJ (S12-T02) --------------------------------------------------------
+# --- Modelage commun et PNJ --------------------------------------------------------
 #
 # Même armature et mêmes mains que le joueur ; corps, visage et équipement plus détaillés, sans plafond de triangles.
 # Poids analytiques (fonctions lisses de la position) ; sangles et poches recopient les poids du tissu qu'elles touchent.
@@ -928,13 +377,13 @@ NPC_NAME = "SK_Stalker_NPC"
 NPC_MASK_NAME = "SK_Stalker_NPC_GasMask"  # objet séparé : masque retiré en désactivant son renderer
 NPC_TEXTURE_PATH = os.path.join(os.path.dirname(TEXTURE_PATH), "T_Stalker_NPC.png")
 NPC_PREVIEW = os.path.join(ROOT, "Docs", "stalker_npc_preview.png")
-NPC_SEED = 1202
-NPC_SAMPLES = 24
-NPC_BAKE = 1024  # cuisson à 2 x TEX_SIZE, réduite ensuite
-NPC_CELLS = ["void", "coat", "hood", "lining", "pants", "boots", "sole", "gloves", "scarf", "beanie", "skin", "eye",
-             "canvas", "bedroll", "strap", "pads", "metal", "leather", "rubber", "lens", "filter", "patch"]
+BAKE_SAMPLES = 24
+PACK_SHAPE = "CONCAVE"  # "AABB" : dépliage plus rapide, atlas moins dense (essais)
+BAKE_SIZE = 1024  # multiple de TEX_SIZE, réduit ensuite
+MATERIALS = ["void", "coat", "hood", "lining", "pants", "boots", "sole", "gloves", "scarf", "beanie", "skin", "eye",
+             "canvas", "bedroll", "strap", "pads", "metal", "leather", "rubber", "lens", "filter", "patch", "hair", "vest"]
 # Densité de texture par matière (1 = moyenne du corps).
-NPC_UV_SCALE = {"skin": 2.4, "eye": 4.0, "lining": 0.35, "sole": 0.6, "rubber": 1.5, "lens": 2.0, "beanie": 0.8,
+UV_SCALE = {"skin": 2.4, "eye": 4.0, "lining": 0.35, "sole": 0.6, "rubber": 1.5, "lens": 2.0, "beanie": 0.8,
                 "pants": 0.9}
 
 
@@ -966,20 +415,6 @@ def fold(p, freq, seed):
     from mathutils import noise
     q = Vector((p[0] * freq[0] + seed, p[1] * freq[1] - seed, p[2] * freq[2] + 0.37 * seed))
     return 0.7 * (1 - 2 * abs(noise.noise(q))) + 0.6 * noise.noise(q * 2.1) - 0.35
-
-
-class NpcBuilder(Builder):
-    def __init__(self):
-        super().__init__()
-        self.cell, self.part = "coat", 0
-        self.manual = False  # UV métriques fournies ; sinon projection automatique
-        self.cells, self.parts, self.metric = [], [], []
-
-    def face(self, idx, uv, smooth_):
-        super().face(idx, uv, smooth_)
-        self.cells.append(self.cell)
-        self.parts.append(self.part)
-        self.metric.append(self.manual)
 
 
 def grid(b, rows, w, cell, closed=True, inside=False):
@@ -1117,9 +552,9 @@ def ribbon(b, points, normals, width, thick, w, cell, closed=False):
 
 class Surface:
     """Surface déjà construite : projection des sangles et poches, et copie des poids du tissu."""
-    def __init__(self, b, first, last):
+    def __init__(self, b, first=0, last=None, faces=None):
         from mathutils.bvhtree import BVHTree
-        self.b, self.faces = b, b.faces[first:last]
+        self.b, self.faces = b, faces or b.faces[first:last]
         self.tree = BVHTree.FromPolygons(b.verts, self.faces)
 
     def near(self, p):
@@ -1147,31 +582,36 @@ class Surface:
         return pts, normals
 
 
-# Manteau : z, centre y, demi-largeur, demi-profondeur.
-COAT = [
+class Garment:
+    """Coupe d'un vêtement : table (z, centre y, demi-largeur, demi-profondeur), section superelliptique."""
+    def __init__(self, table, leg=(0.88, 0.66)):
+        self.table = table
+        self.leg = leg  # part des cuisses dans les poids du pan, et hauteur où elle est atteinte
+
+    def point(self, z, theta, offset=0.0):
+        """theta = 0 devant (-Y), croissant vers la gauche du personnage (+X)."""
+        cy, rx, ry = keyed(self.table, z)
+        sn, cs, e = math.sin(theta), math.cos(theta), 2 / 2.35
+        return Vector(((rx + offset) * math.copysign(abs(sn) ** e, sn),
+                       cy - (ry + offset) * math.copysign(abs(cs) ** e, cs), z))
+
+    def yaw(self, z, theta):
+        d = self.point(z, theta + 0.05) - self.point(z, theta - 0.05)
+        return math.atan2(d.y, d.x)
+
+
+COAT = Garment([
     (0.550, 0.012, 0.236, 0.186), (0.65, 0.012, 0.222, 0.172), (0.76, 0.010, 0.208, 0.158), (0.87, 0.006, 0.194, 0.146),
     (0.945, 0.004, 0.182, 0.136), (0.985, 0.003, 0.172, 0.129), (1.03, 0.003, 0.180, 0.135), (1.12, 0.003, 0.186, 0.136),
     (1.22, 0.004, 0.194, 0.138), (1.31, 0.006, 0.200, 0.136), (1.375, 0.008, 0.196, 0.128), (1.42, 0.010, 0.168, 0.114),
     (1.455, 0.010, 0.128, 0.101), (1.49, 0.006, 0.096, 0.092),
-]
+])
 
 
-def coat_point(z, theta, offset=0.0):
-    """theta = 0 devant (-Y), croissant vers la gauche du personnage (+X)."""
-    cy, rx, ry = keyed(COAT, z)
-    sn, cs, e = math.sin(theta), math.cos(theta), 2 / 2.35
-    return Vector(((rx + offset) * math.copysign(abs(sn) ** e, sn), cy - (ry + offset) * math.copysign(abs(cs) ** e, cs), z))
-
-
-def coat_yaw(z, theta):
-    d = coat_point(z, theta + 0.05) - coat_point(z, theta - 0.05)
-    return math.atan2(d.y, d.x)
-
-
-def coat_weight(p):
+def coat_weight(p, leg_share=(0.88, 0.66)):
     x, z = p[0], p[2]
     if z < 0.97:
-        leg = 0.88 * smooth(0.97, 0.66, z)
+        leg = leg_share[0] * smooth(0.97, leg_share[1], z)
         left = smooth(-0.09, 0.09, x)
         return {"Hips": 1 - leg, "LeftUpperLeg": leg * left, "RightUpperLeg": leg * (1 - left)}
     if z < 1.16:
@@ -1182,15 +622,19 @@ def coat_weight(p):
     return blend(w, {side_name(1 if x > 0 else -1, "Shoulder"): 1.0}, arm)
 
 
-def npc_coat(b):
+def coat(b, cut, hem, top, count, slit):
+    """Veste ou manteau : nappe plissée, pan ouvert devant (`slit` : demi-angle à l'ourlet), doublure sous la ceinture."""
+    def w(p):
+        return coat_weight(p, cut.leg)
+
     n = 46
-    zs = [0.55 + (1.49 - 0.55) * i / 38 for i in range(39)]
+    zs = [hem + (top - hem) * i / count for i in range(count + 1)]
 
     def gap(z):  # pan ouvert sous la ceinture
-        return 0.20 * smooth(0.93, 0.55, z)
+        return slit * smooth(0.93, hem, z)
 
-    rows = [[coat_point(z, gap(z) + (2 * math.pi - 2 * gap(z)) * j / n) for j in range(n + 1)] for z in zs]
-    ids = grid(b, rows, coat_weight, "coat", closed=False)
+    rows = [[cut.point(z, gap(z) + (2 * math.pi - 2 * gap(z)) * j / n) for j in range(n + 1)] for z in zs]
+    ids = grid(b, rows, w, "coat", closed=False)
 
     def folds(p):
         z = p.z
@@ -1207,7 +651,7 @@ def npc_coat(b):
     normals = row_normals(b, ids, closed=False)
     low = [i for i, z in enumerate(zs) if z < 0.97]
     inner = [[b.verts[ids[i][j]] - normals[i][j] * 0.009 for j in range(n + 1)] for i in low]
-    lin = grid(b, inner, coat_weight, "lining", closed=False, inside=True)
+    lin = grid(b, inner, w, "lining", closed=False, inside=True)
     b.cell = "coat"
     quad = [(0, 0), (1, 0), (1, 1), (0, 1)]
     for j in range(n):
@@ -1219,7 +663,7 @@ def npc_coat(b):
     return ids
 
 
-def npc_sleeve(b, side):
+def sleeve(b, side):
     sh, ua, la, hand = (side_name(side, k) for k in ("Shoulder", "UpperArm", "LowerArm", "Hand"))
     radii = [(0.05, 0.060), (0.11, 0.073), (0.17, 0.080), (0.25, 0.074), (0.33, 0.068), (0.40, 0.064), (0.46, 0.063),
              (0.52, 0.062), (0.60, 0.058), (0.65, 0.054), (0.675, 0.050), (0.70, 0.053)]
@@ -1253,7 +697,6 @@ def npc_sleeve(b, side):
     lip = grid(b, [ring(0.70, 0.0525), ring(0.698, 0.045), ring(0.68, 0.043)], {la: 1}, "lining")
     fan(b, lip[-1], (side * 0.675, 0.005, 1.41), {la: 1}, "lining")
     centers = [Vector((side * x, 0.005, 1.41)) for x in xs]
-    b.cell = "patch"
     pad_shell(b, ids, centers, tuple(range(16, 24)), Vector((0, 1, 0)), 7, 0.006, "pads")  # coudière cousue
     # Patte de serrage au poignet.
     band = [Vector((side * 0.655, 0.005 + 0.0565 * math.sin(a), 1.41 + 0.0575 * math.cos(a)))
@@ -1265,18 +708,20 @@ def npc_sleeve(b, side):
     cuff = grid(b, [ring(x, r, 14) for x, r in ((0.672, 0.040), (0.70, 0.040), (0.712, 0.037), (0.724, 0.031))],
                 {la: 0.35, hand: 0.65}, "gloves")
     fan(b, cuff[-1], (side * 0.727, 0.005, 1.41), {hand: 1}, "gloves")
-    b.cell = "gloves"
     build_hand(b, side, {hand: 1})
     for y in (-0.031, -0.010, 0.0105, 0.030):  # renforts des phalanges
         rbox(b, (side * 0.800, y * 1.02, 1.4245), (0.024, 0.016, 0.009), 0, {hand: 1}, "leather", 0.004)
 
 
-def npc_leg(b, side):
+# Pantalon : z, centre y, demi-largeur, demi-profondeur.
+PANTS = [(0.24, 0.012, 0.047, 0.051), (0.285, 0.011, 0.060, 0.066), (0.33, 0.010, 0.066, 0.072),
+         (0.40, 0.008, 0.066, 0.071), (0.50, 0.004, 0.069, 0.073), (0.60, 0.002, 0.075, 0.079),
+         (0.74, 0.0, 0.085, 0.090), (0.88, 0.0, 0.092, 0.099), (0.96, 0.0, 0.088, 0.096)]
+
+
+def leg(b, side):
     ul, ll, foot, toes = (side_name(side, k) for k in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
     x = side * 0.10
-    table = [(0.24, 0.012, 0.047, 0.051), (0.285, 0.011, 0.060, 0.066), (0.33, 0.010, 0.066, 0.072),
-             (0.40, 0.008, 0.066, 0.071), (0.50, 0.004, 0.069, 0.073), (0.60, 0.002, 0.075, 0.079),
-             (0.74, 0.0, 0.085, 0.090), (0.88, 0.0, 0.092, 0.099), (0.96, 0.0, 0.088, 0.096)]
 
     def w(p):
         if p[2] > 0.7:
@@ -1284,7 +729,7 @@ def npc_leg(b, side):
         return blend({ll: 1.0}, {ul: 1.0}, smooth(0.42, 0.58, p[2]))
 
     zs = [0.24 + 0.72 * i / 32 for i in range(33)]
-    rows = [sring((x, cy, z), rx, ry, 18, 2.1) for z in zs for cy, rx, ry in [keyed(table, z)]]
+    rows = [sring((x, cy, z), rx, ry, 18, 2.1) for z in zs for cy, rx, ry in [keyed(PANTS, z)]]
     ids = grid(b, rows, w, "pants")
 
     def folds(p):
@@ -1297,16 +742,15 @@ def npc_leg(b, side):
     displace(b, ids, folds)
     fan(b, ids[0], (x, 0.012, 0.235), {ll: 1}, "pants")
     fan(b, ids[-1], (x, 0.0, 1.00), {"Hips": 1}, "pants")
-    centers = [Vector((x, keyed(table, z)[0], z)) for z in zs]
+    centers = [Vector((x, keyed(PANTS, z)[0], z)) for z in zs]
     # Genouillère : semelle souple, coque rigide et deux sangles.
-    b.cell = "pads"
     pad_shell(b, ids, centers, tuple(range(8, 16)), Vector((0, -1, 0)), 7, 0.011, "pads")
     shell = [sring((x, -0.078 - d, 0.495), r, r * 1.22, 14, 2.6, ax=(1, 0, 0), ay=(0, 0, 1))
              for d, r in ((0.0, 0.046), (0.012, 0.044), (0.022, 0.034), (0.027, 0.018))]
     cap = grid(b, shell, {ul: 0.5, ll: 0.5}, "rubber")
     fan(b, cap[-1], (x, -0.108, 0.495), {ul: 0.5, ll: 0.5}, "rubber")
     for z in (0.440, 0.555):
-        cy, rx, ry = keyed(table, z)
+        cy, rx, ry = keyed(PANTS, z)
         pts = sring((x, cy, z), rx + 0.007, ry + 0.007, 18, 2.1)
         ribbon(b, pts, [(p - Vector((x, cy, z))).normalized() for p in pts], 0.024, 0.004, w, "strap", closed=True)
 
@@ -1383,8 +827,8 @@ EYE = Vector((0.0315, -0.0632, 1.6515))
 EYE_R = 0.0126
 
 
-def skull_point(z, theta, offset=0.0):
-    f, back, half = keyed(HEAD_TABLE, z)
+def skull_point(z, theta, offset=0.0, table=HEAD_TABLE):
+    f, back, half = keyed(table, z)
     sn, cs, e = math.sin(theta), math.cos(theta), 2 / 2.25
     y = -(f + offset if cs > 0 else back + offset) * math.copysign(abs(cs) ** e, cs)
     return Vector(((half + offset) * math.copysign(abs(sn) ** e, sn), y, z))
@@ -1394,40 +838,57 @@ def bell(x, z, cx, cz, sx, sz):
     return math.exp(-((x - cx) / sx) ** 2 - ((z - cz) / sz) ** 2)
 
 
-def face_relief(p):
+NPC_FACE = {
+    "table": HEAD_TABLE, "top": [1.697], "neck": [],
+    "nose": [(1.592, 0.0, 0.013), (1.600, 0.012, 0.0135), (1.608, 0.0255, 0.0125), (1.618, 0.0245, 0.0105),
+             (1.640, 0.0145, 0.0085), (1.660, 0.0075, 0.0085), (1.675, 0.004, 0.012), (1.69, 0.0, 0.014)],
+    "wings": 0.007, "brow": 0.0060, "cheek": 0.0055, "hollow": 0.0055, "lips": 0.0060, "chin": (0.0060, 0.017),
+}
+# Joueur : mâchoire large, joues creuses, nez long et busqué, arcades marquées, menton carré.
+PLAYER_FACE = {
+    "table": [(1.480, 0.054, 0.056, 0.056), (1.510, 0.063, 0.060, 0.057), (1.526, 0.082, 0.062, 0.057),
+              (1.540, 0.091, 0.067, 0.0605), (1.560, 0.090, 0.076, 0.0662), (1.580, 0.087, 0.085, 0.0690)]
+             + [(z, f, r, h * 0.985) for z, f, r, h in HEAD_TABLE[6:]],
+    "top": [1.697, 1.708, 1.720, 1.730], "neck": [1.440, 1.460],
+    "nose": [(1.590, 0.0, 0.011), (1.598, 0.011, 0.0115), (1.606, 0.0245, 0.0105), (1.617, 0.0250, 0.0088),
+             (1.638, 0.0190, 0.0076), (1.655, 0.0110, 0.0078), (1.675, 0.0055, 0.011), (1.69, 0.0, 0.014)],
+    "wings": 0.0055, "brow": 0.0085, "cheek": 0.0070, "hollow": 0.0050, "lips": 0.0046, "chin": (0.0075, 0.023),
+}
+
+
+def face_relief(p, face):
     """Avancée (vers -Y) des traits du visage."""
     x, z = abs(p.x), p.z
-    nose = keyed([(1.592, 0.0, 0.013), (1.600, 0.012, 0.0135), (1.608, 0.0255, 0.0125), (1.618, 0.0245, 0.0105),
-                  (1.640, 0.0145, 0.0085), (1.660, 0.0075, 0.0085), (1.675, 0.004, 0.012), (1.69, 0.0, 0.014)], z)
+    nose = keyed(face["nose"], z)
     d = max(0.0, nose[0]) * math.exp(-(x / nose[1]) ** 2)
-    d += 0.007 * bell(x, z, 0.0125, 1.604, 0.0060, 0.0065)  # ailes du nez
+    d += face["wings"] * bell(x, z, 0.0125, 1.604, 0.0060, 0.0065)  # ailes du nez
     d -= 0.0125 * bell(x, z, 0.031, 1.651, 0.0165, 0.0105)  # orbites
-    d += 0.0060 * bell(x, z, 0.026, 1.6715, 0.022, 0.0070)  # arcades
-    d += 0.0055 * bell(x, z, 0.047, 1.628, 0.016, 0.012)  # pommettes
-    d -= 0.0055 * bell(x, z, 0.046, 1.588, 0.014, 0.018)  # joues creuses
+    d += face["brow"] * bell(x, z, 0.026, 1.6715, 0.022, 0.0070)  # arcades
+    d += face["cheek"] * bell(x, z, 0.047, 1.628, 0.016, 0.012)  # pommettes
+    d -= face["hollow"] * bell(x, z, 0.046, 1.588, 0.014, 0.018)  # joues creuses
     d -= 0.0030 * bell(x, z, 0.026, 1.594, 0.005, 0.014)  # sillon
-    d += 0.0060 * bell(x, z, 0.0, 1.5845, 0.021, 0.0052)  # lèvres
-    d += 0.0060 * bell(x, z, 0.0, 1.5725, 0.018, 0.0052)
+    d += face["lips"] * bell(x, z, 0.0, 1.5845, 0.021, 0.0052)  # lèvres
+    d += face["lips"] * bell(x, z, 0.0, 1.5725, 0.018, 0.0052)
     d -= 0.0035 * bell(x, z, 0.0, 1.5785, 0.024, 0.0025)
     d -= 0.0035 * bell(x, z, 0.0, 1.5625, 0.020, 0.0050)
-    d += 0.0060 * bell(x, z, 0.0, 1.5450, 0.017, 0.0110)  # menton
+    d += face["chin"][0] * bell(x, z, 0.0, 1.5450, face["chin"][1], 0.0110)  # menton
     return d
 
 
-def npc_head(b):
+def head(b, face):
+    """Visage sculpté, yeux et paupières ; le crâne s'arrête sous le bonnet ou les cheveux."""
     n = 48
     # Colonnes resserrées sur le visage, rangées resserrées entre le menton et les arcades.
     thetas = [2 * math.pi * j / n - 0.62 * math.sin(2 * math.pi * j / n) for j in range(n)]
-    # Le crâne s'arrête sous le bonnet.
-    zs = [1.48, 1.50, 1.515, 1.526] + [1.533 + 0.0052 * i for i in range(31)] + [1.697]
+    zs = face["neck"] + [1.48, 1.50, 1.515, 1.526] + [1.533 + 0.0052 * i for i in range(31)] + face["top"]
     rows = []
     for z in zs:
-        row = [skull_point(z, t) for t in thetas]
+        row = [skull_point(z, t, 0.0, face["table"]) for t in thetas]
         for p, t in zip(row, thetas):
             if math.cos(t) > 0:
-                p.y -= face_relief(p) * smooth(0.0, 0.35, math.cos(t))
+                p.y -= face_relief(p, face) * smooth(0.0, 0.35, math.cos(t))
         rows.append(row)
-    ids = grid(b, rows, head_weight_npc, "skin")
+    ids = grid(b, rows, head_weight, "skin")
     for side in (1, -1):
         c = Vector((side * EYE.x, EYE.y, EYE.z))
 
@@ -1449,7 +910,10 @@ def npc_head(b):
         globe(EYE_R, -60, 60, 8, cell="eye")
         globe(EYE_R + 0.0020, 15, 95, 6)  # paupières
         globe(EYE_R + 0.0016, -80, -17, 5)
-    # Bonnet de laine sous la capuche.
+
+
+def npc_beanie(b):
+    """Bonnet de laine sous la capuche."""
     bz = [1.688, 1.690, 1.700, 1.712, 1.716, 1.728, 1.742, 1.754, 1.762]
     off = [0.002, 0.009, 0.0105, 0.009, 0.0065, 0.007, 0.007, 0.008, 0.007]
     rows = [[skull_point(min(z, 1.756), t, o) + Vector((0, 0, max(0, z - 1.756) - 0.004 * math.cos(t)))
@@ -1458,7 +922,7 @@ def npc_head(b):
     fan(b, ids[-1], (0, 0.005, 1.767), HEAD, "beanie")
 
 
-def head_weight_npc(p):
+def head_weight(p):
     return blend({"Neck": 1.0}, HEAD, smooth(1.485, 1.535, p[2]))
 
 
@@ -1532,20 +996,23 @@ def npc_hood(b):
         barrel(b, pts[-1], (0, 0, -1), [(0, 0.0048), (0.014, 0.0055), (0.018, 0.003)], 6, {"Chest": 1}, "metal")
 
 
-def npc_details(b, cloth):
-    """Patte de boutonnage, poches, pattes d'épaule, ceinturon."""
-    # Patte de boutonnage : bande posée du col à la ceinture, puis le long du pan gauche.
-    zs = [1.430 - 0.485 * i / 24 for i in range(25)]
-    pts = [Vector((0.008, coat_point(z, 0.0).y, z)) for z in zs]
+def placket(b, cloth, cut, z0, z1):
+    """Patte de boutonnage posée sur le devant, du col vers le bas."""
+    pts = [Vector((0.008, cut.point(z, 0.0).y, z)) for z in (z0 - (z0 - z1) * i / 24 for i in range(25))]
     pts, nrm = cloth.lay(pts, 0.0005)
     ribbon(b, pts, nrm, 0.048, 0.006, cloth.weight, "coat")
-    for i in range(2, 24, 4):
+    step = max(4, round(4 * 0.485 / (z0 - z1)))
+    for i in range(2, 24, step):
         t = nrm[i]
         barrel(b, pts[i] + t * 0.004, t, [(0, 0.0085), (0.0045, 0.0085), (0.006, 0.006)], 10, cloth.weight(pts[i]), "metal")
+
+
+def npc_details(b, cloth, cut):
+    """Poches, pattes d'épaule, ceinturon."""
     for side in (1, -1):
         for z, th, size, flap in ((1.255, 0.62, (0.088, 0.020, 0.100), 0.034), (0.800, 0.86, (0.125, 0.024, 0.135), 0.046)):
-            p = cloth.near(coat_point(z, side * th))[0]
-            yaw = coat_yaw(z, side * th)
+            p = cloth.near(cut.point(z, side * th))[0]
+            yaw = cut.yaw(z, side * th)
             w = cloth.weight  # la poche plie avec le tissu
             rbox(b, p, size, yaw, w, "coat", 0.008)
             out = Vector((math.sin(yaw), -math.cos(yaw), 0))
@@ -1560,17 +1027,17 @@ def npc_details(b, cloth):
 
     hips = {"Hips": 0.9, "Spine": 0.1}
     m = 40
-    loop = [coat_point(0.985, 2 * math.pi * k / m, 0.006) for k in range(m)]
+    loop = [cut.point(0.985, 2 * math.pi * k / m, 0.006) for k in range(m)]
     nrm = [Vector((p.x / 0.172 ** 2, p.y / 0.129 ** 2, 0)).normalized() for p in loop]
     ribbon(b, loop, nrm, 0.046, 0.005, hips, "leather", closed=True)
-    y = coat_point(0.985, 0).y
+    y = cut.point(0.985, 0).y
     rbox(b, (0, y - 0.013, 0.985), (0.066, 0.008, 0.056), 0, hips, "metal", 0.004)
     rbox(b, (0, y - 0.018, 0.985), (0.040, 0.006, 0.030), 0, hips, "leather", 0.002)
 
     def on_belt(theta, depth, z):
-        yaw = coat_yaw(0.985, theta)
+        yaw = cut.yaw(0.985, theta)
         out = Vector((math.sin(yaw), -math.cos(yaw), 0))
-        p = coat_point(0.985, theta, 0.010) + out * (depth / 2)
+        p = cut.point(0.985, theta, 0.010) + out * (depth / 2)
         return Vector((p.x, p.y, z)), yaw, out
 
     for theta in (0.50, 0.92, -0.50, -0.92):  # porte-chargeurs
@@ -1691,9 +1158,9 @@ def npc_pack(b, cloth):
         grid(b, rows, PACK, "strap")
 
 
-def npc_mask(b):
+def gas_mask(b, part=1, straps=True):
     """Masque à gaz : pièce faciale moulée, oculaires cerclés, soupape, cartouche latérale, brides."""
-    b.part = 1
+    b.part = part
     n = 40
     span = math.radians(104)
 
@@ -1744,7 +1211,7 @@ def npc_mask(b):
                          (0.076, 0.039), (0.078, 0.041), (0.086, 0.041), (0.090, 0.036), (0.088, 0.030), (0.090, 0.010)],
            20, HEAD, "filter", "metal")
     # Brides élastiques, passées sur le bonnet, et boucles.
-    for z0, z1 in ((1.700, 1.722), (1.655, 1.672), (1.572, 1.585)):
+    for z0, z1 in ((1.700, 1.722), (1.655, 1.672), (1.572, 1.585)) if straps else ():
         for side in (1, -1):
             pts, nrm = [], []
             for k in range(13):
@@ -1760,25 +1227,339 @@ def npc_mask(b):
 
 
 def build_npc():
-    b = NpcBuilder()
-    npc_coat(b)
+    b = Builder()
+    coat(b, COAT, hem=0.55, top=1.49, count=38, slit=0.20)
     for side in (1, -1):
-        npc_sleeve(b, side)
-    cloth = Surface(b, 0, len(b.faces))
+        sleeve(b, side)
+    cloth = Surface(b)
     for side in (1, -1):
-        npc_leg(b, side)
-    npc_head(b)
+        leg(b, side)
+    head(b, NPC_FACE)
+    npc_beanie(b)
     npc_scarf(b)
     npc_hood(b)
-    npc_details(b, cloth)
+    placket(b, cloth, COAT, 1.430, 0.945)
+    npc_details(b, cloth, COAT)
     npc_pack(b, cloth)
-    npc_mask(b)
+    gas_mask(b)
     return b
 
 
-# --- PNJ : dépliage, cuisson et peinture -----------------------------------------------
+# --- Joueur ---------------------------------------------------------------------------
+#
+# Tête nue, veste courte à capuche rabattue, gilet porte-chargeurs, treillis camouflé, sac d'assaut, masque accroché au sac.
 
-def unwrap_npc(obj, b):
+JACKET = Garment([
+    (0.785, 0.006, 0.216, 0.164), (0.86, 0.006, 0.209, 0.156), (0.93, 0.004, 0.196, 0.144), (0.985, 0.003, 0.176, 0.131),
+    (1.03, 0.003, 0.174, 0.130), (1.12, 0.003, 0.179, 0.130), (1.22, 0.004, 0.188, 0.131), (1.31, 0.006, 0.195, 0.129),
+    (1.375, 0.008, 0.191, 0.122), (1.42, 0.010, 0.162, 0.110), (1.455, 0.010, 0.122, 0.097), (1.475, 0.008, 0.102, 0.089),
+], leg=(0.95, 0.82))
+
+
+def player_hair(b):
+    """Cheveux courts : dégradé sur les tempes et la nuque, plus longs et en mèches dessus ; oreilles."""
+    n = 44
+
+    def line(t):  # implantation : front, tempes, contour de l'oreille, nuque
+        a = abs(math.atan2(math.sin(t), math.cos(t)))
+        return keyed([(0.0, 1.7120), (0.45, 1.7120), (0.80, 1.7060), (1.05, 1.6700), (1.28, 1.6350), (1.45, 1.6660),
+                      (1.75, 1.6680), (2.05, 1.6320), (2.40, 1.5930), (math.pi, 1.5850)], a)[0] + (
+            0.0035 * math.sin(9 * t + 0.7) * smooth(0.9, 0.6, a))
+
+    rows = []
+    for i in range(15):
+        s = i / 14
+        row = []
+        for j in range(n):
+            t = 2 * math.pi * j / n
+            z = line(t) + (1.755 - line(t)) * s ** 0.9
+            row.append(skull_point(z, t, 0.0012 + 0.0038 * smooth(0, 0.25, s) + 0.0085 * smooth(1.690, 1.735, z),
+                                   PLAYER_FACE["table"]) + Vector((0, 0, 0.017 * smooth(1.705, 1.755, z))))
+        rows.append(row)
+    ids = grid(b, rows, HEAD, "hair")
+    displace(b, ids, lambda p: (0.0015 + 0.0060 * smooth(1.695, 1.735, p.z)) * fold(p, (55, 16, 30), 4.1))
+    fan(b, ids[-1], (0, 0.006, 1.778), HEAD, "hair")
+    for side in (1, -1):
+        out = Vector((side * 0.90, 0.42, 0.04)).normalized()
+        up = Vector((side * 0.05, 0.16, 1.0)).normalized()
+        across = up.cross(out).normalized()
+        c = Vector((side * 0.0705, 0.014, 1.634))
+        prof = [(0.000, 0.62, 0), (0.007, 0.80, 0), (0.0135, 1.0, 0), (0.0165, 0.98, 0), (0.0160, 0.86, 0), (0.0115, 0.70, 0.001),
+                (0.0085, 0.40, 0.002)]
+        rows = []
+        for d, s, dy in prof:
+            ring = sring(c + out * d + Vector((0, dy, 0)), 0.0175 * s, 0.0315 * s, 16, 2.0, 0.0, across, up)
+            for p in ring:  # lobe plus étroit
+                k = smooth(0.0, -0.030, (p - c).dot(up))
+                p -= across * (p - c).dot(across) * 0.45 * k
+            rows.append(ring)
+        ear = grid(b, rows, HEAD, "skin")
+        fan(b, ear[-1], c + out * 0.0075, HEAD, "skin")
+
+
+def player_collar(b):
+    """Col montant ouvert, encolure du tee-shirt et capuche rabattue sur la nuque."""
+    n = 32
+
+    def w(p):
+        return blend({"Chest": 1.0}, {"Neck": 1.0}, 0.85 * smooth(1.44, 1.51, p[2]))
+
+    def ring(z, rx, ry, gap=0.42):
+        row = []
+        for j in range(n + 1):
+            t = gap + (2 * math.pi - 2 * gap) * j / n
+            low = 0.5 + 0.5 * math.cos(t)
+            row.append(Vector((rx * math.sin(t), 0.008 - ry * math.cos(t), z - 0.030 * low * smooth(1.468, 1.53, z))))
+        return row
+
+    outer = grid(b, [ring(1.462, 0.108, 0.094), ring(1.478, 0.098, 0.088), ring(1.498, 0.091, 0.085), ring(1.518, 0.089, 0.085),
+                     ring(1.536, 0.092, 0.088), ring(1.540, 0.089, 0.085), ring(1.534, 0.084, 0.080), ring(1.505, 0.081, 0.077),
+                     ring(1.465, 0.086, 0.078)], w, "coat", closed=False)
+    displace(b, outer[:5], lambda p: 0.0025 * fold(p, (14, 14, 20), 6.6), closed=False)
+    shirt = [[Vector((rx * math.sin(t), 0.006 - ry * math.cos(t), z)) for t in (2 * math.pi * j / 24 for j in range(24))]
+             for z, rx, ry in ((1.448, 0.104, 0.094), (1.462, 0.075, 0.074), (1.472, 0.061, 0.063), (1.480, 0.058, 0.060),
+                               (1.474, 0.052, 0.053))]
+    grid(b, shirt, w, "beanie")
+
+    # Capuche rabattue : bourrelet en croissant autour de la nuque, creusé d'une ouverture.
+    def crescent(scale, cell, lift, inset):
+        rows = []
+        for i in range(27):
+            a = math.radians(-128 + 256 * i / 26)  # 0 = nuque
+            back = max(0.0, math.cos(a)) ** 0.8
+            end = smooth(128, 100, abs(math.degrees(a)))
+            c = Vector((0.112 * math.sin(a), 0.012 + 0.108 * math.cos(a) + 0.026 * back, 1.474 + 0.018 * back + lift))
+            out = Vector((math.sin(a), math.cos(a), -0.25)).normalized()
+            up = Vector((0, 0, 1))
+            wide, high = (0.014 + 0.036 * back) * scale * (0.35 + 0.65 * end), (0.014 + 0.024 * back) * scale * (0.35 + 0.65 * end)
+            rows.append(sring(c - out * inset, wide, high, 16, 2.2, 0.0, out, up))
+        ids = grid(b, rows, lambda p: blend({"Chest": 1.0}, {"Neck": 1.0}, 0.55 * smooth(1.45, 1.52, p[2])), cell)
+        fan(b, ids[0], sum(rows[0], Vector()) / 16, w, cell)
+        fan(b, ids[-1], sum(rows[-1], Vector()) / 16, w, cell)
+        return ids
+
+    displace(b, crescent(1.0, "hood", 0.0, 0.0), lambda p: 0.0085 * fold(p, (13, 13, 20), 2.9))
+    displace(b, crescent(0.72, "hood", 0.022, 0.012), lambda p: 0.0060 * fold(p, (18, 18, 22), 7.3))
+    for side in (1, -1):  # cordons
+        pts = spline([(side * 0.052, -0.083, 1.470), (side * 0.054, -0.106, 1.44), (side * 0.050, -0.125, 1.395)], 7)
+        tube(b, [(p, 0.0030, 0.0030, {"Chest": 1}) for p in pts], (1, 0, 0), "strap", 5)
+        barrel(b, pts[-1], (0, 0, -1), [(0, 0.0045), (0.012, 0.0052), (0.016, 0.003)], 6, {"Chest": 1}, "metal")
+
+
+def player_vest(b, cloth):
+    """Gilet : plastron matelassé, ceinture latérale, sangles MOLLE, trois porte-chargeurs, radio, couteau."""
+    cut = JACKET
+    nz, nt = 14, 22
+
+    def panel(p_row, p_col):
+        z = 1.060 + 0.300 * p_row
+        half = 0.95 - 0.38 * smooth(1.24, 1.34, z)  # échancrure des bras
+        rim = min(p_row, 1 - p_row, 0.6 * p_col, 0.6 * (1 - p_col))
+        return cut.point(z, half * (2 * p_col - 1), 0.003 + 0.017 * smooth(-0.01, 0.055, rim))
+
+    steps = [0.0, 0.012, 0.045] + [0.045 + 0.91 * k / (nz - 5) for k in range(1, nz - 5)] + [0.955, 0.988, 1.0]
+    cols = [0.0, 0.012, 0.045] + [0.045 + 0.91 * k / (nt - 5) for k in range(1, nt - 5)] + [0.955, 0.988, 1.0]
+    first = len(b.faces)
+    grid(b, [[panel(r, c) for c in cols] for r in steps], cloth.weight, "vest", closed=False)
+    m = 40
+    belt = [[cut.point(z, 2 * math.pi * k / m, o) for k in range(m)] for z, o in
+            ((1.070, 0.002), (1.073, 0.011), (1.115, 0.012), (1.158, 0.011), (1.161, 0.002))]
+    grid(b, belt, cloth.weight, "vest")
+    front = Surface(b, first, len(b.faces))
+    for z in (1.085, 1.215, 1.250):
+        pts, nrm = front.lay([cut.point(z, 0.66 * (2 * k / 14 - 1), 0.03) for k in range(15)], 0.0005)
+        ribbon(b, pts, nrm, 0.022, 0.0025, cloth.weight, "strap")
+    for theta in (-0.50, 0.0, 0.50):  # chargeurs dépassant des poches
+        yaw = cut.yaw(1.13, theta)
+        out = Vector((math.sin(yaw), -math.cos(yaw), 0))
+        p = cut.point(1.130, theta, 0.031)
+        w = cloth.weight(p)
+        rbox(b, p, (0.076, 0.026, 0.120), yaw, w, "vest", 0.008)
+        rbox(b, p + Vector((0, 0, 0.068)), (0.056, 0.018, 0.036), yaw, w, "metal", 0.004)
+        rbox(b, p + out * 0.0135 + Vector((0, 0, 0.034)), (0.020, 0.005, 0.086), yaw, w, "strap", 0.002)
+        rbox(b, p + out * 0.0160 + Vector((0, 0, 0.006)), (0.026, 0.006, 0.016), yaw, w, "rubber", 0.002)
+    # Poche administrative, bandeau et tube lumineux.
+    p = cut.point(1.312, -0.16, 0.026)
+    w, yaw = cloth.weight(p), cut.yaw(1.312, -0.16)
+    rbox(b, p, (0.092, 0.018, 0.058), yaw, w, "vest", 0.006)
+    rbox(b, p + Vector((0.002, -0.004, 0.018)), (0.096, 0.020, 0.024), yaw, w, "vest", 0.005)
+    p = cut.point(1.312, 0.27, 0.027)
+    w, yaw = cloth.weight(p), cut.yaw(1.312, 0.27)
+    rbox(b, p, (0.050, 0.024, 0.084), yaw, w, "rubber", 0.005)  # détecteur de poche
+    out = Vector((math.sin(yaw), -math.cos(yaw), 0))
+    rbox(b, p + out * 0.012 + Vector((0, 0, 0.016)), (0.036, 0.004, 0.026), yaw, w, "lens", 0.0015)
+    for k in (-1, 0, 1):
+        barrel(b, p + out * 0.011 + Vector((0.012 * k, 0, -0.020)), out, [(0, 0.0045), (0.004, 0.004)], 8, w, "metal")
+
+
+def player_belt(b):
+    """Ceinturon : deux poches à chargeur sous la main gauche (MagazineSwap), sacoche à boulons, conteneur, trousse."""
+    cut, hips = JACKET, {"Hips": 0.9, "Spine": 0.1}
+    m = 40
+    loop = [cut.point(0.985, 2 * math.pi * k / m, 0.005) for k in range(m)]
+    nrm = [Vector((p.x / 0.176 ** 2, p.y / 0.131 ** 2, 0)).normalized() for p in loop]
+    ribbon(b, loop, nrm, 0.050, 0.006, hips, "strap", closed=True)
+    y = cut.point(0.985, 0).y
+    rbox(b, (0, y - 0.013, 0.985), (0.074, 0.009, 0.050), 0, hips, "rubber", 0.004)
+    rbox(b, (0, y - 0.018, 0.985), (0.034, 0.006, 0.030), 0, hips, "metal", 0.002)
+
+    def on_belt(theta, depth, z):
+        yaw = cut.yaw(0.985, theta)
+        out = Vector((math.sin(yaw), -math.cos(yaw), 0))
+        p = cut.point(0.985, theta, 0.011) + out * (depth / 2)
+        return Vector((p.x, p.y, z)), yaw, out
+
+    for theta in (0.62, 1.12):
+        p, yaw, out = on_belt(theta, 0.034, 0.945)
+        rbox(b, p, (0.070, 0.034, 0.120), yaw, hips, "vest", 0.007)
+        rbox(b, p + Vector((0, 0, 0.061)), (0.056, 0.022, 0.004), yaw, hips, "lining", 0.001)  # ouverture
+        for z in (-0.020, 0.024):
+            rbox(b, p + out * 0.017 + Vector((0, 0, z)), (0.072, 0.004, 0.016), yaw, hips, "strap", 0.0015)
+    # Sacoche à boulons, à cordon.
+    p, yaw, out = on_belt(-0.72, 0.056, 0.935)
+    along = Vector((math.cos(yaw), math.sin(yaw), 0))
+    rows = [sring(p + Vector((0, 0, z)), rx, ry, 18, 2.4, ax=along, ay=out) for z, rx, ry in
+            ((-0.075, 0.030, 0.016), (-0.066, 0.046, 0.026), (-0.030, 0.053, 0.031), (0.015, 0.049, 0.029),
+             (0.036, 0.034, 0.020), (0.044, 0.032, 0.019), (0.060, 0.044, 0.026))]
+    ids = grid(b, rows, hips, "canvas")
+    displace(b, ids, lambda q: 0.0045 * fold(q, (26, 26, 12), 1.9))
+    fan(b, ids[0], p - Vector((0, 0, 0.077)), hips, "canvas")
+    fan(b, ids[-1], p + Vector((0, 0, 0.040)), hips, "lining")
+    ring = sring(p + Vector((0, 0, 0.040)), 0.035, 0.022, 18, 2.4, ax=along, ay=out)
+    ribbon(b, ring, [(q - p - Vector((0, 0, 0.040))).normalized() for q in ring], 0.007, 0.003, hips, "strap", closed=True)
+    # Conteneur à artefact (gauche arrière), trousse de soins (droite arrière).
+    p, yaw, out = on_belt(1.95, 0.066, 0.940)
+    barrel(b, p - Vector((0, 0, 0.066)), (0, 0, 1),
+           [(0, 0.026), (0.005, 0.033), (0.020, 0.033), (0.023, 0.029), (0.098, 0.029), (0.101, 0.033), (0.122, 0.033),
+            (0.128, 0.026), (0.130, 0.012), (0.139, 0.012)], 16, hips, "metal")
+    p, yaw, out = on_belt(-1.95, 0.052, 0.945)
+    rbox(b, p, (0.110, 0.052, 0.105), yaw, hips, "vest", 0.010)
+    rbox(b, p + out * 0.003 + Vector((0, 0, 0.032)), (0.115, 0.056, 0.046), yaw, hips, "vest", 0.008)
+
+
+def player_thighs(b, legs):
+    """Étui de cuisse à droite, poches cargo."""
+    w = {"RightUpperLeg": 1.0}
+    c = Vector((-0.204, 0.004, 0.665))
+    rbox(b, c, (0.078, 0.030, 0.165), -math.pi / 2, w, "rubber", 0.010)
+    rbox(b, c + Vector((0, 0, 0.083)), (0.060, 0.020, 0.004), -math.pi / 2, w, "lining", 0.001)
+    rbox(b, c + Vector((-0.016, -0.004, 0.045)), (0.030, 0.006, 0.085), -math.pi / 2, w, "strap", 0.002)
+    for z in (0.625, 0.700):
+        cy, rx, ry = keyed(PANTS, z)
+        o = Vector((-0.10, cy, z))
+        pts = sring(o, rx + 0.006, ry + 0.006, 20, 2.1)
+        ribbon(b, pts, [(p - o).normalized() for p in pts], 0.024, 0.004, legs.weight, "strap", closed=True)
+    c = Vector((0.186, 0.012, 0.655))
+    rbox(b, c, (0.120, 0.026, 0.145), math.pi / 2, legs.weight, "pants", 0.009)
+    rbox(b, c + Vector((0.002, 0, 0.056)), (0.126, 0.030, 0.044), math.pi / 2, legs.weight, "pants", 0.007)
+    for y in (-0.034, 0.034):
+        barrel(b, c + Vector((0.016, y, 0.046)), (1, 0, 0), [(0, 0.0065), (0.003, 0.0065), (0.0045, 0.004)], 8,
+               {"LeftUpperLeg": 1}, "metal")
+
+
+def player_pack(b, cloth):
+    """Sac d'assaut : corps compact, deux poches, rangées MOLLE, sangles de compression, gourde, bâche, masque accroché."""
+    prof = [(1.005, 0.116, 0.062), (1.015, 0.138, 0.078), (1.05, 0.150, 0.087), (1.16, 0.154, 0.091), (1.30, 0.150, 0.089),
+            (1.385, 0.138, 0.080), (1.425, 0.116, 0.064), (1.442, 0.080, 0.042)]
+    cy, n = 0.232, 36
+    zs = [1.005, 1.015] + [1.03 + 0.412 * i / 18 for i in range(19)]
+    first = len(b.faces)
+    ids = grid(b, [sring((0, cy - (0.091 - ry) * 0.6, z), rx, ry, n, 3.6) for z in zs for rx, ry in [keyed(prof, z)]],
+               PACK, "canvas")
+    displace(b, ids, lambda p: smooth(1.01, 1.05, p.z) * (0.0055 if p.y > 0.2 else 0.002) * fold(p, (8, 8, 11), 3.3))
+    fan(b, ids[0], (0, cy, 1.003), PACK, "canvas")
+    fan(b, ids[-1], (0, cy - 0.028, 1.446), PACK, "canvas")
+    # Poche avant étagée, à coins ronds.
+    low = [sring((0, cy + 0.066, z), rx, ry, 28, 3.4) for z, rx, ry in
+           ((1.030, 0.098, 0.040), (1.040, 0.112, 0.058), (1.120, 0.116, 0.066), (1.225, 0.112, 0.060), (1.250, 0.096, 0.044),
+            (1.256, 0.060, 0.026))]
+    pocket = grid(b, low, PACK, "canvas")
+    displace(b, pocket, lambda p: 0.003 * fold(p, (10, 10, 12), 9.9) if p.y > cy + 0.06 else 0.0)
+    fan(b, pocket[0], (0, cy + 0.066, 1.028), PACK, "canvas")
+    fan(b, pocket[-1], (0, cy + 0.066, 1.258), PACK, "canvas")
+    shell = Surface(b, first, len(b.faces))
+    for z, half in ((1.300, 0.112), (1.340, 0.108), (1.380, 0.098)):
+        pts, nrm = shell.lay([Vector((half * (2 * k / 12 - 1), 0.36, z)) for k in range(13)], 0.0005)
+        ribbon(b, pts, nrm, 0.022, 0.0025, PACK, "strap")
+    zipper, nrm = shell.lay([Vector((0.116 * math.sin(a), 0.40, 1.225 - 0.012 * abs(math.sin(a)) ** 4)) for a in
+                             (math.pi * (k / 20 - 0.5) for k in range(21))], 0.0002)
+    ribbon(b, zipper, nrm, 0.010, 0.0025, PACK, "rubber")
+    rbox(b, zipper[5] + nrm[5] * 0.005 - Vector((0, 0, 0.012)), (0.008, 0.004, 0.026), math.pi, PACK, "metal", 0.0015)
+    for side in (1, -1):
+        rbox(b, (side * 0.166, cy, 1.110), (0.120, 0.048, 0.150), side * math.pi / 2, PACK, "canvas", 0.014)
+        for z in (1.215, 1.350):  # compression
+            pts, nrm = shell.lay([Vector((side * 0.20 * math.cos(a), cy + 0.13 * math.sin(a), z)) for a in
+                                  (math.radians(-55 + 110 * k / 14) for k in range(15))], 0.0025)
+            ribbon(b, pts, nrm, 0.020, 0.003, PACK, "strap")
+            yaw = math.atan2(nrm[9].x, -nrm[9].y)
+            rbox(b, pts[9] + nrm[9] * 0.005, (0.030, 0.008, 0.028), yaw, PACK, "rubber", 0.003)
+        route = spline([(side * 0.080, 0.150, 1.385), (side * 0.092, 0.110, 1.445), (side * 0.102, 0.03, 1.50),
+                        (side * 0.106, -0.06, 1.485), (side * 0.108, -0.15, 1.40), (side * 0.116, -0.17, 1.30),
+                        (side * 0.150, -0.15, 1.20), (side * 0.200, -0.05, 1.125), (side * 0.200, 0.06, 1.09),
+                        (side * 0.150, 0.135, 1.06)], 46)
+        pts, nrm = cloth.lay(route, 0.003)
+        ribbon(b, pts[:25], nrm[:25], 0.054, 0.011, cloth.weight, "vest")
+        ribbon(b, pts[22:], nrm[22:], 0.024, 0.005, cloth.weight, "strap")
+        yaw = math.atan2(nrm[24].x, -nrm[24].y)
+        rbox(b, pts[24] + nrm[24] * 0.010, (0.038, 0.008, 0.028), yaw, cloth.weight(pts[24]), "rubber", 0.003)
+    # Poignée, gourde à droite, bâche roulée dessous.
+    pts = spline([(-0.040, 0.176, 1.432), (-0.030, 0.176, 1.458), (0.0, 0.176, 1.466), (0.030, 0.176, 1.458),
+                  (0.040, 0.176, 1.432)], 12)
+    ribbon(b, pts, [Vector((p.x * 8, 0, 0.6)).normalized() for p in pts], 0.022, 0.005, PACK, "strap")
+    barrel(b, (-0.172, cy, 1.150), (0, 0, 1), [(0, 0.030), (0.004, 0.034), (0.085, 0.034), (0.105, 0.028), (0.116, 0.017),
+                                             (0.118, 0.020), (0.134, 0.020), (0.137, 0.016)], 16, PACK, "metal", "rubber")
+    r = 0.050
+    roll = barrel(b, (-0.165, 0.226, 0.952), (1, 0, 0), [(0.0, 0.016), (0.005, 0.028), (0.0, 0.030), (0.008, r - 0.004)]
+                  + [(0.018 + 0.294 * k / 7, r) for k in range(8)] + [(0.322, r - 0.004), (0.330, 0.030), (0.325, 0.028),
+                                                                     (0.330, 0.016)], 18, PACK, "bedroll")
+    displace(b, roll[4:12], lambda p: 0.0035 * fold(p, (20, 7, 7), 5.2))
+    for x in (-0.095, 0.095):
+        o = Vector((x, 0.226, 0.952))
+        ring = [o + Vector((0, (r + 0.003) * math.sin(a), (r + 0.003) * math.cos(a))) for a in
+                (2 * math.pi * k / 18 for k in range(18))]
+        ribbon(b, ring, [(p - o).normalized() for p in ring], 0.020, 0.004, PACK, "strap", closed=True)
+    # Masque à gaz accroché à la poche avant, tourné vers l'arrière.
+    from mathutils import Matrix
+    start = len(b.verts)
+    gas_mask(b, part=0, straps=False)
+    move = (Matrix.Translation((0.0, cy + 0.106, 1.150)) @ Matrix.Rotation(math.radians(9), 4, "Y")
+            @ Matrix.Rotation(math.radians(-10), 4, "X") @ Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Scale(0.92, 4)
+            @ Matrix.Translation((0.0, 0.0, -1.618)))
+    for k in range(start, len(b.verts)):
+        b.verts[k] = move @ b.verts[k]
+        b.weights[k] = dict(PACK)
+    for side in (1, -1):  # sangles de fixation
+        pts = spline([(side * 0.030, 0.300, 1.300), (side * 0.036, 0.345, 1.275), (side * 0.042, 0.372, 1.243)], 7)
+        ribbon(b, pts, [Vector((0, 0.8, 0.6))] * 7, 0.014, 0.003, PACK, "strap")
+    barrel(b, (0.0, 0.318, 1.292), (0, 1, 0), [(0, 0.012), (0.006, 0.012), (0.008, 0.008)], 10, PACK, "metal")
+
+
+def build_player():
+    b = Builder()
+    coat(b, JACKET, hem=0.785, top=1.475, count=30, slit=0.07)
+    for side in (1, -1):
+        sleeve(b, side)
+    jacket = Surface(b, 0, len(b.faces))
+    first = len(b.faces)
+    for side in (1, -1):
+        leg(b, side)
+    legs = Surface(b, first, len(b.faces))
+    head(b, PLAYER_FACE)
+    player_hair(b)
+    player_collar(b)
+    player_vest(b, jacket)
+    placket(b, jacket, JACKET, 1.440, 1.372)
+    player_belt(b)
+    player_thighs(b, legs)
+    # Les bretelles passent sur la veste et le gilet.
+    faces = [f for f, c in zip(b.faces, b.cells) if c in ("coat", "vest")]
+    player_pack(b, Surface(b, faces=faces))
+    return b
+
+
+# --- Dépliage, cuisson et peinture ---------------------------------------------------
+
+def unwrap(obj, b):
     """Nappes en UV métriques, autres faces projetées, densité par matière, un seul atlas sans recouvrement."""
     me = obj.data
     scene = bpy.context.scene
@@ -1797,11 +1578,11 @@ def unwrap_npc(obj, b):
     bpy.ops.object.mode_set(mode="OBJECT")
     uv = np.empty(len(me.loops) * 2)
     me.uv_layers[0].data.foreach_get("uv", uv)
-    scale = np.concatenate([[NPC_UV_SCALE.get(c, 1.0)] * len(f) for c, f in zip(b.cells, b.faces)])
+    scale = np.concatenate([[UV_SCALE.get(c, 1.0)] * len(f) for c, f in zip(b.cells, b.faces)])
     me.uv_layers[0].data.foreach_set("uv", (uv.reshape(-1, 2) * scale[:, None]).ravel())
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=0.0035)
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, shape_method=PACK_SHAPE, margin_method="FRACTION", margin=0.0035)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -1827,7 +1608,7 @@ def bake_maps(objects):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.use_denoising = False
-    scene.cycles.seed = NPC_SEED
+    scene.cycles.seed = SEED
     scene.render.bake.margin = 4
     scene.render.bake.margin_type = "EXTEND"
     mat = bpy.data.materials.new("M_Bake")
@@ -1862,11 +1643,11 @@ def bake_maps(objects):
         obj.data.materials.append(mat)
 
     maps = []
-    for name, source, samples in (("Bake_Position", shift.outputs[0], 1), ("Bake_Masks", pack.outputs[0], NPC_SAMPLES)):
+    for name, source, samples in (("Bake_Position", shift.outputs[0], 1), ("Bake_Masks", pack.outputs[0], BAKE_SAMPLES)):
         for link in list(emit.inputs["Color"].links):
             nt.links.remove(link)
         nt.links.new(source, emit.inputs["Color"])
-        img = bpy.data.images.new(name, NPC_BAKE, NPC_BAKE, alpha=False, float_buffer=True, is_data=True)
+        img = bpy.data.images.new(name, BAKE_SIZE, BAKE_SIZE, alpha=False, float_buffer=True, is_data=True)
         target.image = img
         scene.cycles.samples = samples
         for i, obj in enumerate(objects):
@@ -1878,9 +1659,9 @@ def bake_maps(objects):
             bpy.ops.object.bake(type="EMIT", use_clear=i == 0)
             for other in objects[i + 1:]:
                 other.hide_render = False
-        px = np.empty(NPC_BAKE * NPC_BAKE * 4, dtype=np.float32)
+        px = np.empty(BAKE_SIZE * BAKE_SIZE * 4, dtype=np.float32)
         img.pixels.foreach_get(px)
-        maps.append(px.reshape(NPC_BAKE, NPC_BAKE, 4)[..., :3].astype(np.float64))
+        maps.append(px.reshape(BAKE_SIZE, BAKE_SIZE, 4)[..., :3].astype(np.float64))
         target.image = None
         bpy.data.images.remove(img)
     for obj in objects:
@@ -1889,9 +1670,31 @@ def bake_maps(objects):
     return maps[0] - 2.0, maps[1]
 
 
-def paint_npc(position, masks):
+NPC_LOOK = {
+    "colors": {}, "camo": None, "beard": 0.58, "beard_color": (0.205, 0.150, 0.115), "brow_color": (0.150, 0.105, 0.080),
+    "brow_arch": 0.004, "iris": (0.24, 0.27, 0.25), "scar": False,
+}
+PLAYER_LOOK = {
+    "colors": {
+        "coat": ((0.305, 0.318, 0.240), 0.20, ((0.47, 0.49, 0.37), 0.5), 0.4),
+        "hood": ((0.295, 0.308, 0.235), 0.20, ((0.47, 0.49, 0.37), 0.5), 0),
+        "pants": ((0.330, 0.335, 0.245), 0.14, None, 0.9), "boots": ((0.115, 0.110, 0.105), 0.25, ((0.30, 0.28, 0.25), 0.7), 0.45),
+        "gloves": ((0.120, 0.125, 0.120), 0.2, ((0.28, 0.28, 0.27), 0.5), 0),
+        "beanie": ((0.165, 0.170, 0.175), 0.12, None, 0), "skin": ((0.690, 0.520, 0.425), 0.07, None, 0),
+        "canvas": ((0.245, 0.235, 0.205), 0.18, ((0.44, 0.42, 0.36), 0.6), 0.2),
+        "bedroll": ((0.270, 0.305, 0.225), 0.2, None, 0.3), "strap": ((0.155, 0.150, 0.130), 0.18, ((0.32, 0.31, 0.27), 0.5), 0.3),
+        "pads": ((0.165, 0.170, 0.160), 0.18, ((0.34, 0.34, 0.31), 0.5), 0.5),
+        "leather": ((0.150, 0.140, 0.130), 0.2, ((0.34, 0.31, 0.27), 0.6), 0.3),
+    },
+    "camo": ((0.215, 0.235, 0.150), (0.235, 0.185, 0.125), (0.125, 0.130, 0.105)),
+    "beard": 0.26, "beard_color": (0.300, 0.225, 0.170), "brow_color": (0.225, 0.160, 0.110), "brow_arch": 0.0018,
+    "iris": (0.31, 0.40, 0.45), "scar": True,
+}
+
+
+def paint(position, masks, look):
     """Couleurs par pixel d'après la position 3D : étoffes usées, boue en bas, crasse dans les creux, visage."""
-    rng = np.random.default_rng(NPC_SEED)
+    rng = np.random.default_rng(SEED)
     lattice = rng.random((32, 32, 32))
 
     def noise(freq, stretch=(1, 1, 1)):
@@ -1936,15 +1739,25 @@ def paint_npc(position, masks):
         "leather": ((0.235, 0.170, 0.115), 0.24, ((0.46, 0.33, 0.22), 0.8), 0.4),
         "rubber": ((0.130, 0.135, 0.125), 0.16, ((0.27, 0.27, 0.25), 0.6), 0.2), "lens": ((0.075, 0.110, 0.100), 0.05, None, 0),
         "filter": ((0.295, 0.325, 0.205), 0.16, ((0.52, 0.52, 0.47), 0.9), 0), "patch": ((0.265, 0.225, 0.155), 0.2, None, 0),
-    }
+        "hair": ((0.215, 0.155, 0.105), 0.12, None, 0), "vest": ((0.185, 0.195, 0.165), 0.18, ((0.38, 0.38, 0.32), 0.6), 0.1),
+    } | look["colors"]
     img = np.zeros((*x.shape, 3))
-    for i, name in enumerate(NPC_CELLS):
+    for i, name in enumerate(MATERIALS):
         color, vary, wear, mud = base[name]
         tone = 1 + vary * (0.9 * (big - 0.5) + 1.1 * (mid - 0.5) + 0.7 * (fine - 0.5) + 0.35 * (grain - 0.5))
         c = np.array(color)[None, None, :] * tone[..., None]
         if name in ("coat", "hood", "pants", "canvas", "scarf", "beanie", "bedroll", "patch"):  # taches et délavage
             c = mix(c, np.array(color) * 0.62, 0.65 * step(0.62, 0.78, stain))
             c = mix(c, np.array(color) * 1.30, 0.45 * step(0.60, 0.80, noise(13, (1, 1, 0.45))))
+        if name == "pants" and look["camo"]:
+            for k, tint in enumerate(look["camo"]):
+                blot = 0.7 * noise(10 + 2 * k, (1, 1, 1.5)) + 0.3 * noise(34 + 5 * k)
+                c = mix(c, np.array(tint) * tone[..., None], 0.95 * (blot > (0.53, 0.57, 0.62)[k]))
+        if name == "hair":  # mèches
+            c *= (0.62 + 0.76 * noise(120, (1, 1, 0.22)))[..., None]
+            c = mix(c, (0.40, 0.36, 0.32), 0.35 * step(1.68, 1.62, z) * (grain > 0.55))
+        if name == "vest":  # trame
+            c *= (1 - 0.10 * (np.sin(z * 900) > 0.3))[..., None]
         if name in ("scarf", "beanie"):  # côtes de laine
             angle = np.arctan2(position[..., 0], y)
             c *= (1 - 0.22 * (np.sin(angle * 58) > 0.25))[..., None]
@@ -1957,22 +1770,28 @@ def paint_npc(position, masks):
         if mud:
             c = mix(c, (0.245, 0.195, 0.135), mud * 0.85 * step(0.72, 0.02, z + 0.45 * (mid - 0.5) + 0.25 * (fine - 0.5)))
         if name == "skin":
-            c = mix(c, (0.66, 0.38, 0.31), 0.45 * np.exp(-((x) / 0.016) ** 2 - ((z - 1.609) / 0.012) ** 2))
-            c = mix(c, (0.64, 0.39, 0.32), 0.35 * np.exp(-((x - 0.043) / 0.018) ** 2 - ((z - 1.622) / 0.014) ** 2))
-            c = mix(c, (0.36, 0.24, 0.20), 0.45 * np.exp(-((x - 0.031) / 0.017) ** 2 - ((z - 1.6445) / 0.010) ** 2))
+            front = y < 0  # rien du visage sur la nuque
+            c = mix(c, (0.66, 0.38, 0.31), 0.45 * front * np.exp(-((x) / 0.016) ** 2 - ((z - 1.609) / 0.012) ** 2))
+            c = mix(c, (0.64, 0.39, 0.32), 0.35 * front * np.exp(-((x - 0.043) / 0.018) ** 2 - ((z - 1.622) / 0.014) ** 2))
+            c = mix(c, (0.36, 0.24, 0.20), 0.45 * front * np.exp(-((x - 0.031) / 0.017) ** 2 - ((z - 1.6445) / 0.010) ** 2))
             beard = np.maximum(step(1.583, 1.560, z + 0.25 * np.maximum(0, 0.04 - x) - 0.55 * np.maximum(0, x - 0.040)),
                                np.exp(-(x / 0.026) ** 4 - ((z - 1.5925) / 0.0055) ** 2))
-            c = mix(c, (0.205, 0.150, 0.115), beard * (0.58 + 0.30 * (grain - 0.3)) * (y < 0.035))
+            c = mix(c, look["beard_color"], beard * (look["beard"] + 0.30 * (grain - 0.3)) * (y < 0.035) * (z > 1.51))
             lips = np.exp(-(x / 0.021) ** 4 - ((z - 1.5785) / 0.0075) ** 4)
-            c = mix(c, (0.52, 0.31, 0.27), 0.85 * lips)
-            c = mix(c, (0.20, 0.11, 0.09), 0.9 * np.exp(-(x / 0.022) ** 6 - ((z - 1.5785) / 0.0016) ** 2))
-            brow = 1.6705 + 0.004 * np.sin(np.clip((x - 0.012) / 0.038, 0, 1) * math.pi) - 0.10 * np.maximum(0, x - 0.040)
-            c = mix(c, (0.150, 0.105, 0.080), 0.92 * (np.abs(z - brow) < 0.0038) * (x > 0.012) * (x < 0.049))
+            c = mix(c, (0.52, 0.31, 0.27), 0.85 * front * lips)
+            c = mix(c, (0.20, 0.11, 0.09), 0.9 * front * np.exp(-(x / 0.022) ** 6 - ((z - 1.5785) / 0.0016) ** 2))
+            brow = 1.6705 + look["brow_arch"] * np.sin(np.clip((x - 0.012) / 0.038, 0, 1) * math.pi) - 0.10 * np.maximum(0, x - 0.040)
+            c = mix(c, look["brow_color"], 0.92 * front * (np.abs(z - brow) < 0.0038) * (x > 0.012) * (x < 0.049))
             c = mix(c, (0.30, 0.23, 0.18), 0.45 * step(0.58, 0.78, noise(28)))  # crasse
+            if look["scar"]:  # balafre de la pommette gauche à la mâchoire
+                sx = position[..., 0]
+                path = np.abs(sx - (0.050 - 0.35 * (1.632 - z)))
+                c = mix(c, (0.80, 0.60, 0.53), 0.55 * (path < 0.0016) * (z < 1.634) * (z > 1.578) * (y < 0))
+                c = mix(c, (0.47, 0.29, 0.25), 0.45 * (path >= 0.0016) * (path < 0.0034) * (z < 1.636) * (z > 1.576) * (y < 0))
         if name == "eye":
             r = np.hypot(x - EYE.x, z - EYE.z)
             c = mix(c, (0.50, 0.36, 0.32), 0.5 * step(0.007, 0.012, r))
-            c = np.where((r < 0.0062)[..., None], np.array((0.24, 0.27, 0.25)), c)
+            c = np.where((r < 0.0062)[..., None], np.array(look["iris"]), c)
             c = np.where((r < 0.0028)[..., None], np.array((0.03, 0.03, 0.03)), c)
         if name == "lens":
             hl = step(0.55, 0.0, np.abs((z - 1.664) / 0.010 + (x - 0.028) / 0.02))
@@ -1981,63 +1800,46 @@ def paint_npc(position, masks):
         if name in ("skin", "eye"):
             occlusion = 0.65 + 0.45 * ao
         img = np.where((cell == i)[..., None], c * occlusion[..., None], img)
-    small = img.reshape(TEX_SIZE, 2, TEX_SIZE, 2, 3).mean(axis=(1, 3))
+    ratio = BAKE_SIZE // TEX_SIZE
+    small = img.reshape(TEX_SIZE, ratio, TEX_SIZE, ratio, 3).mean(axis=(1, 3))
     levels = 31
     th = np.tile(BAYER4, (TEX_SIZE // 4, TEX_SIZE // 4))[..., None]
     return np.clip(np.floor(np.clip(small, 0, 1) * levels + th) / levels, 0, 1)
 
 
-def make_npc():
-    b = build_npc()
-    me = bpy.data.meshes.new(NPC_NAME)
+def make_character(name, build, look, texture_path, mask_name=None):
+    b = build()
+    me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(p) for p in b.verts], [], b.faces)
     if len(me.polygons) != len(b.faces):
         raise AssertionError("from_pydata a modifié le nombre de faces")
     me.uv_layers.new(name="UVMap").data.foreach_set("uv", [c for face in b.uvs for p in face for c in p])
     me.polygons.foreach_set("use_smooth", [True] * len(b.faces))
-    me.attributes.new("cell", "FLOAT", "FACE").data.foreach_set("value", [float(NPC_CELLS.index(c)) for c in b.cells])
+    me.attributes.new("cell", "FLOAT", "FACE").data.foreach_set("value", [float(MATERIALS.index(c)) for c in b.cells])
     me.update()
     me.set_sharp_from_angle(angle=math.radians(42))
     whole = bpy.data.objects.new("SK_Whole", me)
     bpy.context.collection.objects.link(whole)
-    groups = {name: whole.vertex_groups.new(name=name) for name, *_ in bone_list()}
+    groups = {bone: whole.vertex_groups.new(name=bone) for bone, *_ in bone_list()}
     for i, designed in enumerate(b.weights):
         for bone, value in finish_weights(designed).items():
             groups[bone].add([i], value, "REPLACE")
-    unwrap_npc(whole, b)
-    body = split_part(whole, b, 0, NPC_NAME)
-    mask = split_part(whole, b, 1, NPC_MASK_NAME)
+    unwrap(whole, b)
+    parts = [split_part(whole, b, 0, name)]
+    if mask_name:
+        parts.append(split_part(whole, b, 1, mask_name))
     bpy.data.objects.remove(whole)
     bpy.data.meshes.remove(me)
 
-    image = save_texture(paint_npc(*bake_maps([body, mask])), NPC_TEXTURE_PATH)
-    material = make_material(image, "M_Stalker_NPC")
+    image = save_texture(paint(*bake_maps(parts), look), texture_path)
+    material = make_material(image, name.replace("SK_", "M_"))
     rig = make_rig()
-    for obj in (body, mask):
+    for obj in parts:
         obj.data.attributes.remove(obj.data.attributes["cell"])
         obj.data.materials.append(material)
         obj.parent = rig
         obj.modifiers.new("Armature", "ARMATURE").object = rig
-    return body, mask, rig
-
-
-def check_npc(body, mask, rig):
-    errors = check_stalker(body, rig, triangles=None, symmetric=False)
-    head = mask.vertex_groups["Head"].index
-    if any([g.group for g in v.groups] != [head] for v in mask.data.vertices):
-        errors.append("masque non rigide sur Head")
-    for obj in (body, mask):
-        if any(len(v.groups) > MAX_INFLUENCES for v in obj.data.vertices):
-            errors.append(f"{obj.name} : plus de {MAX_INFLUENCES} influences")
-        uv = np.empty(len(obj.data.loops) * 2)
-        obj.data.uv_layers[0].data.foreach_get("uv", uv)
-        if uv.min() < -1e-4 or uv.max() > 1 + 1e-4:
-            errors.append(f"{obj.name} : UV hors de l'atlas")
-    used = {body.vertex_groups[g.group].name for v in body.data.vertices for g in v.groups}
-    if used != {name for name, *_ in bone_list()}:
-        errors.append(f"os sans poids : {sorted({name for name, *_ in bone_list()} - used)}")
-    print(f"GEN_STALKER: masque {tri_count(mask.data)} triangles")
-    return errors
+    return parts[0], parts[1] if mask_name else None, rig
 
 
 # --- Contrôles -------------------------------------------------------------------
@@ -2046,42 +1848,10 @@ def tri_count(mesh):
     return sum(len(p.vertices) - 2 for p in mesh.polygons)
 
 
-def check_weights(obj, b, stats):
-    errors = []
-    names = {g.index: g.name for g in obj.vertex_groups}
-    final = [{names[g.group]: g.weight for g in v.groups} for v in obj.data.vertices]
-    over = sum(1 for w in final if len(w) > MAX_INFLUENCES)
-    if over:
-        errors.append(f"{over} sommets à plus de {MAX_INFLUENCES} influences")
-    if any(v < MIN_WEIGHT - 1e-6 for w in final for v in w.values()):
-        errors.append(f"poids < {MIN_WEIGHT} restants")
-    if stats["fallback"] > FALLBACK_MAX * stats["soft"]:
-        errors.append(f"diffusion sans solution sur {stats['fallback']}/{stats['soft']} sommets souples")
-    if stats["unmirrored"]:
-        errors.append(f"{stats['unmirrored']} sommets souples sans miroir")
-    asym = 0.0
-    for i, j in mirror_index(b.verts, b.soft).items():
-        mw = {mirror_bone(k): v for k, v in final[j].items()}
-        asym = max(asym, max(abs(final[i].get(k, 0) - mw.get(k, 0)) for k in set(final[i]) | set(mw)))
-    if asym > 1e-3:
-        errors.append(f"poids non symétriques (écart {asym:.4f})")
-    near = bone_neighbours()
-    leak = sum(1 for i, w in enumerate(final)
-               if not set(w) <= allowed_bones(b.weights[i], b.verts[i].x, near))
-    if leak:
-        errors.append(f"{leak} sommets influencés hors de leur zone")
-    print(f"GEN_STALKER: poids automatiques sur {stats['soft']} sommets souples, "
-          f"{stats['fallback']} en secours, {stats['trimmed']:.2f} de poids hors zone retirés, "
-          f"asymétrie brute {stats['asym']:.3f} -> {asym:.4f}")
-    return errors
-
-
-def check_stalker(obj, rig, triangles=(TRI_MIN, TRI_MAX), symmetric=True):
+def check_stalker(obj, rig):
     errors = []
     me = obj.data
     tris = tri_count(me)
-    if triangles and not triangles[0] <= tris <= triangles[1]:
-        errors.append(f"{tris} triangles hors de {list(triangles)}")
     bones = {bone.name for bone in rig.data.bones}
     missing = [n for n in HUMANOID_REQUIRED if n not in bones]
     if missing:
@@ -2102,9 +1872,6 @@ def check_stalker(obj, rig, triangles=(TRI_MIN, TRI_MAX), symmetric=True):
         errors.append(f"origine hors sol (z min {min(zs):.4f})")
     if not 1.70 <= height <= 1.90:
         errors.append(f"hauteur {height:.3f} m")
-    arms = [x for x in xs if abs(x) < 0.70]  # mains exclues : prises différentes à gauche et à droite
-    if symmetric and abs(min(arms) + max(arms)) > 1e-4:
-        errors.append("silhouette non symétrique en X")
     for side in ("Left", "Right"):  # pose en T : bras horizontaux, dans l'axe X
         for n in ("UpperArm", "LowerArm", "Hand"):
             bone = rig.data.bones[side + n]
@@ -2124,6 +1891,27 @@ def check_stalker(obj, rig, triangles=(TRI_MIN, TRI_MAX), symmetric=True):
         errors += hc.check_names()
     print(f"GEN_STALKER: {tris} triangles, {len(me.vertices)} sommets, {len(bones)} os, "
           f"hauteur {height:.3f} m, envergure {max(xs) - min(xs):.3f} m")
+    return errors
+
+
+def check_character(body, mask, rig):
+    errors = check_stalker(body, rig)
+    for obj in (o for o in (body, mask) if o):
+        if any(len(v.groups) > MAX_INFLUENCES for v in obj.data.vertices):
+            errors.append(f"{obj.name} : plus de {MAX_INFLUENCES} influences")
+        uv = np.empty(len(obj.data.loops) * 2)
+        obj.data.uv_layers[0].data.foreach_get("uv", uv)
+        if uv.min() < -1e-4 or uv.max() > 1 + 1e-4:
+            errors.append(f"{obj.name} : UV hors de l'atlas")
+    bones = {name for name, *_ in bone_list()}
+    used = {body.vertex_groups[g.group].name for v in body.data.vertices for g in v.groups}
+    if used != bones:
+        errors.append(f"os sans poids : {sorted(bones - used)}")
+    if mask:
+        head_group = mask.vertex_groups["Head"].index
+        if any([g.group for g in v.groups] != [head_group] for v in mask.data.vertices):
+            errors.append("masque non rigide sur Head")
+        print(f"GEN_STALKER: masque {tri_count(mask.data)} triangles")
     return errors
 
 
@@ -2147,18 +1935,14 @@ def add_label(text, loc, size):
     bpy.context.collection.objects.link(obj)
 
 
-def render_preview(obj, rig):
-    views = [(-1.35, 0, "Face", [obj]), (0.0, -90, "Profil", [obj]), (1.35, 180, "Dos", [obj])]
-    height = max(v.co.z for v in obj.data.vertices)
-    render_board([obj, rig], views, f"{NAME} — {tri_count(obj.data)} tris — {height:.2f} m — texture 512", PREVIEW)
-
-
-def render_npc_preview(body, mask, rig):
-    views = [(-1.35, 0, "Face, masque", [body, mask]), (0.0, -90, "Profil", [body, mask]), (1.35, 180, "Dos", [body])]
+def render_preview(body, mask, rig, path):
+    full = [body, mask] if mask else [body]
+    views = [(-1.35, 0, "Face", full), (0.0, -90, "Profil", full), (1.35, 180, "Dos", [body])]
     height = max(v.co.z for v in body.data.vertices)
-    title = (f"{NPC_NAME} — {tri_count(body.data)} tris + masque {tri_count(mask.data)} — {height:.2f} m — "
-             f"texture {TEX_SIZE}")
-    render_board([body, mask, rig], views, title, NPC_PREVIEW, busts=[(-0.675, 25, [body, mask]), (0.675, 25, [body])])
+    extra = f" + masque {tri_count(mask.data)}" if mask else ""
+    title = f"{body.name} — {tri_count(body.data)} tris{extra} — {height:.2f} m — texture {TEX_SIZE}"
+    busts = [(-0.675, 25, full), (0.675, 25 if mask else 150, [body])]
+    render_board([o for o in (body, mask, rig) if o], views, title, path, busts)
 
 
 def cut_bust(obj, low=1.44):
@@ -2229,35 +2013,24 @@ def render_board(hidden, views, title, path, busts=()):
 
 # --- Principal -----------------------------------------------------------------
 
-def build_player_variant():
-    hc.new_scene()
-    obj, rig, b, stats = make_stalker()
-    errors = check_stalker(obj, rig) + check_weights(obj, b, stats)
-    if errors:
-        raise AssertionError("gen_stalker : " + " ; ".join(errors))
-    path = hc.export_fbx(os.path.join(OUT_DIR, f"{NAME}.fbx"), [obj, rig])
-    print(f"GEN_STALKER: export {path}")
-    render_preview(obj, rig)
-    print(f"GEN_STALKER: OK planche {PREVIEW}")
-
-
-def build_npc_variant():
-    hc.new_scene()
-    body, mask, rig = make_npc()
-    errors = check_npc(body, mask, rig)
-    if errors:
-        raise AssertionError("gen_stalker (PNJ) : " + " ; ".join(errors))
-    path = hc.export_fbx(os.path.join(OUT_DIR, f"{NPC_NAME}.fbx"), [body, mask, rig])
-    print(f"GEN_STALKER: export {path}")
-    render_npc_preview(body, mask, rig)
-    print(f"GEN_STALKER: OK planche {NPC_PREVIEW}")
+VARIANTS = {
+    "player": (NAME, build_player, PLAYER_LOOK, TEXTURE_PATH, None, PREVIEW),
+    "npc": (NPC_NAME, build_npc, NPC_LOOK, NPC_TEXTURE_PATH, NPC_MASK_NAME, NPC_PREVIEW),
+}
 
 
 def main():
-    variants = {"player": build_player_variant, "npc": build_npc_variant}
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(variants)
-    for name in args:
-        variants[name]()
+    for variant in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else VARIANTS:
+        name, build, look, texture, mask_name, preview = VARIANTS[variant]
+        hc.new_scene()
+        body, mask, rig = make_character(name, build, look, texture, mask_name)
+        errors = check_character(body, mask, rig)
+        if errors:
+            raise AssertionError(f"gen_stalker ({variant}) : " + " ; ".join(errors))
+        path = hc.export_fbx(os.path.join(OUT_DIR, f"{name}.fbx"), [o for o in (body, mask, rig) if o])
+        print(f"GEN_STALKER: export {path}")
+        render_preview(body, mask, rig, preview)
+        print(f"GEN_STALKER: OK planche {preview}")
 
 
 if __name__ == "__main__":

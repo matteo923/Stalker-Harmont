@@ -78,13 +78,28 @@ namespace Harmont.Tests
             var player = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPath);
             Assert.IsNotNull(player, $"{PlayerPath} introuvable : Tools/Harmont/Build Player");
             Assert.IsNull(player.transform.Find("Body"), "la capsule est toujours présente");
-            Assert.IsNull(player.GetComponentInChildren<MeshFilter>(true), "maillage statique restant");
+            // Seuls les modèles d'armes tenues (WeaponModels) sont des maillages statiques.
+            var weaponModels = player.GetComponent<Harmont.Combat.WeaponModels>();
+            foreach (var filter in player.GetComponentsInChildren<MeshFilter>(true))
+                Assert.IsTrue(weaponModels != null && IsWeaponModel(weaponModels, filter.transform),
+                    $"maillage statique restant : {filter.name}");
 
             var animator = player.GetComponentInChildren<Animator>(true);
             Assert.IsNotNull(animator, "aucun Animator");
             Assert.AreSame(AssetDatabase.LoadAssetAtPath<Avatar>(ModelPath), animator.avatar);
             Assert.IsFalse(animator.applyRootMotion);
             Assert.IsNotNull(animator.GetComponentInChildren<SkinnedMeshRenderer>(true));
+        }
+
+        static bool IsWeaponModel(Harmont.Combat.WeaponModels weaponModels, Transform t)
+        {
+            var models = new SerializedObject(weaponModels).FindProperty("models");
+            for (int i = 0; i < models.arraySize; i++)
+            {
+                var model = models.GetArrayElementAtIndex(i).FindPropertyRelative("model").objectReferenceValue as GameObject;
+                if (model != null && t.IsChildOf(model.transform)) return true;
+            }
+            return false;
         }
     }
 }

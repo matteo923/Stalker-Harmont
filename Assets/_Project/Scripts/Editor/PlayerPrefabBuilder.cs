@@ -45,6 +45,12 @@ namespace Harmont.Editor
         const float HandHeight = 1.4f;
         const float HandForward = 0.45f;
         const float MuzzleForward = 0.25f;
+        const string PistolModelPath = "Assets/_Project/Art/Models/Weapons/SM_Weapon_Pistol.fbx";
+        const string RifleModelPath = "Assets/_Project/Art/Models/Weapons/SM_Weapon_AssaultRifle.fbx";
+        const string WeaponMaterialPath = "Assets/_Project/Art/Materials/M_Weapon.mat";
+        const string RetroLitShader = "Harmont/RetroLit";
+        const float GripForward = 0.07f;   // du poignet au centre de la paume, le long de la main
+        const float GripBelowPalm = 0.03f; // de l'axe de la main au centre de la poignée
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -282,6 +288,11 @@ namespace Harmont.Editor
                 ("weapon", weaponController),
                 ("config", ShotEffectsBuilder.Build()));
 
+            // Modèles d'armes (gen_weapons.py) dans la main droite ; seul celui de l'arme en main est affiché.
+            var weaponModels = root.AddComponent<WeaponModels>();
+            CreateWeaponModels(weaponModels, weaponController, animator, playerLayer,
+                (weaponData, PistolModelPath), (secondWeapon, RifleModelPath));
+
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();
             SetReferences(autoPickup, ("pouch", pouch), ("thrower", thrower));
@@ -412,6 +423,84 @@ namespace Harmont.Editor
             animator.applyRootMotion = false; // déplacement par PlayerMotor
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             return animator;
+        }
+
+        /// <summary>
+        /// Pose chaque modèle d'arme sous l'os de la main droite, origine (poignée) au creux de la paume :
+        /// en pose en T, canon dans l'axe de l'avant-bras, dessus de l'arme vers le pouce (avant du personnage),
+        /// flanc droit contre la paume. Matériau M_Weapon (couleurs de sommet), couche du joueur.
+        /// </summary>
+        static void CreateWeaponModels(WeaponModels target, WeaponController controller, Animator animator, int layer,
+            params (WeaponData weapon, string modelPath)[] weapons)
+        {
+            Transform hand = FindBone(animator, HumanBodyBones.RightHand);
+            Transform forearm = FindBone(animator, HumanBodyBones.RightLowerArm);
+            if (hand == null || forearm == null)
+            {
+                Debug.LogError("[Harmont] Build Player : os RightHand / RightLowerArm introuvables ; armes non posées.");
+                return;
+            }
+
+            Vector3 along = (hand.position - forearm.position).normalized;
+            Vector3 thumb = Vector3.ProjectOnPlane(animator.transform.forward, along).normalized;
+            Quaternion gripRotation = Quaternion.LookRotation(along, thumb);
+            Vector3 palmSide = gripRotation * Vector3.right; // flanc droit de l'arme, tourné vers la paume
+            Vector3 gripPosition = hand.position + along * GripForward - palmSide * GripBelowPalm;
+            Material material = LoadOrUpdateWeaponMaterial();
+
+            var so = new SerializedObject(target);
+            so.FindProperty("controller").objectReferenceValue = controller;
+            var entries = so.FindProperty("models");
+            entries.arraySize = 0;
+            foreach ((WeaponData weapon, string modelPath) in weapons)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+                if (weapon == null || prefab == null)
+                {
+                    Debug.LogWarning($"[Harmont] Build Player : {modelPath} ou son arme absent (gen_weapons.py, Build Weapons) ; modèle non posé.");
+                    continue;
+                }
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, hand);
+                go.name = prefab.name;
+                go.transform.SetPositionAndRotation(gripPosition, gripRotation);
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = layer;
+                foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
+                    renderer.sharedMaterial = material;
+                go.SetActive(weapon == controller.Weapon);
+
+                int index = entries.arraySize++;
+                var entry = entries.GetArrayElementAtIndex(index);
+                entry.FindPropertyRelative("weapon").objectReferenceValue = weapon;
+                entry.FindPropertyRelative("model").objectReferenceValue = go;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Transform FindBone(Animator animator, HumanBodyBones bone)
+        {
+            Transform t = animator.GetBoneTransform(bone);
+            if (t != null) return t;
+            string name = bone.ToString();
+            foreach (Transform child in animator.GetComponentsInChildren<Transform>(true))
+                if (child.name == name) return child;
+            return null;
+        }
+
+        static Material LoadOrUpdateWeaponMaterial()
+        {
+            var shader = Shader.Find(RetroLitShader);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(WeaponMaterialPath);
+            if (material == null)
+            {
+                material = new Material(shader != null ? shader : Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, WeaponMaterialPath);
+            }
+            else if (shader != null) material.shader = shader;
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_UseVertexColor", 1f);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         static void SetReferences(Object target, params (string field, Object value)[] refs)

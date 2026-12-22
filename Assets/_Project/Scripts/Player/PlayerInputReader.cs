@@ -13,7 +13,7 @@ namespace Harmont.Player
         const string MapName = "Player";
 
         InputAction _move, _look, _run, _aim, _throwBolt;
-        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact;
+        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact, _weapon1, _weapon2;
 
         public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
         public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
@@ -33,6 +33,8 @@ namespace Harmont.Player
         public event Action PausePressed;
         public event Action QuickHealPressed;
         public event Action UseArtifactPressed;
+        public event Action Weapon1Pressed;
+        public event Action Weapon2Pressed;
 
         void Awake()
         {
@@ -59,6 +61,8 @@ namespace Harmont.Player
             _pause = map.FindAction("Pause", true);
             _quickHeal = map.FindAction("QuickHeal", true);
             _useArtifact = map.FindAction("UseArtifact", true);
+            _weapon1 = map.FindAction("Weapon1", true);
+            _weapon2 = map.FindAction("Weapon2", true);
         }
 
         void OnEnable()
@@ -74,6 +78,8 @@ namespace Harmont.Player
             _pause.performed += OnPause;
             _quickHeal.performed += OnQuickHeal;
             _useArtifact.performed += OnUseArtifact;
+            _weapon1.performed += OnWeapon1;
+            _weapon2.performed += OnWeapon2;
         }
 
         void OnDisable()
@@ -89,6 +95,8 @@ namespace Harmont.Player
             _pause.performed -= OnPause;
             _quickHeal.performed -= OnQuickHeal;
             _useArtifact.performed -= OnUseArtifact;
+            _weapon1.performed -= OnWeapon1;
+            _weapon2.performed -= OnWeapon2;
         }
 
         void OnFire(InputAction.CallbackContext _) => FirePressed?.Invoke();
@@ -107,5 +115,7 @@ namespace Harmont.Player
         void OnPause(InputAction.CallbackContext _) => PausePressed?.Invoke();
         void OnQuickHeal(InputAction.CallbackContext _) => QuickHealPressed?.Invoke();
         void OnUseArtifact(InputAction.CallbackContext _) => UseArtifactPressed?.Invoke();
+        void OnWeapon1(InputAction.CallbackContext _) => Weapon1Pressed?.Invoke();
+        void OnWeapon2(InputAction.CallbackContext _) => Weapon2Pressed?.Invoke();
     }
 }

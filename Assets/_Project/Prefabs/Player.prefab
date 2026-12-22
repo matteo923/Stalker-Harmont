@@ -665,6 +665,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.WeaponController
   input: {fileID: 5449952055588419155}
   weapon: {fileID: 11400000, guid: 4a5c3979bc5b37043bd97fa890987a95, type: 2}
+  slots:
+  - {fileID: 11400000, guid: 4a5c3979bc5b37043bd97fa890987a95, type: 2}
+  - {fileID: 11400000, guid: c9d594a4e4008ca4198ac4d6c3ff81af, type: 2}
   viewCamera: {fileID: 7096096475926299280}
   hitMask:
     serializedVersion: 2

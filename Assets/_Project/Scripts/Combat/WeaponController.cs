@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -15,11 +16,16 @@ namespace Harmont.Combat
     /// Chaque coup relève la caméra du recul de l'arme, résorbé ensuite progressivement (PlayerCameraController),
     /// et publie <see cref="GunshotFired"/> puis <see cref="NoiseEmitted"/> (<see cref="WeaponData.NoiseRadius"/>)
     /// à la bouche de l'arme ; chaque plomb qui touche une surface lève <see cref="Impact"/> (effets : ShotEffects).
+    /// Weapon1/Weapon2 sortent l'arme de l'emplacement correspondant ; un second appui la range (aucune arme en main).
+    /// Chaque arme garde son chargeur ; changer d'arme interrompt le rechargement. La lampe n'en dépend pas.
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
         [SerializeField] PlayerInputReader input;
-        [SerializeField] WeaponData weapon;
+        [SerializeField, Tooltip("Arme en main au départ (vide : arme rangée).")]
+        WeaponData weapon;
+        [SerializeField, Tooltip("Emplacements des actions Weapon1, Weapon2.")]
+        WeaponData[] slots = Array.Empty<WeaponData>();
         [SerializeField, Tooltip("Caméra dont le centre d'écran sert d'origine au tir.")]
         Camera viewCamera;
         [SerializeField, Tooltip("Couches touchées par le tir (exclure celle du joueur).")]
@@ -35,6 +41,7 @@ namespace Harmont.Combat
         int _ammoInMagazine;
         bool _reloading;
         float _reloadEndTime;
+        readonly Dictionary<WeaponData, int> _storedMagazines = new();
 
         /// <summary>Levé à chaque coup tiré.</summary>
         public event Action Fired;
@@ -48,8 +55,15 @@ namespace Harmont.Combat
         public event Action ReloadStarted;
         /// <summary>Levé quand les munitions sont passées de l'inventaire au chargeur.</summary>
         public event Action ReloadCompleted;
+        /// <summary>Levé quand l'arme en main change (null : arme rangée).</summary>
+        public event Action<WeaponData> WeaponChanged;
 
         public WeaponData Weapon => weapon;
+        /// <summary>Vrai si une arme est en main.</summary>
+        public bool HasWeapon => weapon != null;
+        public IReadOnlyList<WeaponData> Slots => slots;
+        /// <summary>Emplacement de l'arme en main (-1 : rangée ou hors emplacements).</summary>
+        public int CurrentSlot => weapon != null && slots != null ? Array.IndexOf(slots, weapon) : -1;
         /// <summary>Position de la bouche de l'arme (ce transform sans bouche assignée).</summary>
         public Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position;
         /// <summary>Bouche de l'arme (null : ce transform).</summary>
@@ -72,6 +86,8 @@ namespace Harmont.Combat
             if (input == null) return;
             input.FirePressed += OnFirePressed;
             input.ReloadPressed += OnReloadPressed;
+            input.Weapon1Pressed += OnWeapon1Pressed;
+            input.Weapon2Pressed += OnWeapon2Pressed;
         }
 
         void OnDisable()
@@ -80,6 +96,8 @@ namespace Harmont.Combat
             if (input == null) return;
             input.FirePressed -= OnFirePressed;
             input.ReloadPressed -= OnReloadPressed;
+            input.Weapon1Pressed -= OnWeapon1Pressed;
+            input.Weapon2Pressed -= OnWeapon2Pressed;
         }
 
         void Update()
@@ -90,6 +108,35 @@ namespace Harmont.Combat
         void OnFirePressed() => TryFire();
 
         void OnReloadPressed() => TryReload();
+
+        void OnWeapon1Pressed() => ToggleSlot(0);
+
+        void OnWeapon2Pressed() => ToggleSlot(1);
+
+        /// <summary>
+        /// Sort l'arme de l'emplacement <paramref name="index"/>, ou la range si elle est déjà en main.
+        /// Renvoie faux si l'emplacement est vide ou inexistant.
+        /// </summary>
+        public bool ToggleSlot(int index)
+        {
+            if (slots == null || index < 0 || index >= slots.Length || slots[index] == null) return false;
+            Equip(weapon == slots[index] ? null : slots[index]);
+            return true;
+        }
+
+        /// <summary>Range l'arme en main.</summary>
+        public void Holster() => Equip(null);
+
+        /// <summary>Met <paramref name="next"/> en main (null : range), chaque arme gardant son chargeur.</summary>
+        public void Equip(WeaponData next)
+        {
+            if (next == weapon) return;
+            if (weapon != null) _storedMagazines[weapon] = _ammoInMagazine;
+            _reloading = false;
+            weapon = next;
+            _ammoInMagazine = next != null && _storedMagazines.TryGetValue(next, out int stored) ? stored : 0;
+            WeaponChanged?.Invoke(weapon);
+        }
 
         /// <summary>Tire un coup si <see cref="CanFire"/> ; chargeur vide, clic sec. Renvoie vrai si le coup est parti.</summary>
         public bool TryFire()

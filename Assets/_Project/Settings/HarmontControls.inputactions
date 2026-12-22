@@ -131,6 +131,24 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "Weapon1",
+                                         "type":  "Button",
+                                         "id":  "3c9f1a72-58e4-4b0d-9a36-e1d7b5c8f204",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "Weapon2",
+                                         "type":  "Button",
+                                         "id":  "a51e7d36-0b2c-4f98-8d47-6c3b9e2a1f85",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -483,6 +501,50 @@
                                           "processors":  "",
                                           "groups":  "Gamepad",
                                           "action":  "UseArtifact",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "7e2b4c91-d36a-4f05-b8e1-29a6f3d0c457",
+                                          "path":  "<Keyboard>/1",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "Weapon1",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "c4d81f6b-2a97-4e30-9f5c-83b0e7a2d619",
+                                          "path":  "<Gamepad>/dpad/left",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Gamepad",
+                                          "action":  "Weapon1",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "19f6a3e8-7c05-4d2b-a6e9-4b8d1c7f30a2",
+                                          "path":  "<Keyboard>/2",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "Weapon2",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "e83a5d20-b1f7-4c69-8e4d-5f2c9a6b17d3",
+                                          "path":  "<Gamepad>/dpad/right",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Gamepad",
+                                          "action":  "Weapon2",
                                           "isComposite":  false,
                                           "isPartOfComposite":  false
                                       }

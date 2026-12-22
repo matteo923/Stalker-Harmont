@@ -27,6 +27,7 @@ namespace Harmont.Editor
         const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
         const string ModelName = "Model";
         const string DefaultWeaponPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_Pistol.asset";
+        const string SecondWeaponPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_AssaultRifle.asset";
 
         const string PlayerLayer = "Player";
         const string EnvironmentLayer = "Environment";
@@ -265,6 +266,14 @@ namespace Harmont.Editor
                 ("muzzle", muzzle));
             var weaponSo = new SerializedObject(weaponController);
             weaponSo.FindProperty("hitMask").intValue = ~(1 << playerLayer);
+            // Emplacements Weapon1 (pistolet) et Weapon2 (fusil).
+            var secondWeapon = AssetDatabase.LoadAssetAtPath<WeaponData>(SecondWeaponPath);
+            if (secondWeapon == null)
+                Debug.LogWarning($"[Harmont] Build Player : {SecondWeaponPath} absent (Tools/Harmont/Build Weapons) ; emplacement 2 vide.");
+            var slotsProp = weaponSo.FindProperty("slots");
+            slotsProp.arraySize = 2;
+            slotsProp.GetArrayElementAtIndex(0).objectReferenceValue = weaponData;
+            slotsProp.GetArrayElementAtIndex(1).objectReferenceValue = secondWeapon;
             weaponSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Flash de bouche, étincelles et marques d'impact en pool (Tools/Harmont/Build Shot Effects).

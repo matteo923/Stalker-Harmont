@@ -26,6 +26,10 @@ namespace Harmont.Morale
         public float lowThreshold = 35f;
         [Tooltip("En dessous de ce seuil : morale instable.")]
         public float instabilityThreshold = 45f;
+        [Tooltip("Morale perdue en tuant un Neutre ou un Amical qui n'a pas attaqué le premier.")]
+        [Min(0f)] public float innocentKillLoss = 20f;
+        [Tooltip("Raison de ce malus, notée dans l'historique de la morale.")]
+        public string innocentKillReason = "Killed innocent";
 
         void OnValidate()
         {

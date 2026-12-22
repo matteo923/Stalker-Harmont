@@ -71,6 +71,7 @@ namespace Harmont.Tests
             _npc = Object.Instantiate(prefab, Origin, Quaternion.identity);
             _objects.Add(_npc.GetComponent<NPCWeapon>().Muzzle.parent.gameObject); // arme : détachée s'il la lâche
             _objects.Add(_npc);
+            _npc.GetComponent<NPCHealth>().Faction = Faction.Hostile; // Neutre dans le prefab : MoralWitness compterait un meurtre
             _ai = _npc.GetComponent<HostileStalkerAI>();
             _locomotion = _npc.GetComponent<NPCLocomotion>();
             Assert.IsNotNull(_ai, "HostileStalkerAI absent du prefab (Build NPC Stalker).");

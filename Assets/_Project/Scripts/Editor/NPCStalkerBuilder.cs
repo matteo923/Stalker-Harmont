@@ -1,6 +1,7 @@
 using Harmont.AI;
 using Harmont.Combat;
 using Harmont.Items;
+using Harmont.Morale;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -162,6 +163,7 @@ namespace Harmont.Editor
                 root.AddComponent<NPCDeath>();
                 SetBlood(root);
                 if (!AddLoot(root)) return;
+                root.AddComponent<MoralWitness>();
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;

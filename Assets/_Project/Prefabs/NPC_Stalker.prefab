@@ -298,6 +298,7 @@ GameObject:
   - component: {fileID: 2050711938360822784}
   - component: {fileID: 3963099472625570892}
   - component: {fileID: 2565619345675806476}
+  - component: {fileID: 3869041660187800781}
   m_Layer: 12
   m_Name: NPC_Stalker
   m_TagString: Untagged
@@ -868,6 +869,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.LootableCorpse
   table: {fileID: 11400000, guid: b7edebd52f6405a47ad0af275b9c2310, type: 2}
   seed: 0
+  innocentMoralLoss: 10
+  innocentLootReason: Looted innocent
+--- !u!114 &3869041660187800781
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3783421036df8d41a0c180d34250c0a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Morale.MoralWitness
 --- !u!1 &4618375028056907856
 GameObject:
   m_ObjectHideFlags: 0

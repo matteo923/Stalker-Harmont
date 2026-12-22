@@ -9,7 +9,8 @@ namespace Harmont.Combat
 {
     /// <summary>
     /// Tir de l'arme tenue : en visée seulement, un raycast par plomb depuis le centre de l'écran, dévié
-    /// dans le cône de dispersion, inflige les dégâts de l'arme au premier IDamageable touché.
+    /// dans le cône de dispersion, inflige les dégâts de l'arme au premier IDamageable touché ;
+    /// un <see cref="IBulletPermeable"/> (Visiteur) est touché sans impact et la balle continue derrière lui.
     /// La cadence de WeaponData est respectée. Chaque coup consomme une munition du chargeur (vide au départ) ;
     /// chargeur vide : clic sec (<see cref="DryFired"/>). Reload prend les munitions (<see cref="WeaponData.Ammo"/>)
     /// dans l'InventoryManager du joueur, à la fin de <see cref="WeaponData.ReloadTime"/> ; sans réserve, pas de rechargement.
@@ -42,6 +43,9 @@ namespace Harmont.Combat
         [SerializeField, Tooltip("Le chargeur se remplit à l'Animation Event du clip de rechargement ; ReloadTime sert de délai de secours.")]
         bool reloadOnAnimationEvent;
 
+        const int MaxHitsPerPellet = 8;
+        const float PassThroughStep = 0.01f;
+
         float _nextShotTime;
         int _ammoInMagazine;
         bool _reloading;
@@ -52,7 +56,7 @@ namespace Harmont.Combat
         public event Action Fired;
         /// <summary>Levé pour chaque IDamageable touché (une fois par plomb).</summary>
         public event Action<IDamageable, DamageInfo> Hit;
-        /// <summary>Levé pour chaque plomb qui touche une surface, endommageable ou non.</summary>
+        /// <summary>Levé pour chaque plomb arrêté par une surface, endommageable ou non (pas un IBulletPermeable).</summary>
         public event Action<RaycastHit> Impact;
         /// <summary>Levé quand la détente est pressée chargeur vide (clic sec).</summary>
         public event Action DryFired;
@@ -207,17 +211,29 @@ namespace Harmont.Combat
         void FirePellet(Ray center)
         {
             Vector3 direction = Spread(center.direction, viewCamera.transform.up, weapon.SpreadDegrees);
-            if (!Physics.Raycast(center.origin, direction, out RaycastHit hit, weapon.Range, hitMask,
-                    QueryTriggerInteraction.Ignore))
-                return;
+            Vector3 origin = center.origin;
+            float range = weapon.Range;
+            for (int i = 0; i < MaxHitsPerPellet && range > 0f; i++)
+            {
+                if (!Physics.Raycast(origin, direction, out RaycastHit hit, range, hitMask,
+                        QueryTriggerInteraction.Ignore))
+                    return;
 
-            Impact?.Invoke(hit);
-            var target = hit.collider.GetComponentInParent<IDamageable>();
-            if (target == null) return;
+                var target = hit.collider.GetComponentInParent<IDamageable>();
+                bool passes = target is IBulletPermeable;
+                if (!passes) Impact?.Invoke(hit);
+                if (target != null)
+                {
+                    var info = new DamageInfo(weapon.Damage, DamageType.Physical, gameObject, hit.point);
+                    target.TakeDamage(info);
+                    Hit?.Invoke(target, info);
+                }
+                if (!passes) return;
 
-            var info = new DamageInfo(weapon.Damage, DamageType.Physical, gameObject, hit.point);
-            target.TakeDamage(info);
-            Hit?.Invoke(target, info);
+                // Repart de l'intérieur du volume : un rayon ne touche pas le collider d'où il part.
+                origin = hit.point + direction * PassThroughStep;
+                range -= hit.distance + PassThroughStep;
+            }
         }
 
         /// <summary>Direction tirée uniformément dans le cône de demi-angle <paramref name="halfAngle"/> (degrés).</summary>

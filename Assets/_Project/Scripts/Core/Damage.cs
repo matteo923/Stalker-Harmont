@@ -35,4 +35,9 @@ namespace Harmont.Core
     {
         void TakeDamage(in DamageInfo info);
     }
+
+    /// <summary>Cible sans matière (nuage) : la balle la touche, sans impact, et continue sa course.</summary>
+    public interface IBulletPermeable : IDamageable
+    {
+    }
 }

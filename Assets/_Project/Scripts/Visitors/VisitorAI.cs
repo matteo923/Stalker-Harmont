@@ -51,7 +51,7 @@ namespace Harmont.Visitors
     /// vers l'extérieur et cessent d'apparaître, puis il reste inactif le temps de la répulsion. Une poursuite
     /// prend fin (comme s'il avait été semé) : ensuite il reprend le guet si la morale le demande, sinon disparaît.
     /// Un déclencheur (couche Ignore Raycast) créé au réveil permet à la décharge de le toucher.
-    /// Balles (<see cref="IDamageable"/>, dégâts Physical) : aucune blessure ; visible, il se disperse
+    /// Balles (<see cref="IBulletPermeable"/>, dégâts Physical) : elles le traversent sans le blesser ; visible, il se disperse
     /// <see cref="VisitorConfig.bulletDisperseTime"/> s (arrêté, contact rompu, balles suivantes sans effet), puis
     /// se reforme et reprend ce qu'il faisait. La zone touchée est un collider plein (couche Ignore Raycast) qui
     /// n'entre en collision avec rien.
@@ -59,7 +59,7 @@ namespace Harmont.Visitors
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(ParticleSystem))]
     [DisallowMultipleComponent]
-    public sealed class VisitorAI : MonoBehaviour, IRepellable, IDamageable
+    public sealed class VisitorAI : MonoBehaviour, IRepellable, IBulletPermeable
     {
         [SerializeField] VisitorConfig config;
 

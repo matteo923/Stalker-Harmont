@@ -503,7 +503,19 @@ namespace Harmont.Tests
                 yield return new WaitForSeconds(0.5f); // le nuage se forme
                 Assert.Greater(particles.particleCount, 0);
 
+                // Un mur derrière lui : la balle le traverse et ne laisse d'impact que sur le mur.
+                var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                wall.transform.SetPositionAndRotation(eye.position + eye.forward * 10f, eye.rotation);
+                wall.transform.localScale = new Vector3(6f, 6f, 0.5f);
+                SceneManager.MoveGameObjectToScene(wall, _scene);
+                Physics.SyncTransforms();
+                var impacts = new System.Collections.Generic.List<Collider>();
+                void OnImpact(RaycastHit hit) => impacts.Add(hit.collider);
+                weapon.Impact += OnImpact;
                 Assert.IsTrue(weapon.TryFire(), "Le coup doit partir.");
+                weapon.Impact -= OnImpact;
+                Assert.AreEqual(1, impacts.Count, "Un seul impact : aucune étincelle sur le nuage.");
+                Assert.AreSame(wall.GetComponent<Collider>(), impacts[0], "La balle finit dans le mur derrière lui.");
                 Assert.IsTrue(_visitor.IsDispersed, "La balle doit le toucher et le disperser.");
                 float hitTime = Time.time;
                 Vector3 at = _visitor.transform.position;

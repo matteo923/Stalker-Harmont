@@ -164,6 +164,9 @@ namespace Harmont.Editor
                 SetBlood(root);
                 if (!AddLoot(root)) return;
                 root.AddComponent<MoralWitness>();
+                var barksSo = new SerializedObject(root.AddComponent<NPCBarks>());
+                barksSo.FindProperty("set").objectReferenceValue = BarksBuilder.LoadOrCreateVulture();
+                barksSo.ApplyModifiedPropertiesWithoutUndo();
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;

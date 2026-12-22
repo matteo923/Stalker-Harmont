@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1571f2f1ee22a484f9442c57888f31ae, type: 3}
+  m_Name: NPCBarks_Vautour
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.NPCBarkSet
+  speakerName: Vautour
+  duration: 3
+  audibleDistance: 30
+  alert:
+  - "C'\xE9tait quoi, \xE7a ?"
+  - "Y a quelqu'un. J'en suis s\xFBr."
+  - Restez sur vos gardes, je vais voir.
+  - "J'ai entendu bouger par l\xE0."
+  combat:
+  - "Contact ! Il est l\xE0 !"
+  - Descendez-le !
+  - "Ton sac est \xE0 moi !"
+  - "T'aurais d\xFB rester chez toi !"
+  flee:
+  - "Je suis touch\xE9 ! Je me tire !"
+  - C'est bon, garde tout !
+  - Je vais pas crever ici !
+  plea: []

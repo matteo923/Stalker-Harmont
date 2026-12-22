@@ -72,7 +72,9 @@ namespace Harmont.Editor
                 AssetDatabase.CreateAsset(healthConfig, HealthConfigPath);
             }
 
-            Build(source, PrefabPath, table, config, root =>
+            NPCBarkSet barks = BarksBuilder.LoadOrCreateStalker();
+
+            Build(source, PrefabPath, table, config, barks, root =>
             {
                 Object.DestroyImmediate(root.GetComponent<HostileStalkerAI>()); // avant NPCPerception, qu'elle exige
                 Object.DestroyImmediate(root.GetComponent<NPCPerception>());
@@ -81,7 +83,7 @@ namespace Harmont.Editor
                 health.Config = healthConfig;
                 health.Faction = Faction.Friendly;
             });
-            Build(source, DesperatePrefabPath, table, desperateConfig, root =>
+            Build(source, DesperatePrefabPath, table, desperateConfig, barks, root =>
             {
                 var hostile = root.GetComponent<HostileStalkerAI>();
                 hostile.enabled = false; // FriendlyStalkerAI l'active au refus
@@ -94,7 +96,7 @@ namespace Harmont.Editor
 
         /// <summary>Enregistre une variante de <paramref name="source"/> ; <paramref name="customize"/> règle ce qui lui est propre.</summary>
         static void Build(GameObject source, string path, LootTable table, FriendlyStalkerConfig config,
-            System.Action<GameObject> customize)
+            NPCBarkSet barks, System.Action<GameObject> customize)
         {
             var root = (GameObject)PrefabUtility.InstantiatePrefab(source);
             try
@@ -102,6 +104,7 @@ namespace Harmont.Editor
                 root.name = System.IO.Path.GetFileNameWithoutExtension(path);
                 Set(root.GetComponent<LootContainer>(), "displayName", p => p.stringValue = CorpseName);
                 Set(root.GetComponent<LootableCorpse>(), "table", p => p.objectReferenceValue = table);
+                Set(root.GetComponent<NPCBarks>(), "set", p => p.objectReferenceValue = barks);
                 Set(root.AddComponent<FriendlyStalkerAI>(), "config", p => p.objectReferenceValue = config);
                 customize(root);
 

@@ -12,7 +12,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -30,6 +30,13 @@ namespace Harmont.Editor
         static readonly Vector2 PromptSize = new Vector2(600f, 40f);
         const float PromptOffsetY = -80f;
         const int PromptFontSize = 28;
+
+        const string SubtitlesName = "Subtitles";
+        static readonly Vector2 SubtitlesSize = new Vector2(1100f, 160f);
+        const float SubtitlesMarginY = 110f;
+        const int SubtitlesFontSize = 32;
+        static readonly Vector2 SubtitlesOutline = new Vector2(2f, -2f);
+
         const float CrosshairSize = 6f;
         static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.7f);
         static readonly Vector2 BatterySize = new Vector2(120f, 12f);
@@ -156,6 +163,7 @@ namespace Harmont.Editor
             BuildArtifactCharges(root.transform);
             BuildCombatHud(root.transform);
             BuildInteractionPrompt(root.transform);
+            BuildSubtitles(root.transform);
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
             BuildNotePanel(root.transform);
@@ -782,6 +790,30 @@ namespace Harmont.Editor
             text.enabled = false;
 
             go.AddComponent<InteractionPrompt>();
+        }
+
+        /// <summary>Sous-titres des PNJ en bas au centre, lignes empilées vers le haut, masqués tant que personne ne parle.</summary>
+        static void BuildSubtitles(Transform parent)
+        {
+            var go = new GameObject(SubtitlesName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(0f, SubtitlesMarginY);
+            rect.sizeDelta = SubtitlesSize;
+
+            var text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = SubtitlesFontSize;
+            text.alignment = TextAnchor.LowerCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.enabled = false;
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = SubtitlesOutline;
+
+            go.AddComponent<SubtitleUI>();
         }
 
         /// <summary>Overlay de debug en haut à gauche, masqué ; F1 le bascule (Editor et builds de développement).</summary>

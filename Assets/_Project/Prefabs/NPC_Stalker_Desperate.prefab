@@ -56,6 +56,10 @@ PrefabInstance:
       propertyPath: table
       value: 
       objectReference: {fileID: 11400000, guid: cfc6450feb70ca24789ff5e339f4b857, type: 2}
+    - target: {fileID: 2867468297658339289, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
+      propertyPath: set
+      value: 
+      objectReference: {fileID: 11400000, guid: 6d5ad852775da1447b751898048923c4, type: 2}
     - target: {fileID: 3384280009715399667, guid: b4a8d8b5a3d4bc0459dc02827a2a4dd1, type: 3}
       propertyPath: m_Enabled
       value: 0

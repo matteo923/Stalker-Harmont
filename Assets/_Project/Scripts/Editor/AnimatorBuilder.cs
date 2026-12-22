@@ -211,10 +211,13 @@ namespace Harmont.Editor
             }
         }
 
-        /// <summary>Fusil en travers de la poitrine : poignée devant le buste à droite, canon vers le bas à gauche, dessus vers l'avant.</summary>
+        /// <summary>
+        /// Fusil en travers du torse : poignée devant le buste à droite, canon vers le bas à gauche, dessus vers le haut
+        /// (chargeur vers le bas, flanc droit visible de face), à peine basculé vers l'avant.
+        /// </summary>
         static readonly CarrySpec RifleCarry = new CarrySpec(RifleCarryState, "RifleCarry_Pose",
-            new Vector3(0.16f, 1.16f, 0.2f), new Vector3(-0.75f, -0.5f, 0.42f), new Vector3(0.15f, 0.35f, 1f),
-            new Vector3(0.45f, 0.85f, -0.05f), new Vector3(-0.4f, 0.75f, 0.05f));
+            new Vector3(0.17f, 1.16f, 0.24f), new Vector3(-0.75f, -0.62f, 0.12f), new Vector3(-0.6f, 0.75f, 0.2f),
+            new Vector3(0.5f, 0.95f, -0.05f), new Vector3(-0.45f, 0.85f, -0.05f));
 
         /// <summary>Pistolet levé près de l'épaule droite : main à hauteur du menton, canon vers le haut, dessus vers le visage.</summary>
         static readonly CarrySpec PistolCarry = new CarrySpec(PistolCarryState, "PistolCarry_Pose",

@@ -148,8 +148,7 @@ namespace Harmont.Tests
             yield return Load(_pistol.MagazineSize);
             yield return Aim();
             ShootingTarget target = Target(TargetDistances[0]);
-            AlignWith(target);
-            yield return new WaitForSeconds(0.4f); // caméra replacée
+            yield return AimAt(target);
 
             float perShot = _pistol.DamageFor(CombatSide.Player);
             float full = target.Config.health;
@@ -238,14 +237,28 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(_pistol.SecondsPerShot + 0.05f);
         }
 
-        /// <summary>Décale le joueur pour que le centre de l'écran tombe au milieu de la cible.</summary>
-        void AlignWith(ShootingTarget target)
+        /// <summary>
+        /// Tourne le joueur pour que le centre de l'écran tombe au milieu de la cible (le mur du couloir empêche de se
+        /// placer en face) : la dispersion de l'arme ne doit pas faire manquer la cible.
+        /// </summary>
+        IEnumerator AimAt(ShootingTarget target)
         {
             Transform eye = Camera.main.transform;
-            Ray ray = new Ray(eye.position, eye.forward);
-            Vector3 goal = target.transform.position;
-            float x = ray.GetPoint((goal.z - ray.origin.z) / ray.direction.z).x;
-            Teleport(_player.transform.position + Vector3.right * (goal.x - x));
+            float error = float.MaxValue;
+            for (int i = 0; i < 6 && Mathf.Abs(error) > 0.1f; i++)
+            {
+                _player.transform.Rotate(0f, YawError(eye, target), 0f);
+                yield return new WaitForSeconds(0.4f); // caméra replacée
+                error = YawError(eye, target);
+            }
+            Assert.AreEqual(0f, error, 0.1f, "Le centre de l'écran doit tomber au milieu de la cible.");
+        }
+
+        /// <summary>Angle horizontal (degrés) entre le regard et le milieu de la cible.</summary>
+        static float YawError(Transform eye, ShootingTarget target)
+        {
+            Vector3 to = Vector3.ProjectOnPlane(target.transform.position - eye.position, Vector3.up);
+            return Vector3.SignedAngle(Vector3.ProjectOnPlane(eye.forward, Vector3.up), to, Vector3.up);
         }
 
         void Teleport(Vector3 position)

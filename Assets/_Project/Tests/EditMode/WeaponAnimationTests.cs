@@ -158,6 +158,10 @@ namespace Harmont.Tests
                 // En travers de la poitrine : canon vers le bas à gauche, poignée devant le buste à droite.
                 Assert.Less(rifle.forward.x, -0.5f, $"Canon vers la gauche attendu ({rifle.forward}).");
                 Assert.Less(rifle.forward.y, -0.3f, $"Canon vers le bas attendu ({rifle.forward}).");
+                // Dessus vers le haut, flanc droit vers l'avant : ni couchée à plat, ni canon écarté du corps.
+                Assert.Greater(rifle.up.y, 0.6f, $"Dessus de l'arme vers le haut attendu ({rifle.up}).");
+                Assert.Greater(rifle.right.z, 0.9f, $"Flanc droit vers l'avant attendu ({rifle.right}).");
+                Assert.Less(Mathf.Abs(rifle.forward.z), 0.25f, $"Canon dans le plan du torse attendu ({rifle.forward}).");
                 Assert.Greater(rifle.position.z, 0.1f, "Arme devant le buste attendue.");
                 Assert.AreEqual(1.15f, rifle.position.y, 0.15f, "Poignée à hauteur de poitrine attendue.");
                 Transform left = animator.GetBoneTransform(HumanBodyBones.LeftHand);

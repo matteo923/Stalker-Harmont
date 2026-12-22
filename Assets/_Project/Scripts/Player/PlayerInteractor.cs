@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Harmont.Core;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace Harmont.Player
     /// Cherche l'objet interactif visé : SphereCast (rayon 0,2 m, portée 2 m) depuis l'épaule vers le point sous le
     /// réticule (rayon de la caméra, décalée sur l'épaule, compté à partir de la hauteur du joueur), pour que les petits
     /// objets visés au réticule soient trouvés. Seul le premier obstacle compte, donc jamais à travers un mur.
-    /// Interact déclenche l'objet visé.
+    /// S'il porte plusieurs interactions, la première utilisable compte. Interact déclenche l'objet visé.
     /// </summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
@@ -22,6 +23,7 @@ namespace Harmont.Player
         [Tooltip("Layers testés (obstacles compris), sans celle du joueur.")]
         [SerializeField] LayerMask mask = ~0;
 
+        readonly List<IInteractable> _candidates = new();
         Component _current;
         IInteractable _currentInteractable;
 
@@ -62,14 +64,15 @@ namespace Harmont.Player
             Vector3 direction = AimDirection(start);
 
             if (Physics.SphereCast(start, radius, direction, out RaycastHit hit, range, mask, QueryTriggerInteraction.Ignore)
-                && hit.collider.GetComponentInParent<IInteractable>() is Component candidate
                 && IsUnobstructed(start, hit))
             {
-                var target = (IInteractable)candidate;
-                if (target.CanInteract(gameObject))
+                hit.collider.GetComponentsInParent(false, _candidates);
+                foreach (IInteractable target in _candidates)
                 {
+                    if (target is not Component candidate || !target.CanInteract(gameObject)) continue;
                     found = candidate;
                     interactable = target;
+                    break;
                 }
             }
 

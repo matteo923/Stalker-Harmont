@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3704470bf2801774e9e74ad192518894, type: 3}
+  m_Name: FriendlyStalkerConfig
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.FriendlyStalkerConfig
+  acceptedItems:
+  - {fileID: 11400000, guid: 01ec7f985b13be94cbd8674da5bb50a6, type: 2}
+  - {fileID: 11400000, guid: ecfa3d3d7f48c3d4686481b417052870, type: 2}
+  gift:
+    item: {fileID: 11400000, guid: 636da249089743d448148178134632a0, type: 2}
+    amount: 1
+  moralGain: 10
+  moralReason: Helped wounded stalker
+  requestText: "\xAB Je saigne\u2026 Une trousse, une conserve, n'importe quoi\u2026 \xBB"
+  giveFormat: 'Donner : {0}'
+  thanksFormat: "\xAB Merci, je te dois la vie. Tiens : {0}. \xBB"
+  giftPendingFormat: Prendre {0} (inventaire plein)
+  thanksDuration: 4

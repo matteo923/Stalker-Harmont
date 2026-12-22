@@ -103,6 +103,13 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_Conserve", Id = "canned_food", Name = "Conserve",
+                Description = "Boîte de viande en gelée, étiquette arrachée, date illisible. Un repas entier pour qui n'a rien.",
+                WeightKg = 0.4f, Size = 1, MaxStack = 5, Category = ItemCategory.Divers, SellValue = 40,
+                DrawIcon = DrawConserve
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -470,6 +477,25 @@ namespace Harmont.Editor
             FillRect(p, 9, 44, 27, 48, steelDark);
             FillCircle(p, 18, 46, 4, Clear);
             Ring(p, 18, 46, 7, 7, steel);
+        }
+
+        static void DrawConserve(Color32[] p)
+        {
+            var tin = new Color32(150, 152, 148, 255);
+            var tinDark = new Color32(98, 100, 98, 255);
+            var tinLight = new Color32(200, 202, 196, 255);
+            var label = new Color32(122, 104, 58, 255);
+            var labelDark = new Color32(84, 70, 38, 255);
+
+            FillRect(p, 14, 10, 50, 52, tin);         // boîte
+            FillRect(p, 42, 10, 50, 52, tinDark);
+            FillRect(p, 18, 10, 21, 52, tinLight);
+            FillRect(p, 14, 18, 50, 42, label);       // étiquette déchirée
+            FillRect(p, 42, 18, 50, 42, labelDark);
+            FillRect(p, 30, 34, 38, 42, tin);
+            FillRect(p, 12, 8, 52, 12, tinDark);      // rebords sertis
+            FillRect(p, 12, 50, 52, 54, tinLight);
+            FillRect(p, 26, 54, 38, 57, tinDark);     // languette
         }
 
         static void DrawGoutte(Color32[] p)

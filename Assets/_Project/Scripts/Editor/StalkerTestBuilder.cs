@@ -15,7 +15,7 @@ namespace Harmont.Editor
     /// Construit Scenes/Test_Stalkers.unity, arène de combat contre les Stalkers hostiles : cour fermée de 40 × 40 m
     /// (murs de 3 m), NavMeshSurface cuite, murets à hauteur d'homme portant chacun un CoverPoint par face, 2 lampadaires,
     /// 2 NPC_Stalker hostiles en ronde (une boucle à l'ouest, une à l'est) réunis en Squad, joueur caché derrière un mur
-    /// au sud, avec munitions et soins (StartingLoadout), GameState + HUD, BoltPool, MoralManager.
+    /// au sud, avec munitions, soins et conserve (StartingLoadout), un NPC_Stalker_Friendly blessé près de lui, GameState + HUD, BoltPool, MoralManager.
     /// Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -38,6 +38,8 @@ namespace Harmont.Editor
         // Mur de départ : le joueur n'est vu d'aucune ronde tant qu'il reste derrière.
         static readonly Vector3 StartWallPosition = new(0f, 0f, -14f);
         const float StartWallWidth = 6f;
+        // À l'abri du même mur, tourné vers le joueur.
+        static readonly Vector3 WoundedPosition = new(2f, 0f, -15.5f);
 
         // Murets : plus hauts qu'un PNJ debout, assez étroits pour qu'un pas de côté (CoverPoint) le découvre.
         const float CoverWidth = 2.2f;
@@ -73,6 +75,7 @@ namespace Harmont.Editor
             ("Item_PistolAmmo", 40),
             ("Item_Medkit", 1),
             ("Item_Bandage", 2),
+            ("Item_Conserve", 1),
         };
 
         [MenuItem(MenuPath)]
@@ -101,9 +104,11 @@ namespace Harmont.Editor
             var lampPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StreetLampBuilder.PrefabPath);
             if (AssetDatabase.LoadAssetAtPath<GameObject>(NPCStalkerBuilder.PrefabPath) == null) NPCStalkerBuilder.Run();
             var stalkerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NPCStalkerBuilder.PrefabPath);
-            if (lampPrefab == null || stalkerPrefab == null)
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(FriendlyStalkerBuilder.PrefabPath) == null) FriendlyStalkerBuilder.Run();
+            var woundedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FriendlyStalkerBuilder.PrefabPath);
+            if (lampPrefab == null || stalkerPrefab == null || woundedPrefab == null)
             {
-                Debug.LogError("[Harmont] Build Stalker Test : prefab StreetLamp ou NPC_Stalker introuvable.");
+                Debug.LogError("[Harmont] Build Stalker Test : prefab StreetLamp, NPC_Stalker ou NPC_Stalker_Friendly introuvable.");
                 return;
             }
 
@@ -133,6 +138,8 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildBoltPool();
 
             BuildStalkers(stalkerPrefab, scene);
+            var wounded = (GameObject)PrefabUtility.InstantiatePrefab(woundedPrefab, scene);
+            wounded.transform.SetPositionAndRotation(WoundedPosition, Quaternion.LookRotation(PlayerSpawn - WoundedPosition));
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e7f0edbaa38d8a4398d5565934cc814, type: 3}
+  m_Name: LootTable_Vautour
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.LootTable
+  entries:
+  - item: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
+    chance: 0.7
+    minAmount: 4
+    maxAmount: 16
+  - item: {fileID: 11400000, guid: c2b94702185cbcc4d8698bf72330293c, type: 2}
+    chance: 0.35
+    minAmount: 5
+    maxAmount: 20
+  - item: {fileID: 11400000, guid: bc4dae2e23bfce6428720f1eadbfac2a, type: 2}
+    chance: 0.25
+    minAmount: 2
+    maxAmount: 6
+  - item: {fileID: 11400000, guid: 636da249089743d448148178134632a0, type: 2}
+    chance: 0.4
+    minAmount: 1
+    maxAmount: 2
+  - item: {fileID: 11400000, guid: ecfa3d3d7f48c3d4686481b417052870, type: 2}
+    chance: 0.1
+    minAmount: 1
+    maxAmount: 1
+  - item: {fileID: 11400000, guid: a00491054f4a7fb4c98a2ab6604e47b2, type: 2}
+    chance: 0.3
+    minAmount: 1
+    maxAmount: 2
+  seed: 1301

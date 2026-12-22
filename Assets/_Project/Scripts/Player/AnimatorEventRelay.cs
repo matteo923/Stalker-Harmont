@@ -14,10 +14,15 @@ namespace Harmont.Player
         public event Action<int> AnimatorIK;
         /// <summary>Animation Event « ReleaseBolt » du clip de lancer.</summary>
         public event Action BoltReleased;
+        /// <summary>Animation Event « ReloadMagazine » des clips de rechargement : l'arme est prête.</summary>
+        public event Action MagazineLoaded;
 
         void OnAnimatorIK(int layerIndex) => AnimatorIK?.Invoke(layerIndex);
 
         /// <summary>Appelée par l'Animation Event du clip Throw, au moment où la main lâche le boulon.</summary>
         public void ReleaseBolt() => BoltReleased?.Invoke();
+
+        /// <summary>Appelée par l'Animation Event des clips de rechargement, quand l'arme est de nouveau prête.</summary>
+        public void ReloadMagazine() => MagazineLoaded?.Invoke();
     }
 }

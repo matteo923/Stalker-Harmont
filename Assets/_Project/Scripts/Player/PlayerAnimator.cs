@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
 using UnityEngine;
@@ -28,6 +29,12 @@ namespace Harmont.Player
     /// réel (le jeu est figé) ; sa fin publie PlayerDeathAnimationEnded. Reprise (PV rendus par PlayerHealth) : Dead
     /// faux et retour immédiat à l'idle, debout.
     /// </para>
+    /// <para>
+    /// Armes (WeaponController) : Weapon suit le jeu d'animations de l'arme en main (WeaponData.AnimationSet), Fire
+    /// part à chaque coup, Reload au début d'un rechargement ; la couche monte pendant le geste (tag WeaponAction)
+    /// et l'Animation Event ReloadMagazine du clip remplit le chargeur (AnimatorEventRelay → WeaponController).
+    /// Un coup reçu n'interrompt pas un rechargement.
+    /// </para>
     /// </summary>
     [DefaultExecutionOrder(100)] // après PlayerMotor
     public sealed class PlayerAnimator : MonoBehaviour
@@ -36,6 +43,12 @@ namespace Harmont.Player
         public const string ThrowState = "Throw";
         public const string HitState = "Hit";
         public const string DieState = "Die";
+        public const string PistolFireState = "PistolFire";
+        public const string PistolReloadState = "PistolReload";
+        public const string RifleFireState = "RifleFire";
+        public const string RifleReloadState = "RifleReload";
+        /// <summary>Tag des états de tir et de rechargement de la couche UpperBody.</summary>
+        public const string WeaponActionTag = "WeaponAction";
         const string IdleState = "Idle";
         const string AimState = "Aim";
 
@@ -50,6 +63,11 @@ namespace Harmont.Player
         static readonly int DeadParam = Animator.StringToHash("Dead");
         static readonly int HitStateHash = Animator.StringToHash(HitState);
         static readonly int DieStateHash = Animator.StringToHash(DieState);
+        static readonly int WeaponParam = Animator.StringToHash("Weapon");
+        static readonly int FireParam = Animator.StringToHash("Fire");
+        static readonly int ReloadParam = Animator.StringToHash("Reload");
+        static readonly int PistolReloadHash = Animator.StringToHash(PistolReloadState);
+        static readonly int RifleReloadHash = Animator.StringToHash(RifleReloadState);
 
         [SerializeField] PlayerMotor motor;
         [SerializeField] PlayerMotorConfig config;
@@ -66,6 +84,9 @@ namespace Harmont.Player
         [Header("Coup reçu et mort")]
         [Tooltip("PV du joueur : la reprise (PV rendus après la mort) remet le personnage debout.")]
         [SerializeField] PlayerHealth health;
+        [Header("Armes")]
+        [Tooltip("Arme en main : visée, tir et rechargement animés, chargeur rempli à l'Animation Event du rechargement.")]
+        [SerializeField] WeaponController weapon;
 
         Vector2 _smoothed, _smoothVelocity;
         int _upperLayer = -1;
@@ -100,7 +121,11 @@ namespace Harmont.Player
             }
             if (health == null)
                 Debug.LogError("[PlayerAnimator] PlayerHealth manquant : la reprise ne remettra pas le personnage debout.", this);
+            if (weapon == null && _upperLayer >= 0)
+                Debug.LogError("[PlayerAnimator] WeaponController manquant : armes non animées.", this);
         }
+
+        bool WeaponsAnimated => _upperLayer >= 0 && weapon != null;
 
         void OnEnable()
         {
@@ -111,6 +136,12 @@ namespace Harmont.Player
             thrower.ThrowStarted += OnThrowStarted;
             relay.BoltReleased += thrower.ReleaseBolt;
             relay.AnimatorIK += OnAnimatorIK;
+            if (!WeaponsAnimated) return;
+            weapon.Fired += OnWeaponFired;
+            weapon.ReloadStarted += OnReloadStarted;
+            weapon.WeaponChanged += OnWeaponChanged;
+            relay.MagazineLoaded += weapon.OnReloadAnimationEvent;
+            OnWeaponChanged(weapon.Weapon);
         }
 
         void OnDisable()
@@ -122,7 +153,37 @@ namespace Harmont.Player
             thrower.ThrowStarted -= OnThrowStarted;
             relay.BoltReleased -= thrower.ReleaseBolt;
             relay.AnimatorIK -= OnAnimatorIK;
+            if (!WeaponsAnimated) return;
+            weapon.Fired -= OnWeaponFired;
+            weapon.ReloadStarted -= OnReloadStarted;
+            weapon.WeaponChanged -= OnWeaponChanged;
+            relay.MagazineLoaded -= weapon.OnReloadAnimationEvent;
         }
+
+        // ---------- Armes ----------
+
+        void OnWeaponChanged(WeaponData data)
+        {
+            animator.ResetTrigger(FireParam);
+            animator.ResetTrigger(ReloadParam);
+            animator.SetInteger(WeaponParam, data != null ? (int)data.AnimationSet : (int)WeaponAnimationSet.None);
+        }
+
+        void OnWeaponFired() => animator.SetTrigger(FireParam);
+
+        void OnReloadStarted() => animator.SetTrigger(ReloadParam);
+
+        /// <summary>Vrai pendant un tir ou un rechargement de la couche UpperBody, ou s'il va commencer.</summary>
+        bool IsWeaponAction() => WeaponsAnimated && (animator.GetBool(FireParam) || animator.GetBool(ReloadParam)
+            || animator.GetCurrentAnimatorStateInfo(_upperLayer).IsTag(WeaponActionTag)
+            || animator.GetNextAnimatorStateInfo(_upperLayer).IsTag(WeaponActionTag));
+
+        bool IsReloadAnimated() => WeaponsAnimated && (weapon.IsReloading || animator.GetBool(ReloadParam)
+            || IsReloadState(animator.GetCurrentAnimatorStateInfo(_upperLayer))
+            || IsReloadState(animator.GetNextAnimatorStateInfo(_upperLayer)));
+
+        static bool IsReloadState(AnimatorStateInfo state) =>
+            state.shortNameHash == PistolReloadHash || state.shortNameHash == RifleReloadHash;
 
         void OnThrowStarted() => animator.SetTrigger(ThrowParam);
 
@@ -142,7 +203,7 @@ namespace Harmont.Player
 
         void OnDamageTaken(DamageTaken _)
         {
-            if (_dead || _upperLayer < 0 || IsThrowing()) return;
+            if (_dead || _upperLayer < 0 || IsThrowing() || IsReloadAnimated()) return;
             if (Time.time - _lastHitTime < config.hitMinInterval) return;
             _lastHitTime = Time.time;
             animator.SetTrigger(HitParam);
@@ -191,6 +252,8 @@ namespace Harmont.Player
             animator.SetBool(DeadParam, false);
             animator.ResetTrigger(HitParam);
             animator.ResetTrigger(ThrowParam);
+            animator.ResetTrigger(FireParam);
+            animator.ResetTrigger(ReloadParam);
             animator.Play(IdleState, 0, 0f);
             if (_upperLayer >= 0) animator.Play(AimState, _upperLayer, 0f);
             animator.Update(0f);
@@ -213,7 +276,7 @@ namespace Harmont.Player
             animator.SetBool(AimParam, aiming);
             animator.SetBool(ChargeParam, charging);
 
-            float target = aiming || charging || IsThrowing() || IsHit() ? 1f : 0f;
+            float target = aiming || charging || IsThrowing() || IsHit() || IsWeaponAction() ? 1f : 0f;
             _upperWeight = Mathf.MoveTowards(_upperWeight, target, Time.deltaTime / config.upperBodyBlendTime);
             animator.SetLayerWeight(_upperLayer, _upperWeight);
         }

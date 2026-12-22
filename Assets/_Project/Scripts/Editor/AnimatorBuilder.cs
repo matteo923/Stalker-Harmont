@@ -20,6 +20,11 @@ namespace Harmont.Editor
     /// Coup reçu : état « Hit » de la couche UpperBody (trigger Hit, depuis n'importe quel état). Mort : état « Die »
     /// de la couche de base (booléen Dead, depuis n'importe quel état ; Dead faux ramène à l'idle), chute
     /// (effondrement à genoux puis face au sol) générée en muscles et en position du corps (RootT/RootQ) cuites dans la pose.
+    /// Armes (couche UpperBody, paramètre entier Weapon = WeaponAnimationSet de l'arme en main) : visée, tir
+    /// (trigger Fire) et rechargement (trigger Reload) au pistolet et au fusil, clips Mixamo et rechargement du
+    /// pistolet fait dans Blender (gen_anim_pistol_reload.py) ; l'Animation Event ReloadMagazine des rechargements
+    /// marque l'arme prête (WeaponController remplit alors le chargeur). Les clips du fusil sont recopiés buste tourné
+    /// (torsion du dos et de la poitrine) pour que l'arme, de la main droite vers la main gauche, pointe vers l'avant.
     /// Réexécutable : le controller est vidé puis reconstruit sans changer de GUID.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -172,6 +177,47 @@ namespace Harmont.Editor
             ("Left Forearm Stretch", 0.5f), ("Right Forearm Stretch", 0.2f),
         };
 
+        // ---------- Armes ----------
+        public const string WeaponParameter = "Weapon";   // WeaponAnimationSet de l'arme en main (0 : rangée)
+        public const string FireParameter = "Fire";
+        public const string ReloadParameter = "Reload";
+        public const string PistolAimState = "PistolAim";
+        public const string PistolFireState = PlayerAnimator.PistolFireState;
+        public const string PistolReloadState = PlayerAnimator.PistolReloadState;
+        public const string RifleAimState = "RifleAim";
+        public const string RifleFireState = PlayerAnimator.RifleFireState;
+        public const string RifleReloadState = PlayerAnimator.RifleReloadState;
+        public const string WeaponActionTag = PlayerAnimator.WeaponActionTag;
+        public const string ReloadMagazineEvent = nameof(AnimatorEventRelay.ReloadMagazine);
+        public const string PistolFireClip = "Shooting";
+        public const string PistolReloadClip = "Pistol_Reload";      // Blender : gen_anim_pistol_reload.py
+        public const string RifleAimClip = "Rifle_Aiming_Idle";
+        public const string RifleFireClip = "Firing_Rifle";
+        public const string RifleReloadClip = "Reloading";
+        const string PistolAimClip = "PistolAim_Pose";
+        /// <summary>Début du tir au pistolet dans Shooting (image) : le recul part aussitôt.</summary>
+        const float PistolFireFirstFrame = 8f;
+        /// <summary>Arme prête dans Pistol_Reload (glissière lâchée, READY_TIME de gen_anim_pistol_reload.py), en s.</summary>
+        public const float PistolReadyTime = 1.55f;
+        /// <summary>Arme prête dans Reloading (levier armé, mains revenues en visée), en s.</summary>
+        public const float RifleReadyTime = 2.45f;
+        const float WeaponBlend = 0.12f;
+        const float AlignTolerance = 2f;   // degrés
+
+        /// <summary>Clips d'armes : bouclé, première image (-1 : celle du fichier), arme prête (s, -1 : aucune).</summary>
+        static readonly (string name, bool loop, float firstFrame, float readyTime)[] WeaponClips =
+        {
+            (PistolFireClip, false, PistolFireFirstFrame, -1f),
+            (PistolReloadClip, false, -1f, PistolReadyTime),
+            (RifleAimClip, true, -1f, -1f),
+            (RifleFireClip, false, -1f, -1f),
+            (RifleReloadClip, false, -1f, RifleReadyTime),
+        };
+
+        /// <summary>Clips du fusil, recopiés buste tourné d'une même torsion (même pose de départ).</summary>
+        static readonly string[] RifleClips = { RifleAimClip, RifleFireClip, RifleReloadClip };
+        static readonly string[] TwistMuscles = { "Spine Twist Left-Right", "Chest Twist Left-Right" };
+
         static readonly string[] RootCurves = { "RootT.x", "RootT.y", "RootT.z", "RootQ.x", "RootQ.y", "RootQ.z", "RootQ.w" };
 
         /// <summary>Clips de déplacement attendus et leur direction locale (x = droite, y = avant).</summary>
@@ -187,7 +233,8 @@ namespace Harmont.Editor
         const float StanceHeightTolerance = 0.03f; // pied à moins de 3 cm de son point le plus bas = appui
         const float MinNaturalSpeed = 0.2f;
 
-        public static IEnumerable<string> ExpectedClips => new[] { IdleClip }.Concat(MoveClips.Select(c => c.name));
+        public static IEnumerable<string> ExpectedClips =>
+            new[] { IdleClip }.Concat(MoveClips.Select(c => c.name)).Concat(WeaponClips.Select(c => c.name));
 
         public static string ClipPath(string name) => $"{ClipsFolder}/{name}.fbx";
 
@@ -216,8 +263,9 @@ namespace Harmont.Editor
                 return null;
             }
 
+            var stalkerImporter = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
             foreach (string name in ExpectedClips)
-                ConfigureImporter(name, (ModelImporter)AssetImporter.GetAtPath(ModelPath));
+                ConfigureImporter(name, stalkerImporter);
 
             var clips = new Dictionary<string, AnimationClip>();
             foreach (string name in ExpectedClips)
@@ -247,7 +295,7 @@ namespace Harmont.Editor
 
             var curves = new HashSet<string>(AnimationUtility.GetCurveBindings(clips[IdleClip]).Select(b => b.propertyName));
             var missingMuscles = ThrowKeys.SelectMany(k => k.pose).Concat(AimPose).Concat(HitPose).Concat(KneelPose)
-                .Concat(LyingPose).Select(m => m.muscle).Concat(RootCurves)
+                .Concat(LyingPose).Select(m => m.muscle).Concat(RootCurves).Concat(TwistMuscles)
                 .Where(m => !curves.Contains(m)).Distinct().ToList();
             if (missingMuscles.Count > 0)
             {
@@ -255,13 +303,17 @@ namespace Harmont.Editor
                 return null;
             }
 
+            if (!TryRifleTwist(clips[RifleAimClip], model, avatar, out float twist))
+                return null;
+
             AnimatorController controller = LoadOrCreateController();
-            Rebuild(controller, clips, positions, HumanScale(model, avatar));
+            Rebuild(controller, clips, positions, HumanScale(model, avatar), twist);
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
 
             Debug.Log("[Harmont] Build Animator : vitesses naturelles (m/s) "
-                + string.Join(", ", positions.Select(p => $"{p.Key} {p.Value.magnitude:0.00}")));
+                + string.Join(", ", positions.Select(p => $"{p.Key} {p.Value.magnitude:0.00}"))
+                + $" ; torsion du buste au fusil {twist:0.000}");
             return controller;
         }
 
@@ -302,15 +354,43 @@ namespace Harmont.Editor
             if (clips.Length == 0)
                 return;
 
+            // Clips d'armes : boucle, début et Animation Event ReloadMagazine (temps normalisé) propres à chacun.
+            int weaponIndex = System.Array.FindIndex(WeaponClips, c => c.name == name);
+            bool loop = weaponIndex < 0 || WeaponClips[weaponIndex].loop;
+            // Plage d'images : celle du fichier pour les clips d'armes (début imposé au besoin), inchangée sinon.
+            ModelImporterClipAnimation source = weaponIndex >= 0 ? importer.defaultClipAnimations[0] : clips[0];
+            float firstFrame = weaponIndex >= 0 && WeaponClips[weaponIndex].firstFrame >= 0f
+                ? WeaponClips[weaponIndex].firstFrame : source.firstFrame;
+            float lastFrame = source.lastFrame;
+            AnimationEvent[] events = System.Array.Empty<AnimationEvent>();
+            if (weaponIndex >= 0 && WeaponClips[weaponIndex].readyTime >= 0f)
+            {
+                float fps = LoadClip(name) is AnimationClip loaded && loaded.frameRate > 0f ? loaded.frameRate : 30f;
+                float length = (lastFrame - firstFrame) / fps;
+                events = new[]
+                {
+                    new AnimationEvent
+                    {
+                        functionName = ReloadMagazineEvent, time = Mathf.Clamp01(WeaponClips[weaponIndex].readyTime / length),
+                    },
+                };
+            }
+
             ModelImporterClipAnimation clip = clips[0];
-            bool clipChanged = clips.Length != 1 || clip.name != name || !clip.loopTime || clip.loopPose
+            bool clipChanged = clips.Length != 1 || clip.name != name || clip.loopTime != loop || clip.loopPose
                 || !clip.lockRootRotation || !clip.lockRootHeightY || clip.lockRootPositionXZ
-                || !clip.keepOriginalOrientation || !clip.keepOriginalPositionY || clip.keepOriginalPositionXZ;
+                || !clip.keepOriginalOrientation || !clip.keepOriginalPositionY || clip.keepOriginalPositionXZ
+                || !Mathf.Approximately(clip.firstFrame, firstFrame) || !Mathf.Approximately(clip.lastFrame, lastFrame)
+                || clip.rotationOffset != 0f || !SameEvents(clip.events, events);
             if (!clipChanged)
                 return;
 
             clip.name = name;
-            clip.loopTime = true;
+            clip.loopTime = loop;
+            clip.firstFrame = firstFrame;
+            clip.lastFrame = lastFrame;
+            clip.rotationOffset = 0f;
+            clip.events = events;
             clip.loopPose = false; // garde les appuis tels quels
             clip.lockRootRotation = true;
             clip.lockRootHeightY = true;
@@ -367,6 +447,96 @@ namespace Harmont.Editor
             description.human = human;
             importer.humanDescription = description;
             importer.SaveAndReimport();
+        }
+
+        static bool SameEvents(AnimationEvent[] a, AnimationEvent[] b) =>
+            (a?.Length ?? 0) == b.Length && b.Select((e, i) => a[i].functionName == e.functionName
+                && Mathf.Abs(a[i].time - e.time) < 1e-4f).All(same => same);
+
+        /// <summary>
+        /// Torsion (ajoutée aux muscles Spine et Chest Twist) qui tourne le buste du clip de visée au fusil pour que
+        /// l'arme pointe vers l'avant du personnage : les clips Mixamo visent buste de trois quarts, arme vers la gauche.
+        /// Méthode de la sécante sur l'angle mesuré.
+        /// </summary>
+        static bool TryRifleTwist(AnimationClip aim, GameObject model, Avatar avatar, out float twist)
+        {
+            float Measure(float t)
+            {
+                AnimationClip copy = CreateTwistedClip(aim, aim.name, t);
+                try { return MeasureRifleYaw(copy, model, avatar); }
+                finally { Object.DestroyImmediate(copy); }
+            }
+
+            twist = 0f;
+            float yaw = Measure(0f);
+            var tried = new List<string> { $"0 → {yaw:0.0}°" };
+            float previousTwist = 0f, previousYaw = yaw;
+            for (int i = 0; i < 8 && Mathf.Abs(yaw) > AlignTolerance; i++)
+            {
+                float slope = i == 0 ? 40f : (yaw - previousYaw) / (twist - previousTwist); // degrés par unité de muscle
+                if (Mathf.Abs(slope) < 1f)
+                    break;
+                previousTwist = twist;
+                previousYaw = yaw;
+                twist = Mathf.Clamp(twist - yaw / slope, -0.8f, 0.8f);
+                yaw = Measure(twist);
+                tried.Add($"{twist:0.000} → {yaw:0.0}°");
+            }
+            if (Mathf.Abs(yaw) <= AlignTolerance)
+                return true;
+            Debug.LogError($"[Harmont] Build Animator : {aim.name} non aligné (torsion → écart : {string.Join(", ", tried)}).");
+            return false;
+        }
+
+        /// <summary>
+        /// Copie de <paramref name="source"/> (courbes, réglages, Animation Events) dont les muscles de torsion du dos
+        /// et de la poitrine sont augmentés de <paramref name="twist"/> (bornés à ±1).
+        /// </summary>
+        static AnimationClip CreateTwistedClip(AnimationClip source, string name, float twist)
+        {
+            var clip = new AnimationClip { name = name, frameRate = source.frameRate };
+            foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(source))
+            {
+                AnimationCurve curve = AnimationUtility.GetEditorCurve(source, binding);
+                if (System.Array.IndexOf(TwistMuscles, binding.propertyName) >= 0)
+                {
+                    Keyframe[] keys = curve.keys;
+                    for (int i = 0; i < keys.Length; i++)
+                        keys[i].value = Mathf.Clamp(keys[i].value + twist, -1f, 1f);
+                    curve.keys = keys;
+                }
+                AnimationUtility.SetEditorCurve(clip, binding, curve);
+            }
+            AnimationUtility.SetAnimationClipSettings(clip, AnimationUtility.GetAnimationClipSettings(source));
+            AnimationUtility.SetAnimationEvents(clip, AnimationUtility.GetAnimationEvents(source));
+            return clip;
+        }
+
+        /// <summary>
+        /// Angle horizontal (degrés, positif vers la droite) entre l'avant du personnage et l'arme (main droite vers
+        /// main gauche) sur la première image du clip joué sur le modèle.
+        /// </summary>
+        public static float MeasureRifleYaw(AnimationClip clip, GameObject model, Avatar avatar)
+        {
+            var go = Object.Instantiate(model);
+            go.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                var animator = go.GetComponent<Animator>();
+                if (animator == null)
+                    animator = go.AddComponent<Animator>();
+                animator.avatar = avatar;
+                go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                clip.SampleAnimation(go, 0f);
+                Vector3 d = animator.GetBoneTransform(HumanBodyBones.LeftHand).position
+                    - animator.GetBoneTransform(HumanBodyBones.RightHand).position;
+                d.y = 0f;
+                return Vector3.SignedAngle(Vector3.forward, d, Vector3.up);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
 
         static bool SameDescription(HumanDescription description, List<SkeletonBone> skeleton, HumanBone[] human)
@@ -489,7 +659,7 @@ namespace Harmont.Editor
         }
 
         static void Rebuild(AnimatorController controller, Dictionary<string, AnimationClip> clips,
-            Dictionary<string, Vector2> positions, float humanScale)
+            Dictionary<string, Vector2> positions, float humanScale, float rifleTwist)
         {
             // Vide le controller (paramètres, couches, blend trees et machines à états en sous-assets).
             foreach (AnimatorControllerParameter p in controller.parameters)
@@ -516,7 +686,7 @@ namespace Harmont.Editor
             // Déplacement : un blend tree synchronise ses clips sur une durée moyenne pondérée ; l'idle (8 s) y
             // ralentirait la foulée. Son centre est donc une pose fixe de l'idle, d'une durée proche d'un pas.
             float stepLength = MoveClips.Average(c => clips[c.name].length);
-            AnimationClip pose = CreatePoseClip(clips[IdleClip], stepLength);
+            AnimationClip pose = CreatePoseClip(clips[IdleClip], PoseClip, stepLength);
             AssetDatabase.AddObjectToAsset(pose, controller);
 
             AnimatorState locomotion = controller.CreateBlendTreeInController(LocomotionState, out BlendTree tree, 0);
@@ -556,7 +726,7 @@ namespace Harmont.Editor
             stop.AddCondition(AnimatorConditionMode.Greater, -MoveThreshold, MoveYParameter);
 
             AddDieState(controller, machine, idle, clips[IdleClip], humanScale);
-            AddUpperBodyLayer(controller, clips[IdleClip]);
+            AddUpperBodyLayer(controller, clips, rifleTwist);
         }
 
         /// <summary>
@@ -676,8 +846,10 @@ namespace Harmont.Editor
         /// et Throw (geste, depuis n'importe quel état sur le trigger Throw) dont l'Animation Event ReleaseBolt
         /// lâche le boulon. Les poses sont des courbes de muscles Humanoid générées sur la première image de l'idle.
         /// </summary>
-        static void AddUpperBodyLayer(AnimatorController controller, AnimationClip idle)
+        static void AddUpperBodyLayer(AnimatorController controller, Dictionary<string, AnimationClip> clips,
+            float rifleTwist)
         {
+            AnimationClip idle = clips[IdleClip];
             controller.AddParameter(AimParameter, AnimatorControllerParameterType.Bool);
             controller.AddParameter(ChargeParameter, AnimatorControllerParameterType.Bool);
             controller.AddParameter(ThrowParameter, AnimatorControllerParameterType.Trigger);
@@ -753,6 +925,98 @@ namespace Harmont.Editor
             hitOut.exitTime = 1f;
             hitOut.hasFixedDuration = true;
             hitOut.duration = UpperBlend;
+
+            AddWeaponStates(controller, machine, aim, clips, rifleTwist);
+        }
+
+        /// <summary>
+        /// Armes : pour chaque jeu (pistolet = 1, fusil = 2, valeur de Weapon), une visée (depuis Aim tant que Weapon
+        /// vaut le jeu hors charge de boulon, retour à Aim sinon), un tir (trigger Fire, depuis n'importe quel état, relancé à chaque coup)
+        /// et un rechargement (trigger Reload) qui reviennent à la visée à leur fin ; changer d'arme interrompt le
+        /// rechargement. Tir et rechargement portent le tag WeaponAction (couche pleine pendant le geste).
+        /// </summary>
+        static void AddWeaponStates(AnimatorController controller, AnimatorStateMachine machine, AnimatorState aim,
+            Dictionary<string, AnimationClip> clips, float rifleTwist)
+        {
+            controller.AddParameter(WeaponParameter, AnimatorControllerParameterType.Int);
+            controller.AddParameter(FireParameter, AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(ReloadParameter, AnimatorControllerParameterType.Trigger);
+
+            // Visée au pistolet : pose fixe, la première image du tir (bras tendus, arme dans l'axe).
+            AnimationClip pistolAim = CreatePoseClip(clips[PistolFireClip], PistolAimClip, PoseLength);
+            AssetDatabase.AddObjectToAsset(pistolAim, controller);
+            // Fusil : copies buste tourné (arme vers l'avant), en sous-assets ; Animation Events recopiés.
+            var motions = new Dictionary<string, AnimationClip>(clips);
+            foreach (string name in RifleClips)
+            {
+                motions[name] = CreateTwistedClip(clips[name], name + "_Aligned", rifleTwist);
+                AssetDatabase.AddObjectToAsset(motions[name], controller);
+            }
+
+            foreach ((int set, string aimName, Motion aimMotion, string fireName, string fireClip, string reloadName,
+                         string reloadClip) in new[]
+                     {
+                         ((int)Combat.WeaponAnimationSet.Pistol, PistolAimState, (Motion)pistolAim, PistolFireState,
+                             PistolFireClip, PistolReloadState, PistolReloadClip),
+                         ((int)Combat.WeaponAnimationSet.Rifle, RifleAimState, (Motion)motions[RifleAimClip], RifleFireState,
+                             RifleFireClip, RifleReloadState, RifleReloadClip),
+                     })
+            {
+                AnimatorState weaponAim = machine.AddState(aimName);
+                weaponAim.motion = aimMotion;
+                AnimatorState fire = machine.AddState(fireName);
+                fire.motion = motions[fireClip];
+                fire.tag = WeaponActionTag;
+                AnimatorState reload = machine.AddState(reloadName);
+                reload.motion = motions[reloadClip];
+                reload.tag = WeaponActionTag;
+                foreach (AnimatorState state in new[] { weaponAim, fire, reload })
+                {
+                    state.writeDefaultValues = true;
+                    state.iKOnFeet = false;
+                }
+
+                AnimatorStateTransition toAim = aim.AddTransition(weaponAim);
+                ConfigureTransition(toAim, WeaponBlend);
+                toAim.AddCondition(AnimatorConditionMode.Equals, set, WeaponParameter);
+                toAim.AddCondition(AnimatorConditionMode.IfNot, 0f, ChargeParameter);
+                AnimatorStateTransition fromAim = weaponAim.AddTransition(aim);
+                ConfigureTransition(fromAim, WeaponBlend);
+                fromAim.AddCondition(AnimatorConditionMode.NotEqual, set, WeaponParameter);
+                // Charge d'un boulon arme en main : retour à Aim, d'où part WindUp.
+                AnimatorStateTransition toCharge = weaponAim.AddTransition(aim);
+                ConfigureTransition(toCharge, WeaponBlend);
+                toCharge.AddCondition(AnimatorConditionMode.If, 0f, ChargeParameter);
+
+                // Chaque coup relance le tir, même en cours.
+                AnimatorStateTransition fireIn = machine.AddAnyStateTransition(fire);
+                ConfigureTransition(fireIn, 0.05f);
+                fireIn.canTransitionToSelf = true;
+                fireIn.AddCondition(AnimatorConditionMode.If, 0f, FireParameter);
+                fireIn.AddCondition(AnimatorConditionMode.Equals, set, WeaponParameter);
+                AnimatorStateTransition fireOut = fire.AddTransition(weaponAim);
+                fireOut.hasExitTime = true;
+                fireOut.exitTime = 1f;
+                fireOut.hasFixedDuration = true;
+                fireOut.duration = WeaponBlend;
+
+                AnimatorStateTransition reloadIn = machine.AddAnyStateTransition(reload);
+                ConfigureTransition(reloadIn, WeaponBlend);
+                reloadIn.canTransitionToSelf = false;
+                reloadIn.AddCondition(AnimatorConditionMode.If, 0f, ReloadParameter);
+                reloadIn.AddCondition(AnimatorConditionMode.Equals, set, WeaponParameter);
+                AnimatorStateTransition reloadOut = reload.AddTransition(weaponAim);
+                reloadOut.hasExitTime = true;
+                reloadOut.exitTime = 1f;
+                reloadOut.hasFixedDuration = true;
+                reloadOut.duration = WeaponBlend;
+                AnimatorStateTransition reloadCancel = reload.AddTransition(aim);
+                ConfigureTransition(reloadCancel, WeaponBlend);
+                reloadCancel.AddCondition(AnimatorConditionMode.NotEqual, set, WeaponParameter);
+                AnimatorStateTransition fireCancel = fire.AddTransition(aim);
+                ConfigureTransition(fireCancel, WeaponBlend);
+                fireCancel.AddCondition(AnimatorConditionMode.NotEqual, set, WeaponParameter);
+            }
         }
 
         /// <summary>Masque Humanoid du haut du corps : buste, tête, bras et doigts ; jambes et racine exclues.</summary>
@@ -833,9 +1097,9 @@ namespace Harmont.Editor
         }
 
         /// <summary>Clip Humanoid constant : la première image de <paramref name="source"/>, sur <paramref name="length"/> s.</summary>
-        static AnimationClip CreatePoseClip(AnimationClip source, float length)
+        static AnimationClip CreatePoseClip(AnimationClip source, string name, float length)
         {
-            var pose = new AnimationClip { name = PoseClip, frameRate = source.frameRate };
+            var pose = new AnimationClip { name = name, frameRate = source.frameRate };
             foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(source))
             {
                 float value = AnimationUtility.GetEditorCurve(source, binding).Evaluate(0f);

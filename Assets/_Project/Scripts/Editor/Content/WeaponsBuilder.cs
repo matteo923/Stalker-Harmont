@@ -33,6 +33,7 @@ namespace Harmont.Editor
             public float RecoilVertical;
             public float RecoilHorizontal;
             public float RecoilRecoveryTime;
+            public WeaponAnimationSet Animation;
         }
 
         static readonly WeaponSpec[] Specs =
@@ -42,16 +43,20 @@ namespace Harmont.Editor
                 File = "Weapon_Pistol", Id = "pistol_pm", Name = "Pistolet PM",
                 Description = "Pistolet de service soviétique, compact et rustique. Huit coups de 9x18, peu de recul, peu de portée.",
                 Damage = 25f, PelletsPerShot = 1, FireRateRpm = 240f, Range = 40f, NoiseRadius = 40f,
+                // Rechargement animé : prêt à 1,55 s (Pistol_Reload) ; ReloadTime = délai de secours.
                 MagazineSize = 8, ReloadTime = 1.8f, AmmoFile = "Item_PistolAmmo",
-                Spread = 1.5f, RecoilVertical = 0.8f, RecoilHorizontal = 0.25f, RecoilRecoveryTime = 0.12f
+                Spread = 1.5f, RecoilVertical = 0.8f, RecoilHorizontal = 0.25f, RecoilRecoveryTime = 0.12f,
+                Animation = WeaponAnimationSet.Pistol
             },
             new WeaponSpec
             {
                 File = "Weapon_AssaultRifle", Id = "rifle_ak74", Name = "Fusil d'assaut AK-74",
                 Description = "Fusil d'assaut de l'armée soviétique, crosse en bois et garde-main bakélite. Trente coups de 5,45x39 en rafale, fiable dans la boue comme dans le gel.",
                 Damage = 34f, PelletsPerShot = 1, FireRateRpm = 600f, Range = 120f, NoiseRadius = 40f,
-                MagazineSize = 30, ReloadTime = 2.6f, AmmoFile = "Item_RifleAmmo",
-                Spread = 0.8f, RecoilVertical = 1.6f, RecoilHorizontal = 0.6f, RecoilRecoveryTime = 0.2f
+                // Rechargement animé : prêt à 2,45 s (Reloading) ; ReloadTime = délai de secours.
+                MagazineSize = 30, ReloadTime = 2.8f, AmmoFile = "Item_RifleAmmo",
+                Spread = 0.8f, RecoilVertical = 1.6f, RecoilHorizontal = 0.6f, RecoilRecoveryTime = 0.2f,
+                Animation = WeaponAnimationSet.Rifle
             },
         };
 
@@ -100,6 +105,7 @@ namespace Harmont.Editor
             so.FindProperty("recoilVertical").floatValue = spec.RecoilVertical;
             so.FindProperty("recoilHorizontal").floatValue = spec.RecoilHorizontal;
             so.FindProperty("recoilRecoveryTime").floatValue = spec.RecoilRecoveryTime;
+            so.FindProperty("animationSet").enumValueIndex = (int)spec.Animation;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(weapon);
             return true;

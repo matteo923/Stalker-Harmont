@@ -272,6 +272,7 @@ namespace Harmont.Editor
                 ("muzzle", muzzle));
             var weaponSo = new SerializedObject(weaponController);
             weaponSo.FindProperty("hitMask").intValue = ~(1 << playerLayer);
+            weaponSo.FindProperty("reloadOnAnimationEvent").boolValue = true; // rechargements animés de AC_Player
             // Emplacements Weapon1 (pistolet) et Weapon2 (fusil).
             var secondWeapon = AssetDatabase.LoadAssetAtPath<WeaponData>(SecondWeaponPath);
             if (secondWeapon == null)
@@ -281,6 +282,8 @@ namespace Harmont.Editor
             slotsProp.GetArrayElementAtIndex(0).objectReferenceValue = weaponData;
             slotsProp.GetArrayElementAtIndex(1).objectReferenceValue = secondWeapon;
             weaponSo.ApplyModifiedPropertiesWithoutUndo();
+            // Visée, tir et rechargement animés (couche UpperBody) ; chargeur rempli à l'Animation Event.
+            SetReferences(playerAnimator, ("weapon", weaponController));
 
             // Flash de bouche, étincelles et marques d'impact en pool (Tools/Harmont/Build Shot Effects).
             var shotEffects = root.AddComponent<ShotEffects>();

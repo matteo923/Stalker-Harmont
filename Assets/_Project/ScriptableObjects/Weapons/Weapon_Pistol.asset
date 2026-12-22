@@ -27,3 +27,4 @@ MonoBehaviour:
   recoilVertical: 0.8
   recoilHorizontal: 0.25
   recoilRecoveryTime: 0.12
+  animationSet: 1

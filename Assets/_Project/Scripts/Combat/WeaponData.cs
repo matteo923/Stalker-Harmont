@@ -3,7 +3,15 @@ using UnityEngine;
 
 namespace Harmont.Combat
 {
-    /// <summary>Définition d'une arme à feu : dégâts, cadence, chargeur, rechargement, précision, recul, portée, bruit et munition.</summary>
+    /// <summary>Jeu d'animations du haut du corps d'une arme (valeur du paramètre Weapon de AC_Player).</summary>
+    public enum WeaponAnimationSet
+    {
+        None = 0,
+        Pistol = 1,
+        Rifle = 2,
+    }
+
+    /// <summary>Définition d'une arme à feu : dégâts, cadence, chargeur, rechargement, précision, recul, portée, bruit, munition et animations.</summary>
     [CreateAssetMenu(menuName = "Harmont/Combat/Weapon", fileName = "Weapon")]
     public class WeaponData : ScriptableObject
     {
@@ -27,7 +35,8 @@ namespace Harmont.Combat
         [Header("Chargeur")]
         [SerializeField, Min(1), Tooltip("Coups par chargeur.")]
         int magazineSize = 8;
-        [SerializeField, Min(0f), Tooltip("Durée d'un rechargement complet, en secondes.")]
+        [SerializeField, Min(0f), Tooltip("Durée d'un rechargement complet, en secondes. Rechargement animé : délai de secours, "
+            + "si l'Animation Event du clip n'arrive pas (le garder un peu au-delà de l'instant où l'arme est prête).")]
         float reloadTime = 2f;
         [SerializeField, Tooltip("Munition consommée (une unité par coup).")]
         ItemData ammo;
@@ -41,6 +50,10 @@ namespace Harmont.Combat
         float recoilHorizontal = 0.3f;
         [SerializeField, Min(0.01f), Tooltip("Retour progressif de la visée après le recul : constante de temps, en secondes (≈ 63 % du recul résorbé).")]
         float recoilRecoveryTime = 0.15f;
+
+        [Header("Animations")]
+        [SerializeField, Tooltip("Visée, tir et rechargement joués par la couche haut du corps (AC_Player).")]
+        WeaponAnimationSet animationSet = WeaponAnimationSet.Pistol;
 
         public string Id => id;
         public string DisplayName => displayName;
@@ -60,6 +73,7 @@ namespace Harmont.Combat
         public float RecoilVertical => recoilVertical;
         public float RecoilHorizontal => recoilHorizontal;
         public float RecoilRecoveryTime => recoilRecoveryTime;
+        public WeaponAnimationSet AnimationSet => animationSet;
 
         void OnValidate()
         {

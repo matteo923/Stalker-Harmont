@@ -142,12 +142,13 @@ def origin_on_ground(obj, tol=1e-5):
 
 # --- Export ------------------------------------------------------------------
 
-def export_fbx(filepath, objects=None):
+def export_fbx(filepath, objects=None, animation=False):
     """Exporte en FBX pour Unity : rotation 0, échelle 1, avant de l'asset vers +Z.
 
     L'avant d'un asset est -Y dans Blender (vue de face). Les objets passés (par défaut tous
     les meshes de la scène, avec leurs enfants) doivent avoir leurs transformations appliquées
     et des noms conformes ; sinon ValueError. Crée le dossier cible si besoin.
+    animation : exporte l'action courante des armatures, image par image, de frame_start à frame_end.
     """
     import os
 
@@ -181,7 +182,13 @@ def export_fbx(filepath, objects=None):
         mesh_smooth_type="FACE",
         use_tspace=False,
         add_leaf_bones=False,
-        bake_anim=False,
+        bake_anim=animation,
+        bake_anim_use_all_bones=True,
+        bake_anim_use_nla_strips=False,
+        bake_anim_use_all_actions=False,
+        bake_anim_force_startend_keying=True,
+        bake_anim_step=1.0,
+        bake_anim_simplify_factor=0.0,
         path_mode="AUTO",
     )
     return filepath

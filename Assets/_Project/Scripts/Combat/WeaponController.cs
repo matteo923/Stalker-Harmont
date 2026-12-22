@@ -18,6 +18,9 @@ namespace Harmont.Combat
     /// à la bouche de l'arme ; chaque plomb qui touche une surface lève <see cref="Impact"/> (effets : ShotEffects).
     /// Weapon1/Weapon2 sortent l'arme de l'emplacement correspondant ; un second appui la range (aucune arme en main).
     /// Chaque arme garde son chargeur ; changer d'arme interrompt le rechargement. La lampe n'en dépend pas.
+    /// Rechargement animé (<c>reloadOnAnimationEvent</c>) : le chargeur se remplit à l'Animation Event ReloadMagazine
+    /// du clip de rechargement (relayé par PlayerAnimator, <see cref="OnReloadAnimationEvent"/>), ReloadTime
+    /// devenant un délai de secours.
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
@@ -36,6 +39,8 @@ namespace Harmont.Combat
         PlayerCameraController cameraController;
         [SerializeField, Tooltip("Bouche de l'arme : origine du bruit, du flash et de GunshotFired (sinon ce transform).")]
         Transform muzzle;
+        [SerializeField, Tooltip("Le chargeur se remplit à l'Animation Event du clip de rechargement ; ReloadTime sert de délai de secours.")]
+        bool reloadOnAnimationEvent;
 
         float _nextShotTime;
         int _ammoInMagazine;
@@ -72,6 +77,8 @@ namespace Harmont.Combat
         public InventoryManager Inventory => inventory != null ? inventory : inventory = GetComponent<InventoryManager>();
         public int AmmoInMagazine => _ammoInMagazine;
         public bool IsReloading => _reloading;
+        /// <summary>Vrai si le rechargement attend l'Animation Event du clip (ReloadTime : délai de secours).</summary>
+        public bool ReloadOnAnimationEvent => reloadOnAnimationEvent;
         /// <summary>Munitions de l'arme disponibles dans l'inventaire.</summary>
         public int ReserveAmmo => weapon != null && weapon.Ammo != null && Inventory != null ? Inventory.Count(weapon.Ammo) : 0;
         /// <summary>Vrai si la détente agit maintenant : arme assignée, visée tenue, pas de rechargement, cadence écoulée.</summary>
@@ -171,6 +178,12 @@ namespace Harmont.Combat
             ReloadStarted?.Invoke();
             if (weapon.ReloadTime <= 0f) CompleteReload();
             return true;
+        }
+
+        /// <summary>Animation Event ReloadMagazine du clip de rechargement : l'arme est prête, le chargeur se remplit.</summary>
+        public void OnReloadAnimationEvent()
+        {
+            if (_reloading && reloadOnAnimationEvent) CompleteReload();
         }
 
         /// <summary>Remplit le chargeur avec ce que l'inventaire contient encore (il a pu changer pendant le geste).</summary>

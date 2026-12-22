@@ -1,0 +1,123 @@
+using System.Linq;
+using Harmont.Combat;
+using Harmont.Editor;
+using Harmont.Player;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace Harmont.Tests
+{
+    /// <summary>
+    /// Armes de la couche haut du corps (AC_Player) : visée, tir et rechargement par jeu d'animations (paramètre
+    /// Weapon), Animation Event ReloadMagazine des rechargements à l'instant où l'arme est prête, clip de
+    /// rechargement du pistolet (Blender) Humanoid, fusil aligné vers l'avant, armes et prefab reliés.
+    /// </summary>
+    public sealed class WeaponAnimationTests
+    {
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string PistolPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_Pistol.asset";
+        const string RiflePath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_AssaultRifle.asset";
+
+        static AnimatorController Controller()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimatorBuilder.ControllerPath);
+            Assert.IsNotNull(controller, "AC_Player introuvable (Tools/Harmont/Build Animator).");
+            return controller;
+        }
+
+        static AnimatorState State(AnimatorController controller, string name)
+        {
+            AnimatorControllerLayer layer = controller.layers.First(l => l.name == AnimatorBuilder.UpperBodyLayer);
+            AnimatorState state = layer.stateMachine.states.Select(s => s.state).FirstOrDefault(s => s.name == name);
+            Assert.IsNotNull(state, $"État {name} absent de la couche UpperBody.");
+            return state;
+        }
+
+        [Test]
+        public void Controller_HasWeaponParametersAndStates()
+        {
+            AnimatorController controller = Controller();
+            Assert.IsTrue(controller.parameters.Any(p => p.name == AnimatorBuilder.WeaponParameter
+                && p.type == AnimatorControllerParameterType.Int));
+            Assert.IsTrue(controller.parameters.Any(p => p.name == AnimatorBuilder.FireParameter
+                && p.type == AnimatorControllerParameterType.Trigger));
+            Assert.IsTrue(controller.parameters.Any(p => p.name == AnimatorBuilder.ReloadParameter
+                && p.type == AnimatorControllerParameterType.Trigger));
+
+            foreach (string name in new[] { AnimatorBuilder.PistolAimState, AnimatorBuilder.RifleAimState })
+                Assert.IsNotNull(State(controller, name).motion, $"{name} sans clip.");
+            foreach (string name in new[] { AnimatorBuilder.PistolFireState, AnimatorBuilder.PistolReloadState,
+                         AnimatorBuilder.RifleFireState, AnimatorBuilder.RifleReloadState })
+            {
+                AnimatorState state = State(controller, name);
+                Assert.IsNotNull(state.motion, $"{name} sans clip.");
+                Assert.AreEqual(AnimatorBuilder.WeaponActionTag, state.tag, $"{name} : tag WeaponAction attendu.");
+                Assert.IsFalse(((AnimationClip)state.motion).isLooping, $"{name} ne doit pas boucler.");
+            }
+
+            // Le tir et le rechargement partent de n'importe quel état, pour le jeu d'animations de l'arme en main.
+            AnimatorStateMachine machine = controller.layers.First(l => l.name == AnimatorBuilder.UpperBodyLayer).stateMachine;
+            foreach ((string state, string trigger, int set) in new[]
+                     {
+                         (AnimatorBuilder.PistolFireState, AnimatorBuilder.FireParameter, (int)WeaponAnimationSet.Pistol),
+                         (AnimatorBuilder.PistolReloadState, AnimatorBuilder.ReloadParameter, (int)WeaponAnimationSet.Pistol),
+                         (AnimatorBuilder.RifleFireState, AnimatorBuilder.FireParameter, (int)WeaponAnimationSet.Rifle),
+                         (AnimatorBuilder.RifleReloadState, AnimatorBuilder.ReloadParameter, (int)WeaponAnimationSet.Rifle),
+                     })
+            {
+                AnimatorStateTransition t = machine.anyStateTransitions.FirstOrDefault(x => x.destinationState.name == state);
+                Assert.IsNotNull(t, $"Transition Any State → {state} absente.");
+                Assert.IsTrue(t.conditions.Any(c => c.parameter == trigger && c.mode == AnimatorConditionMode.If));
+                Assert.IsTrue(t.conditions.Any(c => c.parameter == AnimatorBuilder.WeaponParameter
+                    && c.mode == AnimatorConditionMode.Equals && Mathf.Approximately(c.threshold, set)));
+            }
+        }
+
+        [TestCase(AnimatorBuilder.PistolReloadState, AnimatorBuilder.PistolReadyTime)]
+        [TestCase(AnimatorBuilder.RifleReloadState, AnimatorBuilder.RifleReadyTime)]
+        public void ReloadClip_HasReloadMagazineEventWhenReady(string stateName, float readyTime)
+        {
+            var clip = (AnimationClip)State(Controller(), stateName).motion;
+            AnimationEvent[] events = AnimationUtility.GetAnimationEvents(clip)
+                .Where(e => e.functionName == AnimatorBuilder.ReloadMagazineEvent).ToArray();
+            Assert.AreEqual(1, events.Length, $"{clip.name} : un Animation Event ReloadMagazine attendu.");
+            Assert.AreEqual(readyTime, events[0].time, 0.05f, $"{clip.name} : arme prête attendue à {readyTime} s.");
+            Assert.Less(events[0].time, clip.length, "L'arme doit être prête avant la fin du clip.");
+        }
+
+        [Test]
+        public void PistolReloadClip_IsHumanoidFromBlender()
+        {
+            AnimationClip clip = AnimatorBuilder.LoadClip(AnimatorBuilder.PistolReloadClip);
+            Assert.IsNotNull(clip, "Pistol_Reload.fbx absent (Blender/Scripts/gen_anim_pistol_reload.py).");
+            Assert.IsTrue(clip.isHumanMotion, "Pistol_Reload doit être importé en Humanoid.");
+            Assert.AreEqual(1.8f, clip.length, 0.05f);
+        }
+
+        [Test]
+        public void RifleClips_PointForward()
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(AnimatorBuilder.ModelPath);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(AnimatorBuilder.ModelPath);
+            var clip = (AnimationClip)State(Controller(), AnimatorBuilder.RifleAimState).motion;
+            float yaw = AnimatorBuilder.MeasureRifleYaw(clip, model, avatar);
+            Assert.AreEqual(0f, yaw, 3f, "Le fusil (main droite vers main gauche) doit pointer vers l'avant en visée.");
+        }
+
+        [Test]
+        public void WeaponsAndPrefab_AreWired()
+        {
+            Assert.AreEqual(WeaponAnimationSet.Pistol, AssetDatabase.LoadAssetAtPath<WeaponData>(PistolPath).AnimationSet);
+            Assert.AreEqual(WeaponAnimationSet.Rifle, AssetDatabase.LoadAssetAtPath<WeaponData>(RiflePath).AnimationSet);
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Assert.IsNotNull(prefab, "Player.prefab introuvable (Tools/Harmont/Build Player).");
+            var weapon = prefab.GetComponent<WeaponController>();
+            Assert.IsTrue(weapon.ReloadOnAnimationEvent, "Rechargement à l'Animation Event attendu.");
+            var so = new SerializedObject(prefab.GetComponent<PlayerAnimator>());
+            Assert.AreSame(weapon, so.FindProperty("weapon").objectReferenceValue, "PlayerAnimator non relié à WeaponController.");
+        }
+    }
+}

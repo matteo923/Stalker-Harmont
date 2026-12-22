@@ -497,6 +497,7 @@ MonoBehaviour:
   walkSpeeds: {x: 1.6992395, y: 1.6931376, z: 1.7204301, w: 1.1000702}
   runSpeeds: {x: 4.288549, y: 4.373889, z: 3.3471997, w: 3.1367967}
   health: {fileID: 2423092563476524196}
+  weapon: {fileID: 5943930971553105211}
 --- !u!114 &4770709674468340311
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -676,6 +677,7 @@ MonoBehaviour:
   inventory: {fileID: 0}
   cameraController: {fileID: 4770709674468340311}
   muzzle: {fileID: 4229883844872972484}
+  reloadOnAnimationEvent: 1
 --- !u!114 &3867506912542818729
 MonoBehaviour:
   m_ObjectHideFlags: 0

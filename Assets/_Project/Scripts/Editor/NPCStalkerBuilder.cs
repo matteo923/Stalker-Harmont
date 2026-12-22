@@ -152,6 +152,10 @@ namespace Harmont.Editor
                 hostileSo.FindProperty("voice").objectReferenceValue = voice;
                 hostileSo.ApplyModifiedPropertiesWithoutUndo();
 
+                // Mort : arme lâchée, corps qui s’effondre.
+                if (RagdollBuilder.Add(root, animator) == null) return;
+                root.AddComponent<NPCDeath>();
+
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
 

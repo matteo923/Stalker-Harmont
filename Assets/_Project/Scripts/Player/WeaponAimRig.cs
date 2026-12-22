@@ -72,6 +72,14 @@ namespace Harmont.Player
 
         void LateUpdate()
         {
+            if (playerAnimator.IsDead)
+            {
+                // Os menés par le ragdoll : ne plus y toucher.
+                _aimWeight = _supportWeight = _kick = 0f;
+                _hasWritten = false;
+                magazineSwap.Restore();
+                return;
+            }
             RestoreAnimatedPose();
             Transform model = models.Current != null ? models.Current.transform : null;
             WeaponHold hold = model != null ? playerAnimator.Hold : WeaponHold.None;
@@ -80,7 +88,7 @@ namespace Harmont.Player
             _supportWeight = Mathf.MoveTowards(_supportWeight, hold != WeaponHold.None ? 1f : 0f, step);
             if (_kick > 0f)
                 _kick *= Mathf.Exp(-Time.deltaTime / Mathf.Max(0.01f, weapon.HasWeapon ? weapon.Weapon.RecoilRecoveryTime : 0.01f));
-            if (model == null || playerAnimator.IsDead)
+            if (model == null)
             {
                 magazineSwap.Restore();
                 return;

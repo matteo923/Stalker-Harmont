@@ -36,8 +36,8 @@ namespace Harmont.Player
     /// </para>
     /// <para>
     /// Coup reçu (DamageTaken) : trigger Hit de la couche UpperBody, au plus un par PlayerMotorConfig.hitMinInterval,
-    /// jamais pendant un geste de lancer. Mort (PlayerDied) : Dead vrai, état Die de la couche de base joué en temps
-    /// réel (le jeu est figé) ; sa fin publie PlayerDeathAnimationEnded. Reprise (PV rendus par PlayerHealth) : Dead
+    /// jamais pendant un geste de lancer. Mort (PlayerDied) : le corps s’effondre (Ragdoll) en temps réel (le jeu est figé) et lâche
+    /// son arme ; sans Ragdoll, Dead vrai joue l’état Die. La fin publie PlayerDeathAnimationEnded. Reprise (PV rendus par PlayerHealth) : Dead
     /// faux et retour immédiat à l'idle, debout.
     /// </para>
     /// <para>
@@ -102,6 +102,10 @@ namespace Harmont.Player
         [Header("Coup reçu et mort")]
         [Tooltip("PV du joueur : la reprise (PV rendus après la mort) remet le personnage debout.")]
         [SerializeField] PlayerHealth health;
+        [Tooltip("Effondrement physique à la mort ; vide : clip Die.")]
+        [SerializeField] Ragdoll ragdoll;
+        [Tooltip("Arme en main, lâchée à la mort.")]
+        [SerializeField] WeaponModels weaponModels;
         [Header("Armes")]
         [Tooltip("Arme en main : visée, tir et rechargement animés, chargeur rempli à l'Animation Event du rechargement.")]
         [SerializeField] WeaponController weapon;
@@ -277,6 +281,11 @@ namespace Harmont.Player
             if (_dead) return;
             _dead = true;
             _deathAnimationEnded = false;
+            if (ragdoll != null)
+            {
+                Collapse();
+                return;
+            }
             _updateMode = animator.updateMode;
             _cullingMode = animator.cullingMode;
             animator.updateMode = AnimatorUpdateMode.UnscaledTime;
@@ -290,13 +299,33 @@ namespace Harmont.Player
             }
         }
 
-        void UpdateDeath()
+        /// <summary>Le corps passe au ragdoll, qui tombe même jeu figé ; la capsule du joueur s’efface et l’arme est lâchée.</summary>
+        void Collapse()
         {
-            if (_deathAnimationEnded || animator.IsInTransition(0)) return;
-            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-            if (state.shortNameHash != DieStateHash || state.normalizedTime < 1f) return;
+            if (weaponModels != null) weaponModels.Drop(motor.Velocity);
+            if (motor.TryGetComponent(out CharacterController body)) body.enabled = false;
+            _upperWeight = _lookWeight = 0f;
+            ragdoll.Collapse(health != null ? health.LastHit : default, true);
+        }
+
+        void EndDeathAnimation()
+        {
             _deathAnimationEnded = true;
             EventBus.Publish(new PlayerDeathAnimationEnded());
+        }
+
+        void UpdateDeath()
+        {
+            if (_deathAnimationEnded) return;
+            if (ragdoll != null)
+            {
+                if (ragdoll.IsSettled) EndDeathAnimation();
+                return;
+            }
+            if (animator.IsInTransition(0)) return;
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            if (state.shortNameHash != DieStateHash || state.normalizedTime < 1f) return;
+            EndDeathAnimation();
         }
 
         void OnHealthChanged(float value)
@@ -309,8 +338,17 @@ namespace Harmont.Player
         {
             _dead = false;
             _deathAnimationEnded = false;
-            animator.updateMode = _updateMode;
-            animator.cullingMode = _cullingMode;
+            if (ragdoll != null)
+            {
+                ragdoll.StandUp();
+                if (weaponModels != null) weaponModels.PickUp();
+                if (motor.TryGetComponent(out CharacterController body)) body.enabled = true;
+            }
+            else
+            {
+                animator.updateMode = _updateMode;
+                animator.cullingMode = _cullingMode;
+            }
             animator.SetBool(DeadParam, false);
             animator.ResetTrigger(HitParam);
             animator.ResetTrigger(ThrowParam);

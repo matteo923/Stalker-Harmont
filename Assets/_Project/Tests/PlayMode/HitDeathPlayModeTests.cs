@@ -1,4 +1,5 @@
 using System.Collections;
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Player;
 using Harmont.UI;
@@ -14,7 +15,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Coup reçu et mort animés sur le prefab Player : sous des dégâts continus, l'état Hit (couche UpperBody) se
-    /// rejoue au plus une fois par seconde ; la mort joue Die (jeu figé, Animator en temps réel), l'écran de mort
+    /// rejoue au plus une fois par seconde ; la mort effondre le corps (Ragdoll, jeu figé, en temps réel), l'écran de mort
     /// attend la fin de l'animation avant son fondu, et « Reprendre » remet le personnage debout au point de contrôle.
     /// </summary>
     public sealed class HitDeathPlayModeTests
@@ -125,9 +126,11 @@ namespace Harmont.Tests
 
             yield return null;
             yield return null;
-            Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(0).IsName(PlayerAnimator.DieState)
-                || _animator.GetNextAnimatorStateInfo(0).IsName(PlayerAnimator.DieState),
-                "Die doit se jouer malgré le jeu figé.");
+            var ragdoll = _player.GetComponent<Ragdoll>();
+            Assert.IsTrue(ragdoll.IsActive, "Le corps doit passer au ragdoll.");
+            Assert.IsFalse(_player.GetComponent<CharacterController>().enabled, "La capsule du joueur gêne la chute.");
+            GameObject held = _player.GetComponent<WeaponModels>().Current;
+            Assert.IsTrue(held == null || !held.activeSelf, "Arme encore en main.");
 
             float timeout = 5f;
             while (!playerAnimator.DeathAnimationEnded && timeout > 0f)
@@ -139,8 +142,11 @@ namespace Harmont.Tests
             float animationTime = Time.realtimeSinceStartup - diedAt;
             Debug.Log($"[HitDeathPlayModeTests] animation de mort : {animationTime:0.00} s, hanches à {hips.position.y:0.00} m");
             Assert.IsTrue(playerAnimator.DeathAnimationEnded, "L'animation de mort doit se terminer.");
-            Assert.Greater(animationTime, 1.2f, "Die dure environ 1,4 s.");
-            Assert.Less(hips.position.y, LyingHipsHeight, "Fin de Die : le personnage est au sol.");
+            Assert.Greater(animationTime, 0.7f, "Chute trop courte.");
+            Assert.Less(animationTime, 3f, "Chute plus longue que l’attente de l’écran de mort.");
+            Assert.Less(hips.position.y, LyingHipsHeight, "Fin de la chute : le personnage est au sol, malgré le jeu figé.");
+            yield return null;
+            Assert.AreEqual(SimulationMode.FixedUpdate, Physics.simulationMode, "Physique rendue au jeu après la chute.");
             yield return null;
             Assert.IsFalse(screen.IsWaitingForAnimation, "Le fondu démarre à la fin de l'animation.");
 
@@ -157,7 +163,11 @@ namespace Harmont.Tests
             yield return null;
             Assert.AreEqual(GameState.Playing, gameState.Current, "Reprendre doit repasser en Playing.");
             Assert.IsFalse(playerAnimator.IsDead);
-            Assert.IsFalse(_animator.GetBool("Dead"));
+            Assert.IsFalse(ragdoll.IsActive);
+            Assert.IsEmpty(_player.GetComponentsInChildren<Joint>(), "Articulations restantes.");
+            Assert.IsTrue(_animator.enabled);
+            Assert.IsTrue(_player.GetComponent<CharacterController>().enabled, "Le joueur doit pouvoir marcher.");
+            Assert.IsTrue(held == null || held.activeSelf, "Arme non reprise en main.");
             Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(0).IsName("Idle"), "Reprendre : retour à l'idle.");
             Assert.AreEqual(AnimatorUpdateMode.Normal, _animator.updateMode, "L'Animator repasse en temps de jeu.");
             Assert.Greater(hips.position.y, StandingHipsHeight, "Reprendre remet le personnage debout.");

@@ -327,6 +327,9 @@ namespace Harmont.Editor
             CreateWeaponModels(weaponModels, aimRig, weaponController, animator, playerLayer,
                 (weaponData, PistolModelPath), (secondWeapon, RifleModelPath));
 
+            // Mort : le corps s’effondre et lâche une copie de l’arme.
+            SetReferences(playerAnimator, ("ragdoll", RagdollBuilder.Add(root, animator)), ("weaponModels", weaponModels));
+
             // Ramassage des boulons immobiles en marchant dessus (E reste possible).
             var autoPickup = root.AddComponent<BoltAutoPickup>();
             SetReferences(autoPickup, ("pouch", pouch), ("thrower", thrower));

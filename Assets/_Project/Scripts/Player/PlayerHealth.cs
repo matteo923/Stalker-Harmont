@@ -25,6 +25,8 @@ namespace Harmont.Player
         public float Max => maxHealth;
         public float Normalized => Current / maxHealth;
         public bool IsDead => Current <= 0f;
+        /// <summary>Dernier coup encaissé ; à jour quand <see cref="Changed"/> est levé.</summary>
+        public DamageInfo LastHit { get; private set; }
 
         /// <summary>Part (0 à 1) des dégâts de <paramref name="type"/> ignorée.</summary>
         public float GetResistance(DamageType type) => resistances[(int)type];
@@ -42,6 +44,7 @@ namespace Harmont.Player
             float amount = info.amount * (1f - resistances[(int)info.type]);
             if (amount <= 0f) return;
             float dealt = Mathf.Min(amount, current);
+            LastHit = info;
             SetCurrent(current - dealt);
             EventBus.Publish(new DamageTaken(dealt, info.type));
             if (current <= 0f) EventBus.Publish(new PlayerDied());

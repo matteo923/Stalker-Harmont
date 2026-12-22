@@ -143,6 +143,7 @@ namespace Harmont.Player
 
         void Update()
         {
+            if (!_controller.enabled) return; // mort : le corps est au ragdoll
             float dt = Time.deltaTime;
             Vector3 wishDir = HeldWishDirection(CameraRelative(input.Move), dt);
             IsAiming = input.IsAiming;

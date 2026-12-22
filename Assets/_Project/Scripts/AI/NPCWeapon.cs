@@ -17,8 +17,7 @@ namespace Harmont.AI
     {
         /// <summary>Rotation maximale (degrés) du poignet pour aligner le canon.</summary>
         const float MaxWristAngle = 35f;
-        /// <summary>Masse (kg) de l'arme lâchée, et vitesse (m/s) à laquelle elle quitte la main.</summary>
-        const float DroppedMass = 3.5f;
+        /// <summary>Vitesse (m/s) à laquelle l’arme lâchée quitte la main.</summary>
         const float DropSpeed = 1f;
         static readonly int CarryState = Animator.StringToHash(PlayerAnimator.RifleCarryState);
 
@@ -96,20 +95,7 @@ namespace Harmont.AI
         {
             if (!enabled || model == null) return;
             enabled = false;
-            model.SetParent(null, true);
-            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>())
-            {
-                if (filter.sharedMesh == null) continue;
-                var box = filter.gameObject.AddComponent<BoxCollider>();
-                box.center = filter.sharedMesh.bounds.center;
-                box.size = filter.sharedMesh.bounds.size;
-                box.excludeLayers = LayerMask.GetMask("Player", "NPC");
-            }
-            var body = model.gameObject.AddComponent<Rigidbody>();
-            body.mass = DroppedMass;
-            body.interpolation = RigidbodyInterpolation.Interpolate;
-            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            body.linearVelocity = _locomotion.Velocity + transform.right * DropSpeed;
+            WeaponDrop.Release(model, _locomotion.Velocity + transform.right * DropSpeed);
         }
 
         void LateUpdate()

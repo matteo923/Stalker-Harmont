@@ -291,6 +291,8 @@ GameObject:
   - component: {fileID: 2175857316022684583}
   - component: {fileID: 6972012679741569997}
   - component: {fileID: 3384280009715399667}
+  - component: {fileID: 2529107713358360623}
+  - component: {fileID: 4603147459143966613}
   m_Layer: 12
   m_Name: NPC_Stalker
   m_TagString: Untagged
@@ -468,6 +470,327 @@ MonoBehaviour:
   config: {fileID: 11400000, guid: d28b4b82146ed824c9b87841d3cb6e37, type: 2}
   patrolPoints: []
   voice: {fileID: 7962262811189770552}
+--- !u!114 &2529107713358360623
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f75616780da3d24d8140df89f917999, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Combat.Ragdoll
+  config: {fileID: 11400000, guid: 8636394e9d88f8b4a86af1de12e0115f, type: 2}
+  animator: {fileID: 714655855317583964}
+  skeleton:
+  - {fileID: 6657865008589727556}
+  - {fileID: 1208124368524821951}
+  - {fileID: 2314886042231058775}
+  - {fileID: 4512413964608116750}
+  - {fileID: 2570682065902999045}
+  - {fileID: 3733666284798943852}
+  - {fileID: 4326222240169910665}
+  - {fileID: 9179184131360375864}
+  - {fileID: 2968175171859683694}
+  - {fileID: 8348247446803789754}
+  - {fileID: 6605800579958813182}
+  - {fileID: 6447447215663590488}
+  - {fileID: 7768475371652310905}
+  - {fileID: 3458965275184630208}
+  - {fileID: 760457577207058721}
+  - {fileID: 3487872111944649750}
+  - {fileID: 892610011932824238}
+  - {fileID: 6199405847599622444}
+  - {fileID: 8371756210219138581}
+  - {fileID: 2279430640515438963}
+  - {fileID: 8800641735400841936}
+  parts:
+  - bone: {fileID: 6657865008589727556}
+    parent: -1
+    frame: {x: 0, y: 0, z: 0, w: 1}
+    shape: 0
+    center: {x: -0.00091426075, y: -0.0262717, z: 0.01183486}
+    size: {x: 0.4728436, y: 0.24498522, z: 0.30224335}
+    mass: 13
+    hinge: {x: 0, y: 0, z: 0}
+    twist: {x: 0, y: 0, z: 0}
+    minFlex: 0
+    maxFlex: 0
+    maxTwist: 0
+    maxSwing: 0
+    tone: 0
+    buckle: 0
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 1208124368524821951}
+    parent: 0
+    frame: {x: 0, y: 0, z: 0, w: 1}
+    shape: 0
+    center: {x: -0.00084356964, y: 0.08427876, z: 0.0025976002}
+    size: {x: 0.37994075, y: 0.15942633, z: 0.28261158}
+    mass: 11
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: 1, z: 0}
+    minFlex: -12
+    maxFlex: 30
+    maxTwist: 15
+    maxSwing: 12
+    tone: 260
+    buckle: 0.12
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 2314886042231058775}
+    parent: 1
+    frame: {x: 0, y: 0, z: 0, w: 1}
+    shape: 0
+    center: {x: 0.0008749962, y: -0.06604192, z: -0.07640986}
+    size: {x: 0.41225, y: 0.63208383, z: 0.4471803}
+    mass: 20
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: 1, z: 0}
+    minFlex: -12
+    maxFlex: 30
+    maxTwist: 15
+    maxSwing: 12
+    tone: 260
+    buckle: 0.12
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 2570682065902999045}
+    parent: 2
+    frame: {x: 0, y: 0, z: 0, w: 1}
+    shape: 0
+    center: {x: -0.004347846, y: 0.10290104, z: -0.008189023}
+    size: {x: 0.19295076, y: 0.23654068, z: 0.30027288}
+    mass: 5.5
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: 1, z: 0}
+    minFlex: -30
+    maxFlex: 45
+    maxTwist: 50
+    maxSwing: 30
+    tone: 25
+    buckle: 0.25
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 4326222240169910665}
+    parent: 2
+    frame: {x: 0.50000024, y: -0.49999967, z: -0.5000003, w: 0.4999997}
+    shape: 1
+    center: {x: -0.12929058, y: 0, z: -0}
+    size: {x: 0.28142393, y: 0.15295029, z: 0.14}
+    mass: 2.2
+    hinge: {x: 0, y: 1, z: 0}
+    twist: {x: -1, y: -0, z: -0}
+    minFlex: -40
+    maxFlex: 110
+    maxTwist: 70
+    maxSwing: 65
+    tone: 18
+    buckle: 0
+    leg: 0
+    ballDrop: 35
+  - bone: {fileID: 9179184131360375864}
+    parent: 4
+    frame: {x: 0.50000024, y: -0.49999967, z: -0.5000003, w: 0.4999997}
+    shape: 1
+    center: {x: -0.12084794, y: -0, z: -0}
+    size: {x: 0.23830408, y: 0.1232394, z: 0.11}
+    mass: 1.3
+    hinge: {x: 0, y: 1, z: 0}
+    twist: {x: -1, y: -0, z: -0}
+    minFlex: 0
+    maxFlex: 140
+    maxTwist: 70
+    maxSwing: 6
+    tone: 10
+    buckle: 0
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 2968175171859683694}
+    parent: 5
+    frame: {x: 0.50000024, y: -0.49999967, z: -0.5000003, w: 0.4999997}
+    shape: 0
+    center: {x: -0.0660612, y: -0.024995387, z: 0.008545551}
+    size: {x: 0.17212248, y: 0.099870086, z: 0.097071424}
+    mass: 0.5
+    hinge: {x: 0, y: 1, z: 0}
+    twist: {x: -1, y: -0, z: -0}
+    minFlex: -40
+    maxFlex: 60
+    maxTwist: 25
+    maxSwing: 50
+    tone: 3
+    buckle: 0
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 6605800579958813182}
+    parent: 2
+    frame: {x: 0.50000024, y: 0.49999967, z: 0.5000003, w: 0.4999997}
+    shape: 1
+    center: {x: 0.12910935, y: 0, z: -0}
+    size: {x: 0.28179628, y: 0.15620542, z: 0.14}
+    mass: 2.2
+    hinge: {x: 0, y: -1, z: 0}
+    twist: {x: 1, y: 0, z: 0}
+    minFlex: -40
+    maxFlex: 110
+    maxTwist: 70
+    maxSwing: 65
+    tone: 18
+    buckle: 0
+    leg: 0
+    ballDrop: 35
+  - bone: {fileID: 6447447215663590488}
+    parent: 7
+    frame: {x: 0.50000024, y: 0.49999967, z: 0.5000003, w: 0.4999997}
+    shape: 1
+    center: {x: 0.120814025, y: 0, z: -0}
+    size: {x: 0.23837191, y: 0.120385885, z: 0.11}
+    mass: 1.3
+    hinge: {x: 0, y: -1, z: 0}
+    twist: {x: 1, y: 0, z: 0}
+    minFlex: 0
+    maxFlex: 140
+    maxTwist: 70
+    maxSwing: 6
+    tone: 10
+    buckle: 0
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 7768475371652310905}
+    parent: 8
+    frame: {x: 0.50000024, y: 0.49999967, z: 0.5000003, w: 0.4999997}
+    shape: 0
+    center: {x: 0.057885885, y: -0.02001369, z: 0.00403722}
+    size: {x: 0.15577185, y: 0.08990669, z: 0.08805476}
+    mass: 0.5
+    hinge: {x: 0, y: -1, z: 0}
+    twist: {x: 1, y: 0, z: 0}
+    minFlex: -40
+    maxFlex: 60
+    maxTwist: 25
+    maxSwing: 50
+    tone: 3
+    buckle: 0
+    leg: 0
+    ballDrop: 0
+  - bone: {fileID: 3458965275184630208}
+    parent: 0
+    frame: {x: -0.9999831, y: 0, z: 0, w: -0.0058136582}
+    shape: 2
+    center: {x: -0, y: -0.24202856, z: -0}
+    size: {x: 0.20973003, y: 0.4090485, z: 0.18}
+    mass: 7.5
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: -110
+    maxFlex: 20
+    maxTwist: 30
+    maxSwing: 38
+    tone: 130
+    buckle: -0.5
+    leg: 1
+    ballDrop: 0
+  - bone: {fileID: 760457577207058721}
+    parent: 10
+    frame: {x: -0.9998329, y: 0, z: 0, w: -0.018283457}
+    shape: 2
+    center: {x: -0, y: -0.19206794, z: -0}
+    size: {x: 0.14013708, y: 0.35870698, z: 0.14}
+    mass: 3.4
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: 0
+    maxFlex: 135
+    maxTwist: 8
+    maxSwing: 5
+    tone: 110
+    buckle: 1
+    leg: 1
+    ballDrop: 0
+  - bone: {fileID: 3487872111944649750}
+    parent: 11
+    frame: {x: -0.85065085, y: 0, z: 0, w: 0.52573115}
+    shape: 0
+    center: {x: 0, y: -0.028787173, z: 0.07900004}
+    size: {x: 0.10837503, y: 0.122425854, z: 0.30600002}
+    mass: 1.2
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: -25
+    maxFlex: 40
+    maxTwist: 12
+    maxSwing: 15
+    tone: 25
+    buckle: 0
+    leg: 1
+    ballDrop: 0
+  - bone: {fileID: 6199405847599622444}
+    parent: 0
+    frame: {x: -0.9999831, y: 0, z: 0, w: -0.0058136582}
+    shape: 2
+    center: {x: 0, y: -0.24532737, z: -0}
+    size: {x: 0.21047264, y: 0.41568998, z: 0.18}
+    mass: 7.5
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: -110
+    maxFlex: 20
+    maxTwist: 30
+    maxSwing: 38
+    tone: 130
+    buckle: -0.5
+    leg: 1
+    ballDrop: 0
+  - bone: {fileID: 8371756210219138581}
+    parent: 13
+    frame: {x: -0.9998329, y: 0, z: 0, w: -0.018283457}
+    shape: 2
+    center: {x: 0, y: -0.19203836, z: -0}
+    size: {x: 0.13966195, y: 0.35876614, z: 0.14}
+    mass: 3.4
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: 0
+    maxFlex: 135
+    maxTwist: 8
+    maxSwing: 5
+    tone: 110
+    buckle: 1
+    leg: 1
+    ballDrop: 0
+  - bone: {fileID: 2279430640515438963}
+    parent: 14
+    frame: {x: -0.85065085, y: 0, z: 0, w: 0.52573115}
+    shape: 0
+    center: {x: 0, y: -0.028787173, z: 0.07900004}
+    size: {x: 0.10837503, y: 0.122425854, z: 0.30600002}
+    mass: 1.2
+    hinge: {x: 1, y: 0, z: 0}
+    twist: {x: 0, y: -1, z: 0}
+    minFlex: -25
+    maxFlex: 40
+    maxTwist: 12
+    maxSwing: 15
+    tone: 25
+    buckle: 0
+    leg: 1
+    ballDrop: 0
+--- !u!114 &4603147459143966613
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2468140276897372204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed09b1dc88c21ee459d0552222a1277f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.AI.NPCDeath
 --- !u!1 &6589836199877330054
 GameObject:
   m_ObjectHideFlags: 0
@@ -734,9 +1057,84 @@ Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
   m_PrefabInstance: {fileID: 6377204958497551821}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &760457577207058721 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5912613041470792940, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &892610011932824238 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3106549103523420317, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1208124368524821951 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5207424136140386418, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2279430640515438963 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4097633511739265858, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2314886042231058775 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8692020432735962266, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2570682065902999045 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8875618117968372680, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2968175171859683694 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -1030918008365667165, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &3458965275184630208 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7530252259000695821, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &3487872111944649750 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -1664349253727094309, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &3733666284798943852 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7732900099399882657, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &4326222240169910665 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7244521775556711492, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &4512413964608116750 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7358655880086269379, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6199405847599622444 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8176051086566843167, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6447447215663590488 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -9081072099146163819, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6605800579958813182 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8994560644219370445, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6657865008589727556 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 352722146866582153, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
   m_PrefabInstance: {fileID: 6377204958497551821}
   m_PrefabAsset: {fileID: 0}
 --- !u!4 &6848527398626284070 stripped
@@ -747,6 +1145,26 @@ Transform:
 --- !u!4 &7768475371652310905 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3697254288774386356, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8348247446803789754 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -6099407931733310857, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8371756210219138581 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3219530530858142680, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8800641735400841936 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2495639713743918877, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
+  m_PrefabInstance: {fileID: 6377204958497551821}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &9179184131360375864 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2874247960713523701, guid: c049f88736d4b914a86ad6121dc59a1f, type: 3}
   m_PrefabInstance: {fileID: 6377204958497551821}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8857340890588352182

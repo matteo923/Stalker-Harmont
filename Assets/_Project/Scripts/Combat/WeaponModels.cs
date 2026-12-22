@@ -26,6 +26,8 @@ namespace Harmont.Combat
         [SerializeField] WeaponController controller;
         [SerializeField] Entry[] models = Array.Empty<Entry>();
 
+        GameObject _dropped;
+
         /// <summary>Modèle affiché (null : aucun).</summary>
         public GameObject Current { get; private set; }
         /// <summary>Bout du canon du modèle affiché, dans son repère.</summary>
@@ -45,6 +47,29 @@ namespace Harmont.Combat
         void OnDisable()
         {
             if (controller != null) controller.WeaponChanged -= Show;
+        }
+
+        /// <summary>Mort : une copie de l’arme affichée tombe au sol, l’original est masqué jusqu’à <see cref="PickUp"/>.</summary>
+        public void Drop(Vector3 velocity)
+        {
+            if (Current == null || _dropped != null) return;
+            _dropped = Instantiate(Current, Current.transform.position, Current.transform.rotation);
+            WeaponDrop.Release(_dropped.transform, velocity);
+            Current.SetActive(false);
+        }
+
+        /// <summary>Reprise : la copie disparaît, l’arme revient en main.</summary>
+        public void PickUp()
+        {
+            if (_dropped == null) return;
+            Destroy(_dropped);
+            _dropped = null;
+            Show(controller != null ? controller.Weapon : null);
+        }
+
+        void OnDestroy()
+        {
+            if (_dropped != null) Destroy(_dropped);
         }
 
         void Show(WeaponData weapon)

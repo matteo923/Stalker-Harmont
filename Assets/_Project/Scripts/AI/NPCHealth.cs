@@ -31,7 +31,9 @@ namespace Harmont.AI
         public float Current { get { EnsureInitialized(); return current; } }
         public float Max => config != null ? config.maxHealth : 0f;
         /// <summary>Auteur du dernier coup reçu ; null si inconnu. À jour quand <see cref="Changed"/> est levé.</summary>
-        public GameObject LastAttacker { get; private set; }
+        public GameObject LastAttacker => LastHit.source;
+        /// <summary>Dernier coup reçu ; à jour quand <see cref="Changed"/> est levé.</summary>
+        public DamageInfo LastHit { get; private set; }
         public bool IsDead => Current <= 0f && initialized;
 
         void Awake()
@@ -52,7 +54,7 @@ namespace Harmont.AI
 
             float amount = IsHeadHit(info) ? info.amount * config.headMultiplier : info.amount;
             current = Mathf.Max(0f, current - amount);
-            LastAttacker = info.source;
+            LastHit = info;
             Changed?.Invoke(current);
             if (current <= 0f) EventBus.Publish(new NPCDied(faction, info.source));
         }

@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -16,7 +17,8 @@ namespace Harmont.Editor
     /// escalier + palier + rampe à 30°, NavMeshSurface cuite, lumière faible, prefab Player
     /// porte battante (Door) dans l'ouverture de la pièce, note lisible sur son mur nord, point de contrôle,
     /// zone de dégâts rouge (20 PV/s) précédée de son propre point de contrôle,
-    /// couloir de lancer de 20 m (x = 12) avec cibles à 5, 10 et 15 m.
+    /// couloir de lancer de 20 m (x = 12) avec cibles à 5, 10 et 15 m,
+    /// stand de tir de 25 m (x = -13) : cibles qui tombent à 5, 10 et 20 m, munitions derrière la ligne.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -85,6 +87,23 @@ namespace Harmont.Editor
         const string ThrowingLineMaterialPath = MaterialFolder + "/ThrowingLine.mat";
         static readonly Color ThrowingTargetColor = new Color(0.85f, 0.65f, 0.1f);
         static readonly Color ThrowingLineColor = new Color(0.8f, 0.8f, 0.8f);
+
+        // Stand de tir (25 m selon +Z, le long du bord ouest), cibles à 5, 10 et 20 m, munitions derrière la ligne.
+        static readonly Vector3 ShootingRangeStart = new Vector3(-13f, 0f, -11f);
+        const float ShootingRangeLength = 25f;
+        const float ShootingRangeWidth = 3f;
+        static readonly float[] ShootingTargetDistances = { 5f, 10f, 20f };
+        static readonly float[] ShootingTargetOffsetsX = { -0.9f, 0f, 0.9f }; // décalées : chacune reste visible
+        static readonly Vector3 ShootingTargetBodySize = new Vector3(0.6f, 0.9f, 0.06f);
+        const float ShootingTargetBodyHeight = 1.2f;
+        static readonly Vector3 ShootingTargetHeadSize = new Vector3(0.25f, 0.25f, 0.06f);
+        const string ShootingTargetConfigFolder = "Assets/_Project/ScriptableObjects/Combat";
+        const string ShootingTargetConfigPath = ShootingTargetConfigFolder + "/ShootingTargetConfig.asset";
+        static readonly (string asset, int amount, Vector3 position)[] ShootingRangeAmmo =
+        {
+            ("Item_PistolAmmo", 40, new Vector3(-13.6f, 0f, -12.2f)),
+            ("Item_RifleAmmo", 90, new Vector3(-12.4f, 0f, -12.2f)),
+        };
 
         // Cube interactif de test, à hauteur d'épaule devant le spawn.
         const string InteractableLayer = "Interactable";
@@ -172,7 +191,8 @@ namespace Harmont.Editor
             BuildRoom(environment.transform, environmentLayer);
             BuildCorridor(environment.transform, environmentLayer);
             BuildStairsAndRamp(environment.transform, environmentLayer);
-            BuildThrowingLane(environment.transform, environmentLayer);
+            BuildLane("ThrowingLane", ThrowingLaneStart, ThrowingLaneLength, ThrowingLaneWidth, environment.transform, environmentLayer);
+            BuildLane("ShootingLane", ShootingRangeStart, ShootingRangeLength, ShootingRangeWidth, environment.transform, environmentLayer);
 
             BakeNavMesh(environment, environmentLayer);
 
@@ -189,7 +209,8 @@ namespace Harmont.Editor
             BuildCheckpoint(checkpoints, "Checkpoint_DamageZone", DamageCheckpointPosition);
             BuildDamageZone();
             BuildThrowingTargets();
-            BuildWorldItems();
+            BuildShootingRange();
+            BuildWorldItems("WorldItems", WorldItems);
             BuildLootCrate();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
@@ -299,15 +320,7 @@ namespace Harmont.Editor
             var root = new GameObject("ThrowingTargets");
             Material targetMaterial = LoadOrCreateMaterial(ThrowingTargetMaterialPath, ThrowingTargetColor, emissive: true);
 
-            var line = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            line.name = "StartLine";
-            line.layer = IgnoreRaycastLayer;
-            Object.DestroyImmediate(line.GetComponent<BoxCollider>());
-            line.transform.SetParent(root.transform, false);
-            line.transform.position = ThrowingLaneStart + Vector3.up * (DamageZoneMarkHeight * 0.5f);
-            line.transform.localScale = new Vector3(ThrowingLaneWidth, DamageZoneMarkHeight, ThrowingLineDepth);
-            line.GetComponent<MeshRenderer>().sharedMaterial =
-                LoadOrCreateMaterial(ThrowingLineMaterialPath, ThrowingLineColor, emissive: false);
+            BuildStartLine(root.transform, ThrowingLaneStart, ThrowingLaneWidth);
 
             for (int i = 0; i < ThrowingTargetDistances.Length; i++)
             {
@@ -332,18 +345,85 @@ namespace Harmont.Editor
             }
         }
 
-        /// <summary>Murs latéraux et mur du fond du couloir de lancer (ouvert au sud, côté ligne de départ).</summary>
-        static void BuildThrowingLane(Transform parent, int layer)
+        /// <summary>Ligne de départ au sol, sans collider.</summary>
+        static void BuildStartLine(Transform parent, Vector3 start, float width)
         {
-            var lane = CreateGroup("ThrowingLane", parent, layer);
-            float offset = ThrowingLaneWidth * 0.5f + WallThickness * 0.5f;
-            Vector3 middle = ThrowingLaneStart + new Vector3(0f, WallHeight * 0.5f, ThrowingLaneLength * 0.5f);
-            var side = new Vector3(WallThickness, WallHeight, ThrowingLaneLength);
+            var line = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            line.name = "StartLine";
+            line.layer = IgnoreRaycastLayer;
+            Object.DestroyImmediate(line.GetComponent<BoxCollider>());
+            line.transform.SetParent(parent, false);
+            line.transform.position = start + Vector3.up * (DamageZoneMarkHeight * 0.5f);
+            line.transform.localScale = new Vector3(width, DamageZoneMarkHeight, ThrowingLineDepth);
+            line.GetComponent<MeshRenderer>().sharedMaterial =
+                LoadOrCreateMaterial(ThrowingLineMaterialPath, ThrowingLineColor, emissive: false);
+        }
+
+        /// <summary>
+        /// Stand de tir : ligne de tir, cibles <see cref="ShootingTarget"/> (poteau, buste et tête sur un pivot au sol)
+        /// et munitions des deux armes derrière la ligne. Posé après la cuisson (hors NavMesh), layer Default.
+        /// </summary>
+        static void BuildShootingRange()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<ShootingTargetConfig>(ShootingTargetConfigPath);
+            if (config == null)
+            {
+                EnsureFolder(ShootingTargetConfigFolder);
+                config = ScriptableObject.CreateInstance<ShootingTargetConfig>();
+                AssetDatabase.CreateAsset(config, ShootingTargetConfigPath);
+            }
+
+            var root = new GameObject("ShootingRange");
+            Material material = LoadOrCreateMaterial(ThrowingTargetMaterialPath, ThrowingTargetColor, emissive: true);
+            BuildStartLine(root.transform, ShootingRangeStart, ShootingRangeWidth);
+
+            float postHeight = ShootingTargetBodyHeight - ShootingTargetBodySize.y * 0.5f;
+            float headHeight = ShootingTargetBodyHeight + (ShootingTargetBodySize.y + ShootingTargetHeadSize.y) * 0.5f;
+            for (int i = 0; i < ShootingTargetDistances.Length; i++)
+            {
+                float distance = ShootingTargetDistances[i];
+                var target = new GameObject($"Target_{distance:0}m");
+                target.transform.SetParent(root.transform, false);
+                target.transform.position = ShootingRangeStart + new Vector3(ShootingTargetOffsetsX[i], 0f, distance);
+
+                var hinge = new GameObject("Hinge").transform;
+                hinge.SetParent(target.transform, false);
+                CreateTargetPart("Post", hinge, postHeight * 0.5f,
+                    new Vector3(ThrowingTargetPostWidth, postHeight, ThrowingTargetPostWidth), null);
+                CreateTargetPart("Body", hinge, ShootingTargetBodyHeight, ShootingTargetBodySize, material);
+                CreateTargetPart("Head", hinge, headHeight, ShootingTargetHeadSize, material);
+
+                var so = new SerializedObject(target.AddComponent<ShootingTarget>());
+                so.FindProperty("config").objectReferenceValue = config;
+                so.FindProperty("hinge").objectReferenceValue = hinge;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            BuildWorldItems("ShootingRangeAmmo", ShootingRangeAmmo);
+        }
+
+        static void CreateTargetPart(string name, Transform parent, float height, Vector3 size, Material material)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = Vector3.up * height;
+            part.transform.localScale = size;
+            if (material != null) part.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        /// <summary>Murs latéraux et mur du fond d'un couloir selon +Z (ouvert au sud, côté ligne de départ).</summary>
+        static void BuildLane(string name, Vector3 start, float length, float width, Transform parent, int layer)
+        {
+            var lane = CreateGroup(name, parent, layer);
+            float offset = width * 0.5f + WallThickness * 0.5f;
+            Vector3 middle = start + new Vector3(0f, WallHeight * 0.5f, length * 0.5f);
+            var side = new Vector3(WallThickness, WallHeight, length);
             CreateBlock("Wall_L", lane, layer, middle + new Vector3(-offset, 0f, 0f), side);
             CreateBlock("Wall_R", lane, layer, middle + new Vector3(offset, 0f, 0f), side);
             CreateBlock("Wall_End", lane, layer,
-                ThrowingLaneStart + new Vector3(0f, WallHeight * 0.5f, ThrowingLaneLength + WallThickness * 0.5f),
-                new Vector3(ThrowingLaneWidth + WallThickness * 2f, WallHeight, WallThickness));
+                start + new Vector3(0f, WallHeight * 0.5f, length + WallThickness * 0.5f),
+                new Vector3(width + WallThickness * 2f, WallHeight, WallThickness));
         }
 
         /// <summary>Point de contrôle (trigger au sol, layer Ignore Raycast), face au nord.</summary>
@@ -426,13 +506,13 @@ namespace Harmont.Editor
         }
 
         /// <summary>Objets au sol (WorldItem, layer Interactable) : caisse dont la largeur suit la taille en cases.</summary>
-        static void BuildWorldItems()
+        static void BuildWorldItems(string rootName, (string asset, int amount, Vector3 position)[] items)
         {
-            var root = new GameObject("WorldItems");
+            var root = new GameObject(rootName);
             int layer = LayerMask.NameToLayer(InteractableLayer);
             Material material = LoadOrCreateMaterial(WorldItemMaterialPath, WorldItemColor, emissive: false);
 
-            foreach (var (asset, amount, position) in WorldItems)
+            foreach (var (asset, amount, position) in items)
             {
                 string path = $"{ItemsConfigFolder}/{asset}.asset";
                 var data = AssetDatabase.LoadAssetAtPath<ItemData>(path);

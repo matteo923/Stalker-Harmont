@@ -19,7 +19,8 @@ namespace Harmont.Tests
     /// Ronde du prefab NPC_Stalker sur une NavMesh cuite à l'exécution : points atteints dans l'ordre, en boucle, avec
     /// leur pause ; point hors d'atteinte ou passage bloqué sauté ; aucun ordre sans point de ronde.
     /// Alerte : bruit ou joueur perdu de vue, recherche de 10 s puis reprise de la ronde.
-    /// Combat : cri avant le premier tir, distances gardées, taux de coups au but selon que le joueur bouge ou non.
+    /// Combat : cri avant le premier tir, distances gardées, taux de coups au but selon que le joueur bouge ou non ;
+    /// couverture : il s'y cache, en sort pour tirer et y revient, la quitte si elle ne cache plus ou si le joueur est parti.
     /// </summary>
     public sealed class HostileStalkerAIPlayModeTests
     {
@@ -347,8 +348,115 @@ namespace Harmont.Tests
             Assert.Less(rates[1], rates[0] * 0.75f, "courir ne protège pas");
         }
 
-        /// <summary>Joueur lampe allumée face au PNJ, sur un sol et une NavMesh carrés de <paramref name="size"/> m.</summary>
-        GameObject SpawnPlayer(Vector3 offset, float size)
+        [UnityTest]
+        public IEnumerator Combat_HidesBehindCover_ThenStepsOutToFire()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 40f, Wall());
+            CoverPoint cover = Cover(4f, 1f);
+            var health = player.GetComponent<PlayerHealth>();
+            health.Changed += value => { if (value < health.Max) health.Restore(health.Max); };
+            int shots = 0;
+            float nearest = float.PositiveInfinity;
+            _ai.Fired += () =>
+            {
+                shots++;
+                nearest = Mathf.Min(nearest, Vector3.Distance(_npc.transform.position, cover.transform.position));
+            };
+            Transform head = _npc.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            for (int cycle = 0; cycle < 2; cycle++)
+            {
+                yield return WaitInCover(cover, 15f);
+                Vector3 eye = player.transform.position + Vector3.up * 1.65f;
+                Assert.IsTrue(Physics.Linecast(eye, head.position, LayerMask.GetMask("Default")), "tête visible du joueur");
+                Assert.IsTrue(Physics.Linecast(eye, _npc.transform.position + Vector3.up, LayerMask.GetMask("Default")),
+                    "buste visible du joueur");
+                int before = shots;
+                while (_ai.IsInCover) yield return null;
+                Assert.AreEqual(before, shots, "tire à l'abri, dans le mur");
+                float limit = Time.time + 10f;
+                while (shots == before && Time.time < limit) yield return null;
+                Assert.Greater(shots, before, $"cycle {cycle} : ne sort pas tirer");
+                Assert.AreEqual(HostileStalkerState.Combat, _ai.State);
+            }
+            Assert.Greater(nearest, 0.5f, "tire sans se découvrir");
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_IgnoresTakenOrExposedCover()
+        {
+            SpawnPlayer(new Vector3(0f, 0f, 10f), 40f, Wall());
+            CoverPoint taken = Cover(4f, 1f);
+            Cover(-4f, 1f); // rien devant
+            Assert.IsTrue(taken.TryClaim(CreateOccupant()));
+            bool fired = false;
+            _ai.Fired += () => fired = true;
+            float limit = Time.time + 10f;
+            while (!fired && Time.time < limit)
+            {
+                yield return null;
+                Assert.IsNull(_ai.Cover, "couverture prise ou à découvert choisie");
+            }
+            Assert.IsTrue(fired, "ne se bat plus sans couverture");
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_Flanked_LeavesCover()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 40f, Wall());
+            CoverPoint cover = Cover(4f, 1f);
+            yield return WaitInCover(cover, 15f);
+            var body = player.GetComponent<CharacterController>();
+            body.enabled = false;
+            player.transform.position = Origin + new Vector3(-6f, 0f, 1.5f); // de côté : le mur ne cache plus
+            body.enabled = true;
+            float limit = Time.time + 10f;
+            while (_ai.Cover != null && Time.time < limit) yield return null;
+            Assert.IsNull(_ai.Cover, "reste derrière une couverture contournée");
+            Assert.IsTrue(cover.IsFreeFor(player), "couverture jamais libérée");
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_PlayerGoneWhileInCover_EndsInAlert()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 40f, Wall());
+            CoverPoint cover = Cover(4f, 1f);
+            yield return WaitInCover(cover, 15f);
+            Object.Destroy(player);
+            float limit = Time.time + 15f;
+            while (_ai.State == HostileStalkerState.Combat && Time.time < limit) yield return null;
+            Assert.AreEqual(HostileStalkerState.Alert, _ai.State, "alterne sans fin face à personne");
+            Assert.IsNull(_ai.Cover);
+        }
+
+        /// <summary>Mur de 2 m de large et 2,5 m de haut, à l'écart de la ligne entre PNJ et joueur.</summary>
+        static Bounds Wall() => new(new Vector3(4f, 1.25f, 2f), new Vector3(2f, 2.5f, 0.5f));
+
+        CoverPoint Cover(float x, float z)
+        {
+            var go = new GameObject("CoverPoint");
+            go.transform.position = Origin + new Vector3(x, 0f, z);
+            _objects.Add(go);
+            return go.AddComponent<CoverPoint>();
+        }
+
+        GameObject CreateOccupant()
+        {
+            var go = new GameObject("Occupant");
+            _objects.Add(go);
+            return go;
+        }
+
+        IEnumerator WaitInCover(CoverPoint cover, float timeout)
+        {
+            float limit = Time.time + timeout;
+            while (!_ai.IsInCover && Time.time < limit) yield return null;
+            Assert.IsTrue(_ai.IsInCover, "ne s'abrite pas");
+            Assert.AreSame(cover, _ai.Cover);
+            Assert.Less(Vector3.Distance(_npc.transform.position, cover.transform.position), 0.3f, "loin de la couverture");
+        }
+
+        /// <summary>Joueur lampe allumée face au PNJ, sur un sol et une NavMesh carrés de <paramref name="size"/> m, avec des murs éventuels.</summary>
+        GameObject SpawnPlayer(Vector3 offset, float size, params Bounds[] walls)
         {
 #if UNITY_EDITOR
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPath);
@@ -356,8 +464,20 @@ namespace Harmont.Tests
             GameObject prefab = null;
 #endif
             Assert.IsNotNull(prefab, $"{PlayerPath} introuvable.");
-            NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0),
-                new List<NavMeshBuildSource> { Floor(Vector3.zero, size) },
+            var sources = new List<NavMeshBuildSource> { Floor(Vector3.zero, size) };
+            foreach (Bounds wall in walls)
+            {
+                GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                block.transform.position = Origin + wall.center;
+                block.transform.localScale = wall.size;
+                _objects.Add(block);
+                sources.Add(new NavMeshBuildSource
+                {
+                    shape = NavMeshBuildSourceShape.Box, size = wall.size,
+                    transform = Matrix4x4.Translate(Origin + wall.center),
+                });
+            }
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources,
                 new Bounds(Origin, new Vector3(size, 10f, size)), Vector3.zero, Quaternion.identity);
             _navMesh.Remove();
             _navMesh = NavMesh.AddNavMeshData(data);

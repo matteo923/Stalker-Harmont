@@ -23,6 +23,14 @@ namespace Harmont.AI
         [Tooltip("Secondes sans voir le joueur avant de passer en alerte à sa dernière position.")]
         [Min(0f)] public float loseSightDelay = 3f;
 
+        [Header("Combat : couverture")]
+        [Tooltip("Trajet maximal (m) vers une couverture (CoverPoint) ; 0 : il n'en cherche pas.")]
+        [Min(0f)] public float coverSearchDistance = 12f;
+        [Tooltip("Secondes à l'abri entre deux sorties.")]
+        [Min(0f)] public float coverHideDuration = 2f;
+        [Tooltip("Secondes à découvert, le temps de tirer.")]
+        [Min(0f)] public float coverExposeDuration = 2.5f;
+
         [Header("Combat : cri")]
         [Tooltip("Cri poussé à chaque entrée en combat (vide : son provisoire).")]
         public AudioClip shoutClip;

@@ -66,6 +66,9 @@ namespace Harmont.AI
         /// <summary>Éclairage du joueur à la dernière vue, hors lampe : 0 dans le noir, 1 en pleine lumière.</summary>
         public float PlayerLight { get; private set; }
 
+        /// <summary>Layers qui coupent la vue.</summary>
+        public LayerMask Occluders => config.occluders;
+
         void Awake()
         {
             if (config != null && eyes != null) return;

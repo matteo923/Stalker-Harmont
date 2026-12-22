@@ -33,7 +33,9 @@ namespace Harmont.AI
     /// connue ; il fouille les alentours, puis reprend sa ronde au point interrompu. Tout nouvel indice le redirige.
     /// Combat : joueur détecté et en vue. Il crie, puis tire coup par coup en gardant ses distances ; la dispersion et
     /// le retard de sa visée laissent une chance à qui bouge. Joueur perdu de vue, il tient l'endroit en joue, puis
-    /// passe en Alert. Mort (<see cref="NPCHealth"/>), il n'agit plus.
+    /// passe en Alert. Une couverture libre à portée (<see cref="CoverPoint"/>) qui le cache du joueur prime sur les
+    /// distances : il y court, s'y abrite, en sort d'un pas de côté pour tirer, y revient, et la quitte dès qu'elle ne
+    /// le cache plus. Mort (<see cref="NPCHealth"/>), il n'agit plus.
     /// </summary>
     [RequireComponent(typeof(NPCLocomotion), typeof(NPCPerception))]
     public sealed class HostileStalkerAI : MonoBehaviour
@@ -56,7 +58,19 @@ namespace Harmont.AI
         const float MinRetreatGain = 0.5f;
         static readonly float[] RetreatAngles = { 0f, 40f, -40f, 80f, -80f };
 
+        /// <summary>Hauteurs (m) des yeux du joueur et de ceux du PNJ, debout.</summary>
+        const float EyeHeight = 1.65f;
+        /// <summary>Couverture plus loin que cela (m) : il y court, sinon il s'y replie en visant.</summary>
+        const float RunToCoverDistance = 3f;
+        /// <summary>Attente (s) avant de chercher une autre couverture quand le trajet vers la précédente a échoué.</summary>
+        const float CoverRetryDelay = 3f;
+        /// <summary>Part aléatoire des temps passés à l'abri et à découvert.</summary>
+        const float CoverJitter = 0.25f;
+
         enum Spacing { Hold, Approach, Retreat }
+
+        /// <summary>None : à découvert, sans couverture. Reach : en route vers elle. Hide : à l'abri. StepOut : pas de côté. Expose : à découvert pour tirer.</summary>
+        enum CoverPhase { None, Reach, Hide, StepOut, Expose }
 
         [SerializeField] HostileStalkerConfig config;
         [Tooltip("Points de la ronde, dans l'ordre. Positions relevées au réveil.")]
@@ -80,6 +94,11 @@ namespace Harmont.AI
         Spacing _spacing;
         Vector3 _targetPosition, _aimPoint, _pathTarget; // joueur (pieds), point visé en retard sur lui, joueur au dernier trajet
         float _loseSightTime, _nextShotTime, _nextPathTime;
+        CoverPoint _cover;
+        CoverPhase _coverPhase;
+        bool _runToCover, _seenFromCover;
+        float _nextCoverCheck, _coverPhaseEnd;
+        NavMeshPath _coverPath;
 
         /// <summary>Levé au cri d'entrée en combat.</summary>
         public event Action Shouted;
@@ -91,6 +110,10 @@ namespace Harmont.AI
         public int PatrolIndex { get; private set; }
         /// <summary>Position de l'indice suivi en Alert.</summary>
         public Vector3 AlertPosition { get; private set; }
+        /// <summary>Couverture réservée en combat ; null s'il se bat sans.</summary>
+        public CoverPoint Cover => _cover;
+        /// <summary>Vrai s'il est arrivé à sa couverture et s'y cache.</summary>
+        public bool IsInCover => _coverPhase == CoverPhase.Hide;
 
         void Awake()
         {
@@ -98,6 +121,7 @@ namespace Harmont.AI
             _perception = GetComponent<NPCPerception>();
             _health = GetComponent<NPCHealth>();
             _weapon = GetComponent<NPCWeapon>();
+            _coverPath = new NavMeshPath();
             SetPatrol(patrolPoints);
             if (config != null && config.weapon != null && voice != null) return;
             Debug.LogError("[HostileStalkerAI] Réglages, arme ou voix manquants.", this);
@@ -107,6 +131,7 @@ namespace Harmont.AI
         void OnDisable()
         {
             _locomotion.StopAiming();
+            LeaveCover();
             ResumePatrol();
         }
 
@@ -247,6 +272,7 @@ namespace Harmont.AI
             State = HostileStalkerState.Combat;
             StopTravel();
             _spacing = Spacing.Hold;
+            _nextCoverCheck = 0f;
             _aimPoint = _perception.LastSeenBodyPoint;
             _nextShotTime = Time.time + config.shoutToShotDelay;
             voice.PlayOneShot(config.shoutClip != null ? config.shoutClip : PlaceholderAudio.Get(PlaceholderSound.Shout));
@@ -261,11 +287,17 @@ namespace Harmont.AI
                 _targetPosition = _perception.LastSeenPosition.Value;
                 _loseSightTime = Time.time + config.loseSightDelay;
             }
+            else if (_coverPhase is not (CoverPhase.None or CoverPhase.Expose))
+            {
+                // Il se cache de lui-même : le joueur n'est perdu que s'il reste introuvable une fois à découvert.
+                _loseSightTime = Time.time + config.loseSightDelay;
+            }
             else if (Time.time >= _loseSightTime)
             {
                 // Indices antérieurs périmés ; un bruit entendu depuis le redirigera.
                 _clueTime = Mathf.Max(_clueTime, _perception.LastSeenTime);
                 _locomotion.StopAiming();
+                LeaveCover();
                 Investigate(_targetPosition);
                 return;
             }
@@ -273,9 +305,144 @@ namespace Harmont.AI
             Vector3 offset = _targetPosition - transform.position;
             offset.y = 0f;
             float distance = offset.magnitude;
-            KeepDistance(distance, visible);
+            UpdateCover(visible);
+            if (_coverPhase == CoverPhase.None) KeepDistance(distance, visible);
             Aim(distance);
-            if (visible && _locomotion.IsAiming && distance <= config.maxCombatDistance && Time.time >= _nextShotTime) Fire();
+            bool canFire = _coverPhase is CoverPhase.None or CoverPhase.Expose; // sinon le mur prendrait les balles
+            if (canFire && visible && _locomotion.IsAiming && distance <= config.maxCombatDistance && Time.time >= _nextShotTime) Fire();
+        }
+
+        /// <summary>Choisit une couverture, puis alterne abri et sortie tant qu'elle le cache du joueur.</summary>
+        void UpdateCover(bool visible)
+        {
+            if (_coverPhase != CoverPhase.None && _cover == null) LeaveCover(); // détruite
+            if (Time.time >= _nextCoverCheck)
+            {
+                _nextCoverCheck = Time.time + RepathInterval;
+                if (_coverPhase != CoverPhase.None && !IsUsable(_cover, DistanceMargin)) LeaveCover();
+                if (_coverPhase == CoverPhase.None && visible) TakeCover();
+            }
+
+            switch (_coverPhase)
+            {
+                case CoverPhase.Reach:
+                    if (IsEnRoute()) return;
+                    if (_locomotion.HasArrived) BeginCoverPhase(CoverPhase.Hide, config.coverHideDuration);
+                    else AbandonCover();
+                    break;
+                case CoverPhase.Hide:
+                    if (Time.time < _coverPhaseEnd) return;
+                    if (!TryGetPeek(_cover, out Vector3 peek) || !Travel(peek))
+                    {
+                        AbandonCover();
+                        return;
+                    }
+                    _coverPhase = CoverPhase.StepOut;
+                    _seenFromCover = false;
+                    _nextShotTime = Mathf.Max(_nextShotTime, Time.time + config.aimTime);
+                    break;
+                case CoverPhase.StepOut:
+                    _seenFromCover |= visible;
+                    if (IsEnRoute()) return;
+                    if (_locomotion.HasArrived) BeginCoverPhase(CoverPhase.Expose, config.coverExposeDuration);
+                    else AbandonCover();
+                    break;
+                case CoverPhase.Expose:
+                    _seenFromCover |= visible;
+                    if (Time.time < _coverPhaseEnd) return;
+                    // Joueur parti : inutile de se recacher, il le guette puis passe en alerte.
+                    if (_seenFromCover) ReturnToCover();
+                    else LeaveCover();
+                    break;
+            }
+        }
+
+        void BeginCoverPhase(CoverPhase phase, float duration)
+        {
+            _runToCover = false; // la suite se fait en visant
+            _coverPhase = phase;
+            _coverPhaseEnd = Time.time + duration * (1f + Random.Range(-CoverJitter, CoverJitter));
+        }
+
+        /// <summary>Réserve la couverture utilisable au trajet le plus court, et part vers elle.</summary>
+        void TakeCover()
+        {
+            CoverPoint best = null;
+            float shortest = config.coverSearchDistance;
+            Vector3 fromTarget = transform.position - _targetPosition;
+            foreach (CoverPoint cover in CoverPoint.All)
+            {
+                // Le vol d'oiseau, moins coûteux que le reste, écarte d'abord les trop lointaines ; jamais au-delà du joueur.
+                if (!cover.IsFreeFor(this) || Vector3.Distance(transform.position, cover.transform.position) >= shortest
+                    || Vector3.Dot(fromTarget, cover.transform.position - _targetPosition) <= 0f
+                    || !IsUsable(cover, 0f)) continue;
+                float length = PathLength(cover.transform.position);
+                if (length >= shortest) continue;
+                shortest = length;
+                best = cover;
+            }
+            if (best == null || !best.TryClaim(this)) return;
+            _cover = best;
+            _spacing = Spacing.Hold;
+            _runToCover = shortest > RunToCoverDistance;
+            ReturnToCover();
+        }
+
+        void ReturnToCover()
+        {
+            StopTravel();
+            _coverPhase = CoverPhase.Reach;
+            if (!Travel(_cover.transform.position)) AbandonCover();
+        }
+
+        void LeaveCover()
+        {
+            if (_coverPhase == CoverPhase.None) return;
+            if (_cover != null) _cover.Release(this);
+            _cover = null;
+            _coverPhase = CoverPhase.None;
+            _runToCover = false;
+            StopTravel();
+        }
+
+        /// <summary>Quitte une couverture inaccessible, sans la reprendre aussitôt.</summary>
+        void AbandonCover()
+        {
+            LeaveCover();
+            _nextCoverCheck = Time.time + CoverRetryDelay;
+        }
+
+        /// <summary>Vrai si la couverture cache du joueur, à distance de combat, et permet de se découvrir pour lui tirer dessus.</summary>
+        bool IsUsable(CoverPoint cover, float margin)
+        {
+            Vector3 offset = cover.transform.position - _targetPosition;
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            return cover.IsFreeFor(this)
+                && distance >= config.minCombatDistance - margin && distance <= config.maxCombatDistance
+                && cover.Hides(_targetPosition + Vector3.up * EyeHeight, _perception.Occluders)
+                && TryGetPeek(cover, out _);
+        }
+
+        /// <summary>Endroit où se découvrir, à portée de tir du joueur.</summary>
+        bool TryGetPeek(CoverPoint cover, out Vector3 peek)
+        {
+            if (!cover.TryGetPeek(_perception.LastSeenBodyPoint, EyeHeight, ShotHeight, _perception.Occluders, out peek))
+                return false;
+            Vector3 offset = peek - _targetPosition;
+            offset.y = 0f;
+            return offset.magnitude <= config.maxCombatDistance;
+        }
+
+        /// <summary>Longueur du trajet à pied ; infinie si la destination est hors d'atteinte.</summary>
+        float PathLength(Vector3 destination)
+        {
+            if (!NavMesh.CalculatePath(transform.position, destination, NavMesh.AllAreas, _coverPath)
+                || _coverPath.status != NavMeshPathStatus.PathComplete) return float.PositiveInfinity;
+            Vector3[] corners = _coverPath.corners;
+            float length = 0f;
+            for (int i = 1; i < corners.Length; i++) length += Vector3.Distance(corners[i - 1], corners[i]);
+            return length;
         }
 
         /// <summary>Reste entre les distances minimale et maximale : approche jusqu'au milieu, ou recule en visant.</summary>
@@ -328,14 +495,15 @@ namespace Harmont.AI
             return position != from;
         }
 
-        /// <summary>Tient le joueur en joue, avec un retard ; trop loin, il baisse l'arme pour courir vers lui.</summary>
+        /// <summary>Tient le joueur en joue, avec un retard ; trop loin de lui ou de sa couverture, il baisse l'arme pour courir.</summary>
         void Aim(float distance)
         {
             float follow = config.aimLag > 0f ? 1f - Mathf.Exp(-Time.deltaTime / config.aimLag) : 1f;
             _aimPoint = Vector3.Lerp(_aimPoint, _perception.LastSeenBodyPoint, follow);
 
             bool wasAiming = _locomotion.IsAiming;
-            if (distance > config.maxCombatDistance + (wasAiming ? DistanceMargin : 0f))
+            if (_runToCover && _coverPhase == CoverPhase.Reach
+                || distance > config.maxCombatDistance + (wasAiming ? DistanceMargin : 0f))
             {
                 _locomotion.StopAiming();
                 _locomotion.Gait = NPCGait.Run;
@@ -410,7 +578,7 @@ namespace Harmont.AI
         }
 
 #if UNITY_EDITOR
-        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta ; en combat, ligne de visée et distances gardées en rouge.</summary>
+        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta ; en combat, ligne de visée et distances gardées en rouge, couverture prise en cyan.</summary>
         void OnDrawGizmosSelected()
         {
             Vector3[] route = Application.isPlaying
@@ -430,6 +598,11 @@ namespace Harmont.AI
                 UnityEditor.Handles.color = Color.red;
                 UnityEditor.Handles.DrawWireDisc(_targetPosition, Vector3.up, config.minCombatDistance);
                 UnityEditor.Handles.DrawWireDisc(_targetPosition, Vector3.up, config.maxCombatDistance);
+            }
+            if (_cover != null)
+            {
+                Gizmos.color = Color.cyan;
+                Gizmos.DrawLine(transform.position, _cover.transform.position);
             }
             if (State != HostileStalkerState.Alert) return;
             Gizmos.color = Color.magenta;

@@ -12,6 +12,7 @@ namespace Harmont.Audio
         Heartbeat,
         Static,
         Drone,
+        Shout,
     }
 
     /// <summary>
@@ -50,6 +51,7 @@ namespace Harmont.Audio
                 PlaceholderSound.Heartbeat => Heartbeat(),
                 PlaceholderSound.Static => Static(),
                 PlaceholderSound.Drone => Drone(),
+                PlaceholderSound.Shout => Shout(),
                 _ => new float[1],
             };
 
@@ -197,6 +199,39 @@ namespace Harmont.Audio
             return Normalize(data, 0.8f);
         }
 
+        // Cri d'homme bref (« Hé ! ») : source glottale qui monte puis retombe, deux formants, souffle rauque.
+        static float[] Shout()
+        {
+            const float length = 0.6f;
+            var data = Buffer(length);
+            var rng = new System.Random(53);
+            float phase = 0f;
+            float a1 = 0f, a2 = 0f, b1 = 0f, b2 = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = t / length;
+                phase = Mathf.Repeat(phase + (190f + 90f * Mathf.Sin(Mathf.PI * Mathf.Sqrt(u))) / SampleRate, 1f);
+                float source = 1f - 2f * phase + Noise(rng) * 0.35f;
+                float v = Resonate(source, Mathf.Lerp(480f, 650f, u), 90f, ref a1, ref a2)
+                        + 0.7f * Resonate(source, Mathf.Lerp(1900f, 1500f, u), 140f, ref b1, ref b2);
+                float envelope = Mathf.Clamp01(t / 0.03f) * Mathf.Clamp01((length - t) / 0.25f);
+                data[i] = (float)System.Math.Tanh(v * 1.5f) * envelope;
+            }
+            return Normalize(data, 0.9f);
+        }
+
+        /// <summary>Filtre résonant à deux pôles, gain proche de 1 à la fréquence centrale (Hz).</summary>
+        static float Resonate(float input, float frequency, float bandwidth, ref float y1, ref float y2)
+        {
+            float r = Mathf.Exp(-Mathf.PI * bandwidth / SampleRate);
+            float w = TwoPi * frequency / SampleRate;
+            float y = (1f - r) * 2f * Mathf.Sin(w) * input + 2f * r * Mathf.Cos(w) * y1 - r * r * y2;
+            y2 = y1;
+            y1 = y;
+            return y;
+        }
+
         static float[] Buffer(float seconds) => new float[Mathf.CeilToInt(seconds * SampleRate)];
 
         static float Noise(System.Random rng) => (float)(rng.NextDouble() * 2.0 - 1.0);
@@ -234,11 +269,15 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Drone")]
         static void TestDrone() => Play2D(PlaceholderSound.Drone);
 
+        [UnityEditor.MenuItem(MenuRoot + "Shout")]
+        static void TestShout() => Play2D(PlaceholderSound.Shout);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
         [UnityEditor.MenuItem(MenuRoot + "Static", true)]
         [UnityEditor.MenuItem(MenuRoot + "Drone", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Shout", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

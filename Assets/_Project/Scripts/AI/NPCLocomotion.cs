@@ -18,8 +18,9 @@ namespace Harmont.AI
     /// (<see cref="PlayerAnimator"/> : position dans le blend tree et cadence). Hors visée, le PNJ regarde son chemin et
     /// ralentit, voire pivote sur place, tant qu'il ne lui fait pas face. En visée, la couche UpperBody tient la pose de
     /// visée ; les jambes marchent droit devant, de côté ou à reculons, jamais en diagonale (le mélange des clips y fait
-    /// glisser les pieds), et le buste pivote du reste vers le point visé.
+    /// glisser les pieds), et le buste pivote du reste vers le point visé, que la tête regarde.
     /// </summary>
+    [DefaultExecutionOrder(-10)] // buste et tête en place avant que NPCPerception regarde
     [RequireComponent(typeof(NavMeshAgent))]
     public sealed class NPCLocomotion : MonoBehaviour
     {
@@ -33,6 +34,7 @@ namespace Harmont.AI
         static readonly int MoveSpeed = Animator.StringToHash("MoveSpeed");
         static readonly int AimParam = Animator.StringToHash("Aim");
         static readonly int WeaponParam = Animator.StringToHash("Weapon");
+        static readonly int FireParam = Animator.StringToHash("Fire");
 
         [SerializeField] NPCLocomotionConfig config;
         [SerializeField] Animator animator;
@@ -47,8 +49,11 @@ namespace Harmont.AI
         Vector2 _smoothed, _smoothVelocity;
         Vector3 _aimPoint;
         Transform _rightHand, _leftHand;
-        readonly Transform[] _torso = new Transform[2];
-        readonly Quaternion[] _torsoSource = new Quaternion[2], _torsoTwisted = new Quaternion[2];
+        /// <summary>Dos et poitrine, qui se partagent la torsion, puis tête.</summary>
+        readonly Transform[] _torso = new Transform[3];
+        readonly Quaternion[] _torsoSource = new Quaternion[3], _torsoTwisted = new Quaternion[3];
+        const int TwistedBones = 2, HeadIndex = 2;
+        Vector3 _headForward; // direction du visage dans le repère de l'os de la tête
         float _twist;
         int _strafeQuarter; // sens de marche en visée : quarts de tour depuis le point visé
         bool _strafing;
@@ -77,6 +82,9 @@ namespace Harmont.AI
             }
             _torso[0] = animator.GetBoneTransform(HumanBodyBones.Spine);
             _torso[1] = animator.GetBoneTransform(HumanBodyBones.Chest);
+            _torso[HeadIndex] = animator.GetBoneTransform(HumanBodyBones.Head);
+            // Au réveil, le modèle est en pose de liaison : le visage regarde droit devant.
+            _headForward = _torso[HeadIndex].InverseTransformDirection(transform.forward);
             _rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
             _leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             animator.applyRootMotion = false;
@@ -119,6 +127,12 @@ namespace Harmont.AI
         }
 
         public void StopAiming() => IsAiming = false;
+
+        /// <summary>Joue le geste de tir ; en visée seulement.</summary>
+        public void PlayFire()
+        {
+            if (IsAiming) animator.SetTrigger(FireParam);
+        }
 
         void Update()
         {
@@ -181,7 +195,7 @@ namespace Harmont.AI
 
         /// <summary>
         /// Après l'Animator : dos et poitrine tournés, à parts égales, pour que le fusil (main droite vers main gauche)
-        /// soit dans la direction du point visé, quelle que soit l'orientation du bassin dans le clip de marche.
+        /// soit dans la direction du point visé, quelle que soit l'orientation du bassin dans le clip de marche ; puis tête tournée vers ce point.
         /// </summary>
         void TwistTorso()
         {
@@ -199,12 +213,17 @@ namespace Harmont.AI
                 float twist = Mathf.Clamp(Vector3.SignedAngle(rifle, aim, Vector3.up), -MaxTwist, MaxTwist);
                 _twist = Mathf.MoveTowards(_twist, twist, 2f * config.turnSpeed * Time.deltaTime);
             }
-            Quaternion share = Quaternion.AngleAxis(_twist * _upperWeight / _torso.Length, Vector3.up);
-            for (int i = 0; i < _torso.Length; i++)
-            {
+            Quaternion share = Quaternion.AngleAxis(_twist * _upperWeight / TwistedBones, Vector3.up);
+            for (int i = 0; i < TwistedBones; i++)
                 _torso[i].rotation = share * _torso[i].rotation;
-                _torsoTwisted[i] = _torso[i].localRotation;
-            }
+
+            Transform head = _torso[HeadIndex];
+            Vector3 gaze = _aimPoint - head.position;
+            if (_upperWeight > 0f && gaze.sqrMagnitude > 0.01f)
+                head.rotation = Quaternion.Slerp(Quaternion.identity,
+                    Quaternion.FromToRotation(head.TransformDirection(_headForward), gaze), _upperWeight) * head.rotation;
+
+            for (int i = 0; i < _torso.Length; i++) _torsoTwisted[i] = _torso[i].localRotation;
         }
 
         void UpdateLocomotion()

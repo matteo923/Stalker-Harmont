@@ -281,7 +281,7 @@ namespace Harmont.Combat
         }
 
         /// <summary>Direction tirée uniformément dans le cône de demi-angle <paramref name="halfAngle"/> (degrés).</summary>
-        static Vector3 Spread(Vector3 forward, Vector3 up, float halfAngle)
+        public static Vector3 Spread(Vector3 forward, Vector3 up, float halfAngle)
         {
             if (halfAngle <= 0f) return forward;
             Vector3 axis = Vector3.Cross(forward, up);

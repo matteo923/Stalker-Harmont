@@ -1,4 +1,7 @@
 using System;
+using Harmont.Audio;
+using Harmont.Combat;
+using Harmont.Core;
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
@@ -10,6 +13,7 @@ namespace Harmont.AI
     {
         Patrol,
         Alert,
+        Combat,
     }
 
     /// <summary>Étape d'une ronde : où aller, et combien de temps y rester.</summary>
@@ -27,6 +31,9 @@ namespace Harmont.AI
     /// un passage bloqué ne l'arrête pas : il passe au suivant. Sans point de ronde, il ne donne aucun ordre.
     /// Alert : un bruit entendu ou le joueur détecté (<see cref="NPCPerception"/>) l'attire à la dernière position
     /// connue ; il fouille les alentours, puis reprend sa ronde au point interrompu. Tout nouvel indice le redirige.
+    /// Combat : joueur détecté et en vue. Il crie, puis tire coup par coup en gardant ses distances ; la dispersion et
+    /// le retard de sa visée laissent une chance à qui bouge. Joueur perdu de vue, il tient l'endroit en joue, puis
+    /// passe en Alert. Mort (<see cref="NPCHealth"/>), il n'agit plus.
     /// </summary>
     [RequireComponent(typeof(NPCLocomotion), typeof(NPCPerception))]
     public sealed class HostileStalkerAI : MonoBehaviour
@@ -40,13 +47,26 @@ namespace Harmont.AI
         const float SameSpotDistance = 0.5f;
         /// <summary>Écart (m) toléré entre un indice (bruit contre un mur, tir à hauteur d'épaule) et la NavMesh.</summary>
         const float NavMeshReach = 4f;
+        /// <summary>Hauteur (m) de départ des balles, à l'épaule : dans le corps, donc jamais derrière un mur collé.</summary>
+        const float ShotHeight = 1.4f;
+        /// <summary>Marge (m) des seuils de distance en combat, contre les allers-retours.</summary>
+        const float DistanceMargin = 1.5f;
+        const float RepathInterval = 0.5f;
+        /// <summary>Un recul qui éloigne de moins que cela (m) n'en vaut pas la peine : dos au mur, il tient sa place.</summary>
+        const float MinRetreatGain = 0.5f;
+        static readonly float[] RetreatAngles = { 0f, 40f, -40f, 80f, -80f };
+
+        enum Spacing { Hold, Approach, Retreat }
 
         [SerializeField] HostileStalkerConfig config;
         [Tooltip("Points de la ronde, dans l'ordre. Positions relevées au réveil.")]
         [SerializeField] PatrolPoint[] patrolPoints = Array.Empty<PatrolPoint>();
+        [Tooltip("Source du cri.")]
+        [SerializeField] AudioSource voice;
 
         NPCLocomotion _locomotion;
         NPCPerception _perception;
+        NPCHealth _health;
         Vector3[] _positions = Array.Empty<Vector3>(); // relevées : des points enfants du PNJ ne le suivent pas
         float[] _pauses = Array.Empty<float>();
         bool _travelling;
@@ -56,6 +76,14 @@ namespace Harmont.AI
         bool _searching;
         float _searchEnd;
         Vector3 _searchCenter;
+        Spacing _spacing;
+        Vector3 _targetPosition, _aimPoint, _pathTarget; // joueur (pieds), point visé en retard sur lui, joueur au dernier trajet
+        float _loseSightTime, _nextShotTime, _nextPathTime;
+
+        /// <summary>Levé au cri d'entrée en combat.</summary>
+        public event Action Shouted;
+        /// <summary>Levé à chaque coup tiré.</summary>
+        public event Action Fired;
 
         public HostileStalkerState State { get; private set; } = HostileStalkerState.Patrol;
         /// <summary>Indice du point de ronde visé, ou du prochain pendant une pause.</summary>
@@ -67,13 +95,18 @@ namespace Harmont.AI
         {
             _locomotion = GetComponent<NPCLocomotion>();
             _perception = GetComponent<NPCPerception>();
+            _health = GetComponent<NPCHealth>();
             SetPatrol(patrolPoints);
-            if (config != null) return;
-            Debug.LogError("[HostileStalkerAI] Réglages manquants.", this);
+            if (config != null && config.weapon != null && voice != null) return;
+            Debug.LogError("[HostileStalkerAI] Réglages, arme ou voix manquants.", this);
             enabled = false;
         }
 
-        void OnDisable() => ResumePatrol();
+        void OnDisable()
+        {
+            _locomotion.StopAiming();
+            ResumePatrol();
+        }
 
         /// <summary>
         /// Remplace la ronde et la commence à son premier point, après l'alerte en cours s'il y en a une ; les points
@@ -92,15 +125,23 @@ namespace Harmont.AI
         /// <summary>Abandonne le trajet en cours et repart vers le point de ronde visé.</summary>
         void ResumePatrol()
         {
-            if (_travelling) _locomotion.Stop();
-            _travelling = false;
+            StopTravel();
             _resumeTime = 0f;
             State = HostileStalkerState.Patrol;
         }
 
         void Update()
         {
-            if (TryGetClue(out Vector3 clue)) Investigate(clue);
+            if (_health != null && _health.IsDead)
+            {
+                enabled = false;
+                return;
+            }
+            if (State != HostileStalkerState.Combat)
+            {
+                if (_perception.HasDetectedPlayer && _perception.CanSeePlayer) EnterCombat();
+                else if (TryGetClue(out Vector3 clue)) Investigate(clue);
+            }
             switch (State)
             {
                 case HostileStalkerState.Patrol:
@@ -108,6 +149,9 @@ namespace Harmont.AI
                     break;
                 case HostileStalkerState.Alert:
                     UpdateAlert();
+                    break;
+                case HostileStalkerState.Combat:
+                    UpdateCombat();
                     break;
             }
         }
@@ -162,8 +206,8 @@ namespace Harmont.AI
             State = HostileStalkerState.Alert;
             AlertPosition = clue;
             _searching = false;
-            if (_travelling) _locomotion.Stop();
-            Travel(NavMesh.SamplePosition(clue, out NavMeshHit hit, NavMeshReach, NavMesh.AllAreas) ? hit.position : clue);
+            StopTravel();
+            Travel(OnNavMesh(clue));
         }
 
         void UpdateAlert()
@@ -196,6 +240,140 @@ namespace Harmont.AI
             if (!Travel(edge.position)) _resumeTime = Time.time + RetryDelay;
         }
 
+        void EnterCombat()
+        {
+            State = HostileStalkerState.Combat;
+            StopTravel();
+            _spacing = Spacing.Hold;
+            _aimPoint = _perception.LastSeenBodyPoint;
+            _nextShotTime = Time.time + config.shoutToShotDelay;
+            voice.PlayOneShot(config.shoutClip != null ? config.shoutClip : PlaceholderAudio.Get(PlaceholderSound.Shout));
+            Shouted?.Invoke();
+        }
+
+        void UpdateCombat()
+        {
+            bool visible = _perception.CanSeePlayer;
+            if (visible)
+            {
+                _targetPosition = _perception.LastSeenPosition.Value;
+                _loseSightTime = Time.time + config.loseSightDelay;
+            }
+            else if (Time.time >= _loseSightTime)
+            {
+                // Indices antérieurs périmés ; un bruit entendu depuis le redirigera.
+                _clueTime = Mathf.Max(_clueTime, _perception.LastSeenTime);
+                _locomotion.StopAiming();
+                Investigate(_targetPosition);
+                return;
+            }
+
+            Vector3 offset = _targetPosition - transform.position;
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            KeepDistance(distance, visible);
+            Aim(distance);
+            if (visible && _locomotion.IsAiming && distance <= config.maxCombatDistance && Time.time >= _nextShotTime) Fire();
+        }
+
+        /// <summary>Reste entre les distances minimale et maximale : approche jusqu'au milieu, ou recule en visant.</summary>
+        void KeepDistance(float distance, bool visible)
+        {
+            float min = config.minCombatDistance, max = config.maxCombatDistance;
+            Spacing previous = _spacing;
+            if (distance < min) _spacing = Spacing.Retreat;
+            else if (distance > max) _spacing = Spacing.Approach;
+            else if (_spacing == Spacing.Retreat && distance >= Mathf.Min(min + DistanceMargin, max)
+                || _spacing == Spacing.Approach && visible && distance <= (min + max) * 0.5f) _spacing = Spacing.Hold;
+
+            if (_spacing != previous)
+            {
+                StopTravel();
+                _nextPathTime = 0f;
+            }
+            if (_spacing == Spacing.Hold || Time.time < _nextPathTime) return;
+            bool targetMoved = (_targetPosition - _pathTarget).sqrMagnitude > 1f;
+            if (_travelling && _locomotion.IsMoving && !targetMoved) return;
+
+            _nextPathTime = Time.time + RepathInterval;
+            _pathTarget = _targetPosition;
+            if (_spacing == Spacing.Approach) Travel(OnNavMesh(_targetPosition));
+            else if (TryGetRetreat(out Vector3 retreat)) Travel(retreat);
+            else StopTravel();
+        }
+
+        /// <summary>Endroit en ligne droite, le plus loin possible du joueur, à l'opposé de lui ou de biais.</summary>
+        bool TryGetRetreat(out Vector3 position)
+        {
+            Vector3 from = transform.position, away = from - _targetPosition;
+            away.y = 0f;
+            float distance = away.magnitude;
+            away = distance > 0.01f ? away / distance : -transform.forward;
+            float step = config.minCombatDistance + 2f * DistanceMargin - distance;
+            float best = distance + MinRetreatGain;
+            position = from;
+            foreach (float angle in RetreatAngles)
+            {
+                NavMesh.Raycast(from, from + Quaternion.Euler(0f, angle, 0f) * away * step, out NavMeshHit edge,
+                    NavMesh.AllAreas);
+                Vector3 offset = edge.position - _targetPosition;
+                offset.y = 0f;
+                float reached = offset.magnitude;
+                if (!float.IsFinite(reached) || reached <= best) continue;
+                best = reached;
+                position = edge.position;
+            }
+            return position != from;
+        }
+
+        /// <summary>Tient le joueur en joue, avec un retard ; trop loin, il baisse l'arme pour courir vers lui.</summary>
+        void Aim(float distance)
+        {
+            float follow = config.aimLag > 0f ? 1f - Mathf.Exp(-Time.deltaTime / config.aimLag) : 1f;
+            _aimPoint = Vector3.Lerp(_aimPoint, _perception.LastSeenBodyPoint, follow);
+
+            bool wasAiming = _locomotion.IsAiming;
+            if (distance > config.maxCombatDistance + (wasAiming ? DistanceMargin : 0f))
+            {
+                _locomotion.StopAiming();
+                _locomotion.Gait = NPCGait.Run;
+                return;
+            }
+            if (!wasAiming) _nextShotTime = Mathf.Max(_nextShotTime, Time.time + config.aimTime);
+            _locomotion.AimAt(_aimPoint);
+        }
+
+        void Fire()
+        {
+            WeaponData weapon = config.weapon;
+            float rate = config.shotsPerMinute
+                * (weapon.Balance != null ? weapon.Balance.FireRateMultiplier(CombatSide.Enemy) : 1f);
+            float interval = 60f / rate * (1f + Random.Range(-config.shotIntervalJitter, config.shotIntervalJitter));
+            _nextShotTime = Time.time + Mathf.Max(interval, weapon.SecondsPerShotFor(CombatSide.Enemy));
+
+            Vector3 origin = transform.position + Vector3.up * ShotHeight;
+            Vector3 direction = WeaponController.Spread((_aimPoint - origin).normalized, Vector3.up, config.spreadDegrees);
+            if (gameObject.scene.GetPhysicsScene().Raycast(origin, direction, out RaycastHit hit, weapon.Range,
+                    config.shotMask, QueryTriggerInteraction.Ignore))
+                hit.collider.GetComponentInParent<IDamageable>()?.TakeDamage(
+                    new DamageInfo(weapon.DamageFor(CombatSide.Enemy), DamageType.Physical, gameObject, hit.point));
+
+            _clueTime = Time.time; // il entend son propre tir : pas un indice
+            EventBus.Publish(new GunshotFired(origin));
+            if (weapon.NoiseRadius > 0f) EventBus.Publish(new NoiseEmitted(origin, weapon.NoiseRadius));
+            _locomotion.PlayFire();
+            Fired?.Invoke();
+        }
+
+        static Vector3 OnNavMesh(Vector3 position) =>
+            NavMesh.SamplePosition(position, out NavMeshHit hit, NavMeshReach, NavMesh.AllAreas) ? hit.position : position;
+
+        void StopTravel()
+        {
+            if (_travelling) _locomotion.Stop();
+            _travelling = false;
+        }
+
         /// <summary>Part à pied ; faux si le trajet est impossible.</summary>
         bool Travel(Vector3 destination)
         {
@@ -226,7 +404,7 @@ namespace Harmont.AI
         }
 
 #if UNITY_EDITOR
-        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta.</summary>
+        /// <summary>Ronde du PNJ sélectionné : points reliés dans l'ordre, point visé en jaune ; en alerte, indice suivi en magenta ; en combat, ligne de visée et distances gardées en rouge.</summary>
         void OnDrawGizmosSelected()
         {
             Vector3[] route = Application.isPlaying
@@ -238,6 +416,14 @@ namespace Harmont.AI
                 Gizmos.DrawLine(route[i], route[(i + 1) % route.Length]);
                 if (Application.isPlaying && i == PatrolIndex) Gizmos.color = Color.yellow;
                 Gizmos.DrawWireSphere(route[i], 0.25f);
+            }
+            if (State == HostileStalkerState.Combat)
+            {
+                Gizmos.color = Color.red;
+                Gizmos.DrawLine(transform.position + Vector3.up * ShotHeight, _aimPoint);
+                UnityEditor.Handles.color = Color.red;
+                UnityEditor.Handles.DrawWireDisc(_targetPosition, Vector3.up, config.minCombatDistance);
+                UnityEditor.Handles.DrawWireDisc(_targetPosition, Vector3.up, config.maxCombatDistance);
             }
             if (State != HostileStalkerState.Alert) return;
             Gizmos.color = Color.magenta;

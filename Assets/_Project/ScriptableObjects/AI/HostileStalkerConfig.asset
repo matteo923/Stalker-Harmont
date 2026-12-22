@@ -15,3 +15,17 @@ MonoBehaviour:
   searchDuration: 10
   searchRadius: 3
   searchPause: 1
+  minCombatDistance: 6
+  maxCombatDistance: 15
+  loseSightDelay: 3
+  shoutClip: {fileID: 0}
+  shoutToShotDelay: 1.2
+  weapon: {fileID: 11400000, guid: c9d594a4e4008ca4198ac4d6c3ff81af, type: 2}
+  shotMask:
+    serializedVersion: 2
+    m_Bits: 17153
+  shotsPerMinute: 50
+  shotIntervalJitter: 0.25
+  spreadDegrees: 5
+  aimLag: 0.35
+  aimTime: 0.5

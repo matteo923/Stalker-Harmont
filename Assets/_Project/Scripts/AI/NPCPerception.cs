@@ -48,6 +48,8 @@ namespace Harmont.AI
         public bool HasDetectedPlayer { get; private set; }
         /// <summary>Dernière position (pieds) où le joueur a été en vue ; null s'il a été oublié ou jamais vu.</summary>
         public Vector3? LastSeenPosition { get; private set; }
+        /// <summary>Point du corps du joueur vu en dernier : le buste, sinon le premier point visible (tête, jambes).</summary>
+        public Vector3 LastSeenBodyPoint { get; private set; }
         /// <summary>Instant (Time.time) de <see cref="LastSeenPosition"/>.</summary>
         public float LastSeenTime { get; private set; }
         /// <summary>Origine du dernier bruit entendu ; null si rien entendu ou oublié.</summary>
@@ -100,6 +102,7 @@ namespace Harmont.AI
             if (CanSeePlayer)
             {
                 LastSeenPosition = _player.transform.position;
+                LastSeenBodyPoint = _bodyPoints[_pointSeen[ChestIndex] ? ChestIndex : System.Array.IndexOf(_pointSeen, true)];
                 LastSeenTime = Time.time;
                 Awareness = Mathf.Min(1f, Awareness + elapsed / DetectionTime());
                 if (Awareness >= 1f) HasDetectedPlayer = true;

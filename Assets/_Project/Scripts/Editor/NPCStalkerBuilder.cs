@@ -1,4 +1,5 @@
 using Harmont.AI;
+using Harmont.Combat;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -9,7 +10,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/NPC_Stalker.prefab : NavMeshAgent, NPCLocomotion, NPCHealth (capsule du corps, sphère de tête
-    /// sur l'os Head), NPCPerception (yeux sous l'os Head), HostileStalkerAI (ronde vide), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
+    /// sur l'os Head), NPCPerception (yeux sous l'os Head), HostileStalkerAI (ronde vide, voix 3D sous l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
     /// Réexécutable : écrase le prefab sans doublon, garde les réglages.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -24,8 +25,11 @@ namespace Harmont.Editor
         const string HealthConfigPath = ConfigFolder + "/NPCHealthConfig.asset";
         const string PerceptionConfigPath = ConfigFolder + "/NPCPerceptionConfig.asset";
         const string HostileConfigPath = ConfigFolder + "/HostileStalkerConfig.asset";
+        const string WeaponPath = "Assets/_Project/ScriptableObjects/Weapons/Weapon_AssaultRifle.asset";
         const string NpcLayer = "NPC";
         static readonly string[] OccluderLayers = { "Default", "Environment", "Interactable" }; // Interactable : portes
+
+        static readonly string[] ShotLayers = { "Default", "Environment", "Interactable", "Player" };
 
         const float Height = 1.8f;
         const float Radius = 0.3f;
@@ -61,6 +65,18 @@ namespace Harmont.Editor
             var perceptionConfig = LoadOrCreate<NPCPerceptionConfig>(PerceptionConfigPath,
                 c => c.occluders = LayerMask.GetMask(OccluderLayers));
             var hostileConfig = LoadOrCreate<HostileStalkerConfig>(HostileConfigPath);
+            if (hostileConfig.weapon == null)
+            {
+                hostileConfig.weapon = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponPath);
+                hostileConfig.shotMask = LayerMask.GetMask(ShotLayers);
+                EditorUtility.SetDirty(hostileConfig);
+                AssetDatabase.SaveAssetIfDirty(hostileConfig);
+            }
+            if (hostileConfig.weapon == null)
+            {
+                Debug.LogError($"[Harmont] Build NPC Stalker : {WeaponPath} manquant (Build Weapons).");
+                return;
+            }
 
             var root = new GameObject("NPC_Stalker");
             try
@@ -118,9 +134,20 @@ namespace Harmont.Editor
                 perceptionSo.FindProperty("eyes").objectReferenceValue = eyes;
                 perceptionSo.ApplyModifiedPropertiesWithoutUndo();
 
+                var voiceGo = new GameObject("Voice");
+                voiceGo.transform.SetParent(headBone, false);
+                voiceGo.transform.position = eyes.position;
+                var voice = voiceGo.AddComponent<AudioSource>();
+                voice.playOnAwake = false;
+                voice.spatialBlend = 1f;
+                voice.minDistance = 5f; // un cri porte
+                voice.maxDistance = 60f;
+                voice.dopplerLevel = 0f;
+
                 // Ronde vide : à remplir dans la scène.
                 var hostileSo = new SerializedObject(root.AddComponent<HostileStalkerAI>());
                 hostileSo.FindProperty("config").objectReferenceValue = hostileConfig;
+                hostileSo.FindProperty("voice").objectReferenceValue = voice;
                 hostileSo.ApplyModifiedPropertiesWithoutUndo();
 
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))

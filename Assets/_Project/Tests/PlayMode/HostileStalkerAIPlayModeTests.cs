@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Harmont.AI;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Player;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AI;
@@ -16,7 +17,8 @@ namespace Harmont.Tests
     /// <summary>
     /// Ronde du prefab NPC_Stalker sur une NavMesh cuite à l'exécution : points atteints dans l'ordre, en boucle, avec
     /// leur pause ; point hors d'atteinte ou passage bloqué sauté ; aucun ordre sans point de ronde.
-    /// Alerte : bruit ou joueur détecté, recherche de 10 s puis reprise de la ronde.
+    /// Alerte : bruit ou joueur perdu de vue, recherche de 10 s puis reprise de la ronde.
+    /// Combat : cri avant le premier tir, distances gardées, taux de coups au but selon que le joueur bouge ou non.
     /// </summary>
     public sealed class HostileStalkerAIPlayModeTests
     {
@@ -64,6 +66,7 @@ namespace Harmont.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            Time.timeScale = 1f;
             foreach (GameObject go in _objects) Object.Destroy(go);
             _objects.Clear();
             _navMesh.Remove();
@@ -201,7 +204,119 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator Alert_OnlyWhenPlayerDetected_GoesToLastSeenPosition()
+        public IEnumerator Combat_OnlyWhenPlayerDetected_ThenAlertWhereLastSeen()
+        {
+            var perception = _npc.GetComponent<NPCPerception>();
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 9f), 40f);
+
+            float limit = Time.time + 5f;
+            bool glimpsed = false;
+            while (!perception.HasDetectedPlayer && Time.time < limit)
+            {
+                glimpsed |= perception.CanSeePlayer;
+                Assert.AreEqual(HostileStalkerState.Patrol, _ai.State, "réagit avant la détection");
+                yield return null;
+            }
+            Assert.IsTrue(glimpsed, "joueur jamais entrevu avant la détection");
+            yield return null;
+            Assert.AreEqual(HostileStalkerState.Combat, _ai.State);
+            Vector3 seen = perception.LastSeenPosition.Value;
+            Object.Destroy(player);
+            yield return new WaitForSeconds(1f);
+            Assert.AreEqual(HostileStalkerState.Combat, _ai.State, "lâche prise aussitôt");
+            yield return new WaitForSeconds(3f);
+            Assert.AreEqual(HostileStalkerState.Alert, _ai.State);
+            Assert.IsFalse(_locomotion.IsAiming);
+            yield return WaitReached(seen, 15f);
+            Assert.AreEqual(HostileStalkerState.Alert, _ai.State);
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_ShoutPrecedesFirstShot_AndDeathStopsFire()
+        {
+            float shout = -1f, firstShot = -1f;
+            int shouts = 0, shots = 0;
+            _ai.Shouted += () => { shouts++; shout = Time.time; };
+            _ai.Fired += () => { if (shots++ == 0) firstShot = Time.time; };
+            SpawnPlayer(new Vector3(0f, 0f, 9f), 40f);
+
+            float limit = Time.time + 10f;
+            while (shots < 3 && Time.time < limit) yield return null;
+            Assert.AreEqual(3, shots, "ne tire pas");
+            Assert.AreEqual(1, shouts, "un seul cri par combat");
+            Assert.GreaterOrEqual(firstShot - shout, 1.2f, "tire trop tôt après le cri");
+            Assert.GreaterOrEqual(Time.time - firstShot, 1.7f, "cadence trop rapide");
+
+            _npc.GetComponent<NPCHealth>().TakeDamage(new DamageInfo(1000f, DamageType.Physical));
+            yield return new WaitForSeconds(2.5f);
+            Assert.AreEqual(3, shots, "tire encore, mort");
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_TooClose_BacksOff_WhileAiming()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 3f), 40f);
+            Time.timeScale = 2f;
+            yield return WaitDistance(player, 6f, 15f, 15f);
+            Assert.IsTrue(_locomotion.IsAiming, "ne vise plus en reculant");
+        }
+
+        [UnityTest]
+        public IEnumerator Combat_TooFar_ClosesIn_WithoutFiring()
+        {
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 21f), 60f);
+            float farthest = 0f;
+            int shots = 0;
+            _ai.Fired += () =>
+            {
+                shots++;
+                farthest = Mathf.Max(farthest, Vector3.Distance(_npc.transform.position, player.transform.position));
+            };
+            Time.timeScale = 2f;
+            yield return WaitDistance(player, 6f, 15f, 15f);
+            float limit = Time.time + 8f;
+            while (shots == 0 && Time.time < limit) yield return null;
+            Assert.Greater(shots, 0, "ne tire pas une fois à portée");
+            Assert.Less(farthest, 15.2f, "tire de trop loin");
+        }
+
+        /// <summary>Dangereux mais jouable : à 10 m, un joueur immobile est souvent touché, un joueur qui court rarement.</summary>
+        [UnityTest]
+        public IEnumerator Combat_StandingIsDangerous_RunningIsSafer()
+        {
+            const int Shots = 40;
+            Random.InitState(12);
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 60f);
+            var health = player.GetComponent<PlayerHealth>();
+            var body = player.GetComponent<CharacterController>();
+            int shots = 0, hits = 0;
+            _ai.Fired += () => shots++;
+            health.Changed += value => { if (value < health.Max) { hits++; health.Restore(health.Max); } };
+            Time.timeScale = 5f;
+
+            var rates = new float[2];
+            for (int phase = 0; phase < 2; phase++)
+            {
+                shots = hits = 0;
+                float side = 1f, limit = Time.time + 90f;
+                while (shots < Shots && Time.time < limit)
+                {
+                    yield return null;
+                    if (phase == 0) continue;
+                    float x = player.transform.position.x - Origin.x;
+                    if (x * side > 3f) side = -side;
+                    body.Move(new Vector3(side * 3.6f * Time.deltaTime, 0f, 0f));
+                }
+                Assert.AreEqual(Shots, shots, $"phase {phase} : tir interrompu");
+                rates[phase] = (float)hits / shots;
+            }
+            Debug.Log($"[Test] Coups au but à 10 m : immobile {rates[0]:P0}, en course {rates[1]:P0}.");
+            Assert.That(rates[0], Is.InRange(0.2f, 0.7f), "immobile");
+            Assert.Less(rates[1], rates[0] * 0.75f, "courir ne protège pas");
+        }
+
+        /// <summary>Joueur lampe allumée face au PNJ, sur un sol et une NavMesh carrés de <paramref name="size"/> m.</summary>
+        GameObject SpawnPlayer(Vector3 offset, float size)
         {
 #if UNITY_EDITOR
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPath);
@@ -209,31 +324,35 @@ namespace Harmont.Tests
             GameObject prefab = null;
 #endif
             Assert.IsNotNull(prefab, $"{PlayerPath} introuvable.");
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0),
+                new List<NavMeshBuildSource> { Floor(Vector3.zero, size) },
+                new Bounds(Origin, new Vector3(size, 10f, size)), Vector3.zero, Quaternion.identity);
+            _navMesh.Remove();
+            _navMesh = NavMesh.AddNavMeshData(data);
+            Assert.IsTrue(_npc.GetComponent<NavMeshAgent>().Warp(Origin));
+
             GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.transform.position = Origin + Vector3.down * 0.5f;
-            floor.transform.localScale = new Vector3(20f, 1f, 20f);
+            floor.transform.localScale = new Vector3(size, 1f, size);
             _objects.Add(floor);
             _npc.GetComponentInChildren<Animator>().cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            var perception = _npc.GetComponent<NPCPerception>();
-            GameObject player = Object.Instantiate(prefab, Origin + new Vector3(0f, 0f, 5f), Quaternion.identity);
+            GameObject player = Object.Instantiate(prefab, Origin + offset, Quaternion.identity);
             _objects.Add(player);
             player.GetComponentInChildren<Flashlight>().SetOn(true);
+            return player;
+        }
 
-            float limit = Time.time + 5f;
-            bool glimpsed = false;
-            while (!perception.HasDetectedPlayer && Time.time < limit)
+        IEnumerator WaitDistance(GameObject player, float min, float max, float timeout)
+        {
+            float limit = Time.time + timeout, distance;
+            do
             {
-                glimpsed |= perception.CanSeePlayer;
-                Assert.AreEqual(HostileStalkerState.Patrol, _ai.State, "alerté avant la détection");
                 yield return null;
+                distance = Vector3.Distance(_npc.transform.position, player.transform.position);
             }
-            Assert.IsTrue(glimpsed, "joueur jamais entrevu avant la détection");
-            yield return null;
-            Assert.AreEqual(HostileStalkerState.Alert, _ai.State);
-            Vector3 seen = perception.LastSeenPosition.Value;
-            Object.Destroy(player);
-            yield return WaitReached(seen, 10f);
-            Assert.AreEqual(HostileStalkerState.Alert, _ai.State);
+            while ((_ai.State != HostileStalkerState.Combat || distance < min || distance > max) && Time.time < limit);
+            Assert.AreEqual(HostileStalkerState.Combat, _ai.State);
+            Assert.That(distance, Is.InRange(min, max), "distance de combat non tenue");
         }
 
         IEnumerator WaitMoving(bool moving, float timeout)

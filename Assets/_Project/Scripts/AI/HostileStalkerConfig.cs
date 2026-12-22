@@ -1,3 +1,4 @@
+using Harmont.Combat;
 using UnityEngine;
 
 namespace Harmont.AI
@@ -13,5 +14,37 @@ namespace Harmont.AI
         [Min(0f)] public float searchRadius = 3f;
         [Tooltip("Secondes d'arrêt à chaque endroit fouillé.")]
         [Min(0f)] public float searchPause = 1f;
+
+        [Header("Combat : distance")]
+        [Tooltip("En dessous de cette distance (m) du joueur, il recule en visant.")]
+        [Min(0f)] public float minCombatDistance = 6f;
+        [Tooltip("Au-delà de cette distance (m) du joueur, il cesse de tirer et se rapproche.")]
+        [Min(0f)] public float maxCombatDistance = 15f;
+        [Tooltip("Secondes sans voir le joueur avant de passer en alerte à sa dernière position.")]
+        [Min(0f)] public float loseSightDelay = 3f;
+
+        [Header("Combat : cri")]
+        [Tooltip("Cri poussé à chaque entrée en combat (vide : son provisoire).")]
+        public AudioClip shoutClip;
+        [Tooltip("Secondes entre le cri et le premier tir possible.")]
+        [Min(0f)] public float shoutToShotDelay = 1.2f;
+
+        [Header("Combat : tir")]
+        [Tooltip("Arme : dégâts, portée, bruit et cadence maximale, équilibrés par CombatBalance (camp Enemy).")]
+        public WeaponData weapon;
+        [Tooltip("Layers arrêtant ses balles (Player compris, NPC exclu : ni lui ni ses alliés).")]
+        public LayerMask shotMask = ~0;
+        [Tooltip("Coups par minute, avant le multiplicateur de cadence de CombatBalance.")]
+        [Min(1f)] public float shotsPerMinute = 50f;
+        [Tooltip("Variation au hasard du délai entre deux coups (0,25 : ± 25 %).")]
+        [Range(0f, 0.9f)] public float shotIntervalJitter = 0.25f;
+        [Tooltip("Précision : demi-angle du cône de dispersion, en degrés (0 : parfaite).")]
+        [Range(0f, 45f)] public float spreadDegrees = 5f;
+        [Tooltip("Retard de la visée sur un joueur en mouvement (constante de temps, s) : courir fait manquer.")]
+        [Min(0f)] public float aimLag = 0.35f;
+        [Tooltip("Secondes de visée, arme épaulée, avant de pouvoir tirer.")]
+        [Min(0f)] public float aimTime = 0.5f;
+
+        void OnValidate() => maxCombatDistance = Mathf.Max(maxCombatDistance, minCombatDistance);
     }
 }

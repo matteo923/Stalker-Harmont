@@ -30,7 +30,7 @@ namespace Harmont.AI
         [Min(0f)] public float shoutToShotDelay = 1.2f;
 
         [Header("Combat : tir")]
-        [Tooltip("Arme : dégâts, portée, bruit et cadence maximale, équilibrés par CombatBalance (camp Enemy).")]
+        [Tooltip("Arme : dégâts, portée, bruit, son et cadence maximale, équilibrés par CombatBalance (camp Enemy).")]
         public WeaponData weapon;
         [Tooltip("Layers arrêtant ses balles (Player compris, NPC exclu : ni lui ni ses alliés).")]
         public LayerMask shotMask = ~0;
@@ -39,7 +39,7 @@ namespace Harmont.AI
         [Tooltip("Variation au hasard du délai entre deux coups (0,25 : ± 25 %).")]
         [Range(0f, 0.9f)] public float shotIntervalJitter = 0.25f;
         [Tooltip("Précision : demi-angle du cône de dispersion, en degrés (0 : parfaite).")]
-        [Range(0f, 45f)] public float spreadDegrees = 5f;
+        [Range(0f, 45f)] public float spreadDegrees = 4f;
         [Tooltip("Retard de la visée sur un joueur en mouvement (constante de temps, s) : courir fait manquer.")]
         [Min(0f)] public float aimLag = 0.35f;
         [Tooltip("Secondes de visée, arme épaulée, avant de pouvoir tirer.")]

@@ -26,6 +26,6 @@ MonoBehaviour:
     m_Bits: 17153
   shotsPerMinute: 50
   shotIntervalJitter: 0.25
-  spreadDegrees: 5
+  spreadDegrees: 4
   aimLag: 0.35
   aimTime: 0.5

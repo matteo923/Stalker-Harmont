@@ -47,7 +47,7 @@ namespace Harmont.Editor
         const float HandForward = 0.45f;
         const float MuzzleForward = 0.25f;
         const string PistolModelPath = "Assets/_Project/Art/Models/Weapons/SM_Weapon_Pistol.fbx";
-        const string RifleModelPath = "Assets/_Project/Art/Models/Weapons/SM_Weapon_AssaultRifle.fbx";
+        internal const string RifleModelPath = "Assets/_Project/Art/Models/Weapons/SM_Weapon_AssaultRifle.fbx";
         const string WeaponMaterialPath = "Assets/_Project/Art/Materials/M_Weapon.mat";
         const string RetroLitShader = "Harmont/RetroLit";
 
@@ -290,6 +290,9 @@ namespace Harmont.Editor
                 ("weapon", weaponController),
                 ("config", ShotEffectsBuilder.Build()));
 
+            // Son de tir ; volume réduit : la bouche est près de l'oreille et une rafale superpose ses coups.
+            SetReferences(AddShotAudio(muzzle, 0.6f), ("weapon", weaponController));
+
             // Modèles d'armes (gen_weapons.py) dans la main droite ; seul celui de l'arme en main est affiché.
             var weaponModels = root.AddComponent<WeaponModels>();
             // Canon aligné sur le point visé et main gauche sur l'arme, après l'Animator.
@@ -503,8 +506,21 @@ namespace Harmont.Editor
             rigSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>Son de tir 3D à la bouche d'une arme (joueur et PNJ).</summary>
+        internal static ShotAudio AddShotAudio(Transform muzzle, float volume)
+        {
+            var source = muzzle.gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 1f;
+            source.volume = volume;
+            source.minDistance = 8f; // un coup de feu porte plus loin qu'un cri
+            source.maxDistance = 150f;
+            source.dopplerLevel = 0f;
+            return muzzle.gameObject.AddComponent<ShotAudio>();
+        }
+
         /// <summary>Bout du canon dans le repère du modèle : centre des sommets les plus avancés.</summary>
-        static Vector3 MuzzleOf(GameObject model)
+        internal static Vector3 MuzzleOf(GameObject model)
         {
             var points = model.GetComponentsInChildren<MeshFilter>(true).SelectMany(f => f.sharedMesh.vertices
                 .Select(v => model.transform.InverseTransformPoint(f.transform.TransformPoint(v)))).ToArray();
@@ -525,7 +541,7 @@ namespace Harmont.Editor
         /// AC_Player) : canon à l'horizontale dans la direction de la main droite vers la
         /// main gauche (garde-main), dessus vers le haut. Faux si l'état ou les os manquent.
         /// </summary>
-        static bool TryRifleClipGrip(Animator animator, out Quaternion localRotation)
+        internal static bool TryRifleClipGrip(Animator animator, out Quaternion localRotation)
         {
             localRotation = Quaternion.identity;
             var controller = animator.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
@@ -564,7 +580,7 @@ namespace Harmont.Editor
             }
         }
 
-        static Transform FindBone(Animator animator, HumanBodyBones bone)
+        internal static Transform FindBone(Animator animator, HumanBodyBones bone)
         {
             Transform t = animator.GetBoneTransform(bone);
             if (t != null) return t;
@@ -574,7 +590,7 @@ namespace Harmont.Editor
             return null;
         }
 
-        static Material LoadOrUpdateWeaponMaterial()
+        internal static Material LoadOrUpdateWeaponMaterial()
         {
             var shader = Shader.Find(RetroLitShader);
             var material = AssetDatabase.LoadAssetAtPath<Material>(WeaponMaterialPath);

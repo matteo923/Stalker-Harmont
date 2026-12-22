@@ -1,14 +1,15 @@
+using Harmont.Audio;
 using Harmont.Core;
 using UnityEngine;
 
 namespace Harmont.Combat
 {
     /// <summary>
-    /// Effets visuels du tir d'un <see cref="WeaponController"/>, tous réutilisés (aucune instanciation par coup) :
+    /// Effets du tir d'un <see cref="WeaponController"/>, tous réutilisés (aucune instanciation par coup) :
     /// flash de bouche (une particule additive et une lumière ponctuelle brèves à la bouche), étincelles (particules
     /// d'un système unique émises dans l'hémisphère de la normale à chaque impact) et marques d'impact (quads en
     /// anneau de <see cref="ShotEffectsConfig.decalPoolSize"/>, la plus ancienne reprise). Pas de marque sur un corps
-    /// mobile (Rigidbody) ni sur un IDamageable : elle n'y resterait pas collée. Réglages : <see cref="ShotEffectsConfig"/>.
+    /// mobile (Rigidbody) ni sur un IDamageable : elle n'y resterait pas collée. Son 3D au point touché (sources en anneau aussi). Réglages : <see cref="ShotEffectsConfig"/>.
     /// </summary>
     public sealed class ShotEffects : MonoBehaviour
     {
@@ -24,11 +25,15 @@ namespace Harmont.Combat
         Transform[] _decals;
         int _nextDecal;
         int _activeDecals;
+        AudioSource[] _impactSources;
+        int _nextImpactSource;
 
         /// <summary>Marques d'impact posées (au plus la taille du pool).</summary>
         public int ActiveDecalCount => _activeDecals;
         /// <summary>Vrai tant que le flash de bouche est visible.</summary>
         public bool IsFlashing => _flashLight != null && _flashLight.enabled;
+        /// <summary>Vrai tant qu'un son d'impact joue.</summary>
+        public bool IsImpactPlaying => _impactSources != null && System.Array.Exists(_impactSources, s => s.isPlaying);
         /// <summary>Particules d'étincelles vivantes.</summary>
         public int SparkCount => _sparks != null ? _sparks.particleCount : 0;
 
@@ -48,7 +53,7 @@ namespace Harmont.Combat
         {
             if (weapon == null) return;
             weapon.Fired += OnFired;
-            weapon.Impact += OnImpact;
+            weapon.Impact += PlayImpact;
         }
 
         void OnDisable()
@@ -56,7 +61,7 @@ namespace Harmont.Combat
             if (weapon != null)
             {
                 weapon.Fired -= OnFired;
-                weapon.Impact -= OnImpact;
+                weapon.Impact -= PlayImpact;
             }
             if (_flashLight != null) _flashLight.enabled = false;
         }
@@ -72,9 +77,12 @@ namespace Harmont.Combat
             if (_flashLight != null && _flashLight.enabled && Time.time >= _flashEndTime) _flashLight.enabled = false;
         }
 
-        void OnFired()
+        void OnFired() => PlayFlash(weapon.Muzzle, weapon.IsAutomatic);
+
+        /// <summary>Flash et lumière d'un coup à cette bouche, lumière atténuée (automaticLightFactor) si <paramref name="dimmed"/> ; appelé aussi par un tireur sans WeaponController (PNJ).</summary>
+        public void PlayFlash(Transform muzzle, bool dimmed)
         {
-            Transform muzzle = weapon.Muzzle;
+            if (_flash == null) return;
             _flash.transform.SetPositionAndRotation(muzzle.position, muzzle.rotation);
             _flash.Emit(new ParticleSystem.EmitParams
             {
@@ -87,14 +95,17 @@ namespace Harmont.Combat
             }, 1);
 
             _flashLight.transform.position = muzzle.position;
-            _flashLight.intensity = config.flashLightIntensity * (weapon.IsAutomatic ? config.automaticLightFactor : 1f);
+            _flashLight.intensity = config.flashLightIntensity * (dimmed ? config.automaticLightFactor : 1f);
             _flashLight.enabled = true;
             _flashEndTime = Time.time + config.flashDuration;
         }
 
-        void OnImpact(RaycastHit hit)
+        /// <summary>Étincelles, son, et marque si la surface est fixe, au point touché.</summary>
+        public void PlayImpact(RaycastHit hit)
         {
+            if (_sparks == null) return;
             EmitSparks(hit.point, hit.normal);
+            PlayImpactSound(hit.point);
             if (hit.rigidbody == null && hit.collider.GetComponentInParent<IDamageable>() == null)
                 PlaceDecal(hit.point, hit.normal);
         }
@@ -117,6 +128,16 @@ namespace Harmont.Combat
                 emit.startLifetime = Random.Range(config.sparkLifetime.x, config.sparkLifetime.y);
                 _sparks.Emit(emit, 1);
             }
+        }
+
+        void PlayImpactSound(Vector3 point)
+        {
+            AudioSource source = _impactSources[_nextImpactSource];
+            _nextImpactSource = (_nextImpactSource + 1) % _impactSources.Length;
+            source.transform.position = point;
+            source.clip = config.impactClip != null ? config.impactClip : PlaceholderAudio.Get(PlaceholderSound.BulletImpact);
+            source.pitch = 1f + Random.Range(-config.impactPitchJitter, config.impactPitchJitter);
+            source.Play();
         }
 
         void PlaceDecal(Vector3 point, Vector3 normal)
@@ -154,6 +175,21 @@ namespace Harmont.Combat
 
             _sparks = CreateParticles("ImpactSparks", config.sparkMaterial, config.maxSparks, config.sparkGravity,
                 ParticleSystemRenderMode.Stretch);
+
+            _impactSources = new AudioSource[Mathf.Max(1, config.impactSourcePoolSize)];
+            for (int i = 0; i < _impactSources.Length; i++)
+            {
+                var go = new GameObject($"ImpactSound_{i}");
+                go.transform.SetParent(_root.transform, false);
+                AudioSource source = go.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = 1f;
+                source.volume = config.impactVolume;
+                source.minDistance = config.impactMinDistance;
+                source.maxDistance = config.impactMaxDistance;
+                source.dopplerLevel = 0f;
+                _impactSources[i] = source;
+            }
 
             var decalRoot = new GameObject("ImpactDecals").transform;
             decalRoot.SetParent(_root.transform, false);

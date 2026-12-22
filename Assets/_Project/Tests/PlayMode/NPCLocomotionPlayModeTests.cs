@@ -38,8 +38,8 @@ namespace Harmont.Tests
             public readonly List<Vector3>[] positions = { new(), new() };
             public readonly List<Vector3> body = new();
             public readonly List<float> times = new();
-            public Transform rightHand, leftHand;
-            /// <summary>Écart horizontal (degrés) entre le fusil (main droite vers main gauche) et le point visé.</summary>
+            public Transform barrel;
+            /// <summary>Écart horizontal (degrés) entre le canon et le point visé.</summary>
             public readonly List<float> aimErrors = new();
             public Vector3? aim;
 
@@ -49,7 +49,7 @@ namespace Harmont.Tests
                 body.Add(transform.position);
                 if (aim.HasValue)
                 {
-                    Vector3 rifle = leftHand.position - rightHand.position, target = aim.Value - transform.position;
+                    Vector3 rifle = barrel.forward, target = aim.Value - barrel.position;
                     rifle.y = target.y = 0f;
                     aimErrors.Add(Vector3.Angle(rifle, target));
                 }
@@ -134,8 +134,7 @@ namespace Harmont.Tests
             {
                 _animator.GetBoneTransform(HumanBodyBones.LeftFoot), _animator.GetBoneTransform(HumanBodyBones.RightFoot),
             };
-            recorder.rightHand = _animator.GetBoneTransform(HumanBodyBones.RightHand);
-            recorder.leftHand = _animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            recorder.barrel = _npc.GetComponent<NPCWeapon>().Muzzle;
             if (aim.HasValue) recorder.aim = Origin + aim.Value;
             Assert.IsTrue(_locomotion.MoveTo(destination, gait), "trajet refusé");
             float limit = Time.time + 15f;
@@ -151,7 +150,7 @@ namespace Harmont.Tests
                 Assert.AreEqual(1f, _animator.GetLayerWeight(upper), 0.01f, "pose de visée absente");
                 Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(upper).IsName("RifleAim"), "état RifleAim attendu");
             }
-            else Assert.AreEqual(0f, _animator.GetLayerWeight(upper), 0.01f, "haut du corps en visée sans viser");
+            else Assert.IsTrue(_animator.GetCurrentAnimatorStateInfo(upper).IsName("RifleCarry"), "fusil non porté hors visée");
 
             yield return new WaitForSeconds(0.5f);
             int arrived = recorder.times.Count;

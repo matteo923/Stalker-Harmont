@@ -104,6 +104,8 @@ namespace Harmont.Tests
                 _balance.enemyDamageMultiplier = 7f;
                 target.Last = -1f;
                 Assert.IsTrue(weapon.TryFire(), "Le coup doit partir.");
+                Assert.IsTrue(_player.GetComponentInChildren<ShotAudio>().IsPlaying, "Tir du joueur muet (Build Player).");
+                Assert.IsTrue(_player.GetComponent<ShotEffects>().IsImpactPlaying, "Impact muet.");
                 Assert.AreEqual(pistol.Damage * multiplier, target.Last, 1e-3f, $"Multiplicateur {multiplier}.");
                 yield return new WaitForSeconds(pistol.SecondsPerShot + 0.05f);
             }

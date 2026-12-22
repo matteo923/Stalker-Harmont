@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Harmont.Combat
 {
-    /// <summary>Réglages des effets de tir : flash de bouche, étincelles et marques d'impact (ShotEffects).</summary>
+    /// <summary>Réglages des effets de tir : flash de bouche, étincelles, marques et son d'impact (ShotEffects).</summary>
     [CreateAssetMenu(menuName = "Harmont/Combat/Shot Effects", fileName = "ShotEffectsConfig")]
     public sealed class ShotEffectsConfig : ScriptableObject
     {
@@ -44,6 +44,19 @@ namespace Harmont.Combat
         public float decalOffset = 0.004f;
         [Min(1), Tooltip("Marques en pool : la plus ancienne est reprise au-delà.")]
         public int decalPoolSize = 64;
+
+        [Header("Son d'impact")]
+        [Tooltip("Son d'une balle qui touche (vide : son provisoire).")]
+        public AudioClip impactClip;
+        [Range(0f, 1f)] public float impactVolume = 0.7f;
+        [Range(0f, 0.5f), Tooltip("Variation au hasard de la hauteur d'un impact à l'autre.")]
+        public float impactPitchJitter = 0.15f;
+        [Min(0.1f), Tooltip("Distance de plein volume, en mètres.")]
+        public float impactMinDistance = 2f;
+        [Min(0.1f), Tooltip("Distance où l'atténuation s'arrête, en mètres.")]
+        public float impactMaxDistance = 40f;
+        [Min(1), Tooltip("Sources en pool : la plus ancienne est reprise au-delà.")]
+        public int impactSourcePoolSize = 6;
 
         void OnValidate()
         {

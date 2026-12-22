@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Harmont.AI;
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -24,6 +25,7 @@ namespace Harmont.Tests
     {
         const string PrefabPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string PlayerPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string ConfigPath = "Assets/_Project/ScriptableObjects/AI/HostileStalkerConfig.asset";
         const float Pause = 0.6f;
         const float SearchDuration = 10f;
         const float SearchRadius = 3f;
@@ -36,6 +38,8 @@ namespace Harmont.Tests
         GameObject _npc;
         HostileStalkerAI _ai;
         NPCLocomotion _locomotion;
+        HostileStalkerConfig _fastConfig; // asset à la cadence modifiée, à rétablir
+        float _shotsPerMinute;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -67,6 +71,8 @@ namespace Harmont.Tests
         public IEnumerator TearDown()
         {
             Time.timeScale = 1f;
+            if (_fastConfig != null) _fastConfig.shotsPerMinute = _shotsPerMinute;
+            _fastConfig = null;
             foreach (GameObject go in _objects) Object.Destroy(go);
             _objects.Clear();
             _navMesh.Remove();
@@ -253,6 +259,27 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Combat_Shot_FlashesAndSounds_BarrelOnPlayer()
+        {
+            var weapon = _npc.GetComponent<NPCWeapon>();
+            var effects = _npc.GetComponent<ShotEffects>();
+            Assert.IsNotNull(weapon, "NPCWeapon absent du prefab (Build NPC Stalker).");
+            Assert.IsNotEmpty(weapon.Muzzle.parent.GetComponentsInChildren<Renderer>(), "arme invisible");
+            GameObject player = SpawnPlayer(new Vector3(0f, 0f, 9f), 40f);
+            bool fired = false;
+            _ai.Fired += () => fired = true;
+            float limit = Time.time + 10f;
+            while (!fired && Time.time < limit) yield return null;
+            Assert.IsTrue(fired, "ne tire pas");
+            Assert.IsTrue(effects.IsFlashing, "pas de flash");
+            Assert.IsTrue(weapon.ShotAudio.IsPlaying, "pas de son");
+            Vector3 toPlayer = player.transform.position + Vector3.up * 1.2f - weapon.Muzzle.position;
+            float error = Vector3.Angle(weapon.Muzzle.forward, toPlayer);
+            Debug.Log($"[Test] Canon à {error:0.0}° du joueur.");
+            Assert.Less(error, 5f, "canon loin du joueur");
+        }
+
+        [UnityTest]
         public IEnumerator Combat_TooClose_BacksOff_WhileAiming()
         {
             GameObject player = SpawnPlayer(new Vector3(0f, 0f, 3f), 40f);
@@ -284,7 +311,11 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator Combat_StandingIsDangerous_RunningIsSafer()
         {
-            const int Shots = 40;
+            // Cadence accélérée : assez de tirs pour un taux fiable (± 7 points à 200 tirs, deux écarts types).
+            const int Shots = 200;
+            _fastConfig = AssetDatabase.LoadAssetAtPath<HostileStalkerConfig>(ConfigPath);
+            _shotsPerMinute = _fastConfig.shotsPerMinute;
+            _fastConfig.shotsPerMinute = 300f;
             Random.InitState(12);
             GameObject player = SpawnPlayer(new Vector3(0f, 0f, 10f), 60f);
             var health = player.GetComponent<PlayerHealth>();
@@ -311,6 +342,7 @@ namespace Harmont.Tests
                 rates[phase] = (float)hits / shots;
             }
             Debug.Log($"[Test] Coups au but à 10 m : immobile {rates[0]:P0}, en course {rates[1]:P0}.");
+            Assert.Greater(_npc.GetComponent<ShotEffects>().ActiveDecalCount, 0, "balles perdues sans impact");
             Assert.That(rates[0], Is.InRange(0.2f, 0.7f), "immobile");
             Assert.Less(rates[1], rates[0] * 0.75f, "courir ne protège pas");
         }

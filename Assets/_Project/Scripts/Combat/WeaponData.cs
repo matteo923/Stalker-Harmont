@@ -36,6 +36,8 @@ namespace Harmont.Combat
         float range = 50f;
         [SerializeField, Min(0f), Tooltip("Rayon où le coup de feu s'entend (NoiseEmitted), en mètres.")]
         float noiseRadius = 40f;
+        [SerializeField, Tooltip("Son d'un coup (vide : son provisoire).")]
+        AudioClip shotClip;
 
         [Header("Chargeur")]
         [SerializeField, Min(1), Tooltip("Coups par chargeur.")]
@@ -92,6 +94,8 @@ namespace Harmont.Combat
         public float Range => range;
         /// <summary>Rayon où le coup de feu s'entend, en mètres.</summary>
         public float NoiseRadius => noiseRadius;
+        /// <summary>Son d'un coup (null : provisoire, voir <see cref="ShotAudio"/>).</summary>
+        public AudioClip ShotClip => shotClip;
         public int MagazineSize => magazineSize;
         public float ReloadTime => reloadTime;
         public ItemData Ammo => ammo;

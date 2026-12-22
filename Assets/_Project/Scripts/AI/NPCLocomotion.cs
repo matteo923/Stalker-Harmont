@@ -45,7 +45,7 @@ namespace Harmont.AI
 
         NavMeshAgent _agent;
         int _upperLayer;
-        float _upperWeight;
+        float _aimWeight, _layerWeight;
         Vector2 _smoothed, _smoothVelocity;
         Vector3 _aimPoint;
         Transform _rightHand, _leftHand;
@@ -68,6 +68,12 @@ namespace Harmont.AI
         /// </summary>
         public bool HasArrived { get; private set; }
         public bool IsAiming { get; private set; }
+        /// <summary>Point visé au dernier <see cref="AimAt"/>.</summary>
+        public Vector3 AimPoint => _aimPoint;
+        /// <summary>Part de la visée dans la pose, 0 à 1 (fondu à l'entrée et à la sortie).</summary>
+        public float AimWeight => _aimWeight;
+        /// <summary>Vrai si le PNJ a une arme en main (<see cref="NPCWeapon"/>) : hors visée, il la porte au lieu de laisser pendre les bras.</summary>
+        public bool CarriesWeapon { get; set; }
         public Vector3 Velocity => _agent != null ? _agent.velocity : Vector3.zero;
 
         void Awake()
@@ -213,15 +219,15 @@ namespace Harmont.AI
                 float twist = Mathf.Clamp(Vector3.SignedAngle(rifle, aim, Vector3.up), -MaxTwist, MaxTwist);
                 _twist = Mathf.MoveTowards(_twist, twist, 2f * config.turnSpeed * Time.deltaTime);
             }
-            Quaternion share = Quaternion.AngleAxis(_twist * _upperWeight / TwistedBones, Vector3.up);
+            Quaternion share = Quaternion.AngleAxis(_twist * _aimWeight / TwistedBones, Vector3.up);
             for (int i = 0; i < TwistedBones; i++)
                 _torso[i].rotation = share * _torso[i].rotation;
 
             Transform head = _torso[HeadIndex];
             Vector3 gaze = _aimPoint - head.position;
-            if (_upperWeight > 0f && gaze.sqrMagnitude > 0.01f)
+            if (_aimWeight > 0f && gaze.sqrMagnitude > 0.01f)
                 head.rotation = Quaternion.Slerp(Quaternion.identity,
-                    Quaternion.FromToRotation(head.TransformDirection(_headForward), gaze), _upperWeight) * head.rotation;
+                    Quaternion.FromToRotation(head.TransformDirection(_headForward), gaze), _aimWeight) * head.rotation;
 
             for (int i = 0; i < _torso.Length; i++) _torsoTwisted[i] = _torso[i].localRotation;
         }
@@ -252,8 +258,10 @@ namespace Harmont.AI
         void UpdateAim()
         {
             animator.SetBool(AimParam, IsAiming);
-            _upperWeight = Mathf.MoveTowards(_upperWeight, IsAiming ? 1f : 0f, Time.deltaTime / config.aimBlendTime);
-            animator.SetLayerWeight(_upperLayer, _upperWeight);
+            float step = Time.deltaTime / config.aimBlendTime;
+            _aimWeight = Mathf.MoveTowards(_aimWeight, IsAiming ? 1f : 0f, step);
+            _layerWeight = Mathf.MoveTowards(_layerWeight, IsAiming || CarriesWeapon ? 1f : 0f, step);
+            animator.SetLayerWeight(_upperLayer, _layerWeight);
         }
     }
 }

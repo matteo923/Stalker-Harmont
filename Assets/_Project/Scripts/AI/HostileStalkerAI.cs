@@ -67,6 +67,7 @@ namespace Harmont.AI
         NPCLocomotion _locomotion;
         NPCPerception _perception;
         NPCHealth _health;
+        NPCWeapon _weapon;
         Vector3[] _positions = Array.Empty<Vector3>(); // relevées : des points enfants du PNJ ne le suivent pas
         float[] _pauses = Array.Empty<float>();
         bool _travelling;
@@ -96,6 +97,7 @@ namespace Harmont.AI
             _locomotion = GetComponent<NPCLocomotion>();
             _perception = GetComponent<NPCPerception>();
             _health = GetComponent<NPCHealth>();
+            _weapon = GetComponent<NPCWeapon>();
             SetPatrol(patrolPoints);
             if (config != null && config.weapon != null && voice != null) return;
             Debug.LogError("[HostileStalkerAI] Réglages, arme ou voix manquants.", this);
@@ -355,13 +357,17 @@ namespace Harmont.AI
             Vector3 direction = WeaponController.Spread((_aimPoint - origin).normalized, Vector3.up, config.spreadDegrees);
             if (gameObject.scene.GetPhysicsScene().Raycast(origin, direction, out RaycastHit hit, weapon.Range,
                     config.shotMask, QueryTriggerInteraction.Ignore))
+            {
+                if (_weapon != null) _weapon.PlayImpact(hit);
                 hit.collider.GetComponentInParent<IDamageable>()?.TakeDamage(
                     new DamageInfo(weapon.DamageFor(CombatSide.Enemy), DamageType.Physical, gameObject, hit.point));
+            }
 
             _clueTime = Time.time; // il entend son propre tir : pas un indice
             EventBus.Publish(new GunshotFired(origin));
             if (weapon.NoiseRadius > 0f) EventBus.Publish(new NoiseEmitted(origin, weapon.NoiseRadius));
             _locomotion.PlayFire();
+            if (_weapon != null) _weapon.PlayShot();
             Fired?.Invoke();
         }
 

@@ -13,6 +13,8 @@ namespace Harmont.Audio
         Static,
         Drone,
         Shout,
+        Gunshot,
+        BulletImpact,
     }
 
     /// <summary>
@@ -52,6 +54,8 @@ namespace Harmont.Audio
                 PlaceholderSound.Static => Static(),
                 PlaceholderSound.Drone => Drone(),
                 PlaceholderSound.Shout => Shout(),
+                PlaceholderSound.Gunshot => Gunshot(),
+                PlaceholderSound.BulletImpact => BulletImpact(),
                 _ => new float[1],
             };
 
@@ -221,6 +225,49 @@ namespace Harmont.Audio
             return Normalize(data, 0.9f);
         }
 
+        // Coup de feu : claquement de bruit très bref, corps grave qui descend, traîne étouffée.
+        static float[] Gunshot()
+        {
+            var data = Buffer(0.7f);
+            var rng = new System.Random(71);
+            float phase = 0f, low = 0f, tail = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / SampleRate;
+                float n = Noise(rng);
+                low += 0.25f * (n - low);
+                tail += 0.05f * (n - tail);
+                phase += TwoPi * Mathf.Lerp(150f, 50f, t / 0.12f) / SampleRate;
+                float v = n * Mathf.Exp(-180f * t)
+                        + 1.6f * low * Mathf.Exp(-28f * t)
+                        + 0.8f * Mathf.Sin(phase) * Mathf.Exp(-22f * t)
+                        + 1.5f * tail * Mathf.Exp(-7f * t);
+                data[i] = (float)System.Math.Tanh(v * 1.8f) * Mathf.Clamp01((0.7f - t) / 0.1f);
+            }
+            return Normalize(data, 0.95f);
+        }
+
+        // Balle dans un mur : claquement sec, choc sourd, puis quelques éclats qui retombent.
+        static float[] BulletImpact()
+        {
+            var data = Buffer(0.35f);
+            var rng = new System.Random(89);
+            float low = 0f, debris = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / SampleRate;
+                float n = Noise(rng);
+                low += 0.2f * (n - low);
+                if (t > 0.03f && rng.NextDouble() < 0.004) debris = 1f;
+                debris *= 0.99f;
+                data[i] = n * Mathf.Exp(-250f * t)
+                        + 1.4f * low * Mathf.Exp(-45f * t)
+                        + 0.6f * Mathf.Sin(TwoPi * 170f * t) * Mathf.Exp(-50f * t)
+                        + 0.15f * n * debris * Mathf.Exp(-10f * t);
+            }
+            return Normalize(data, 0.9f);
+        }
+
         /// <summary>Filtre résonant à deux pôles, gain proche de 1 à la fréquence centrale (Hz).</summary>
         static float Resonate(float input, float frequency, float bandwidth, ref float y1, ref float y2)
         {
@@ -272,12 +319,20 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Shout")]
         static void TestShout() => Play2D(PlaceholderSound.Shout);
 
+        [UnityEditor.MenuItem(MenuRoot + "Gunshot")]
+        static void TestGunshot() => Play2D(PlaceholderSound.Gunshot);
+
+        [UnityEditor.MenuItem(MenuRoot + "Bullet Impact")]
+        static void TestBulletImpact() => Play2D(PlaceholderSound.BulletImpact);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
         [UnityEditor.MenuItem(MenuRoot + "Static", true)]
         [UnityEditor.MenuItem(MenuRoot + "Drone", true)]
         [UnityEditor.MenuItem(MenuRoot + "Shout", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Gunshot", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Bullet Impact", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

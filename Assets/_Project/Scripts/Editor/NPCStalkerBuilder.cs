@@ -10,7 +10,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/NPC_Stalker.prefab : NavMeshAgent, NPCLocomotion, NPCHealth (capsule du corps, sphère de tête
-    /// sur l'os Head), NPCPerception (yeux sous l'os Head), HostileStalkerAI (ronde vide, voix 3D sous l'os Head), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
+    /// sur l'os Head), NPCPerception (yeux sous l'os Head), HostileStalkerAI (ronde vide, voix 3D sous l'os Head), NPCWeapon (AK-74 dans la main droite, son de tir) et ShotEffects (flash), Model SK_Stalker_NPC animé par AC_Player ; crée les réglages ScriptableObjects/AI manquants.
     /// Réexécutable : écrase le prefab sans doublon, garde les réglages.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -144,6 +144,8 @@ namespace Harmont.Editor
                 voice.maxDistance = 60f;
                 voice.dopplerLevel = 0f;
 
+                if (!AddWeapon(root, animator, hostileConfig.weapon)) return;
+
                 // Ronde vide : à remplir dans la scène.
                 var hostileSo = new SerializedObject(root.AddComponent<HostileStalkerAI>());
                 hostileSo.FindProperty("config").objectReferenceValue = hostileConfig;
@@ -163,6 +165,49 @@ namespace Harmont.Editor
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        /// <summary>Pose l'AK-74 sous la main droite comme Build Player (modèle en pose en T, à l'origine) ; faux s'il manque.</summary>
+        static bool AddWeapon(GameObject root, Animator animator, WeaponData weapon)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabBuilder.RifleModelPath);
+            Transform hand = PlayerPrefabBuilder.FindBone(animator, HumanBodyBones.RightHand);
+            if (prefab == null || hand == null
+                || !PlayerPrefabBuilder.TryRifleClipGrip(animator, out Quaternion clipGrip))
+            {
+                Debug.LogError($"[Harmont] Build NPC Stalker : {PlayerPrefabBuilder.RifleModelPath} (gen_weapons.py), main droite ou état RifleAim (Build Animator) manquant.");
+                return false;
+            }
+            var grip = new AnimatorBuilder.HandGrip(hand,
+                PlayerPrefabBuilder.FindBone(animator, HumanBodyBones.RightLowerArm),
+                PlayerPrefabBuilder.FindBone(animator, HumanBodyBones.LeftHand),
+                PlayerPrefabBuilder.FindBone(animator, HumanBodyBones.LeftLowerArm));
+
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, hand);
+            model.name = prefab.name;
+            model.transform.SetLocalPositionAndRotation(grip.WeaponPosition, grip.WeaponRotation);
+            Material material = PlayerPrefabBuilder.LoadOrUpdateWeaponMaterial();
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true)) renderer.sharedMaterial = material;
+
+            var muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(model.transform, false);
+            muzzle.localPosition = PlayerPrefabBuilder.MuzzleOf(model);
+            ShotAudio audio = PlayerPrefabBuilder.AddShotAudio(muzzle, 1f);
+
+            var effectsSo = new SerializedObject(root.AddComponent<ShotEffects>());
+            effectsSo.FindProperty("config").objectReferenceValue = ShotEffectsBuilder.Build();
+            effectsSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var so = new SerializedObject(root.AddComponent<NPCWeapon>());
+            so.FindProperty("animator").objectReferenceValue = animator;
+            so.FindProperty("weapon").objectReferenceValue = weapon;
+            so.FindProperty("model").objectReferenceValue = model.transform;
+            so.FindProperty("muzzle").objectReferenceValue = muzzle;
+            so.FindProperty("shotAudio").objectReferenceValue = audio;
+            so.FindProperty("clipCorrection").quaternionValue = clipGrip * Quaternion.Inverse(grip.WeaponRotation);
+            so.FindProperty("leftHandFrame").quaternionValue = grip.LeftHandFrame;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         static T LoadOrCreate<T>(string path, System.Action<T> init = null) where T : ScriptableObject

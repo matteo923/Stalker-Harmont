@@ -53,4 +53,25 @@ namespace Harmont.Core
     public readonly struct RetryRequested
     {
     }
+
+    /// <summary>Camp d'un PNJ vis-à-vis du joueur.</summary>
+    public enum Faction
+    {
+        Hostile,
+        Neutral,
+        Friendly
+    }
+
+    /// <summary>Mort d'un PNJ : sa faction et l'auteur du coup fatal (null si inconnu).</summary>
+    public readonly struct NPCDied
+    {
+        public readonly Faction faction;
+        public readonly GameObject killer;
+
+        public NPCDied(Faction faction, GameObject killer)
+        {
+            this.faction = faction;
+            this.killer = killer;
+        }
+    }
 }

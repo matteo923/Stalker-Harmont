@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.Core;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -72,6 +73,7 @@ namespace Harmont.Editor
         const float CordDiameter = 0.015f;
 
         // Points d'apparition.
+        const string PlayerSpawnId = "Spawn_Player_Entrance";
         const float EntranceDistance = 1.2f;    // devant la porte
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
         const float CounterPatronOffset = 1.1f; // du milieu du comptoir vers la salle
@@ -406,7 +408,11 @@ namespace Harmont.Editor
             Bounds shelves = PartBounds(bar, ShelvesPart);
             float roomSide = Mathf.Sign(door.z - counter.center.z); // la salle est entre la porte et le comptoir
 
-            Add("Spawn_Player_Entrance", door - Vector3.forward * (roomSide * EntranceDistance), counter.center);
+            Add(PlayerSpawnId, door - Vector3.forward * (roomSide * EntranceDistance), counter.center);
+            // Arrivée du joueur depuis une autre scène (SceneTransitionManager).
+            var entrance = new SerializedObject(spawns[0].gameObject.AddComponent<SpawnPoint>());
+            entrance.FindProperty("id").stringValue = PlayerSpawnId;
+            entrance.ApplyModifiedPropertiesWithoutUndo();
 
             // Barman : au milieu du passage entre le comptoir et le meuble à bouteilles.
             float counterBack = counter.center.z - roomSide * counter.extents.z;

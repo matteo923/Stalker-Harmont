@@ -32,6 +32,7 @@ namespace Harmont.Core
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
     /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille/Dialogue/PDA (Looting : jeu non figé, E le referme aussi ; Dialogue : joueur figé, monde actif) ; l'action Inventory reste active dans l'inventaire, l'action Journal dans le PDA (jeu non figé). Pause, Lecture et mort figent le jeu.
+    /// Pendant une transition de scène (<see cref="SceneTransitionManager"/>), aucune map n'est active.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
     {
@@ -105,6 +106,9 @@ namespace Harmont.Core
             if (Current == GameState.Dead) ChangeState(GameState.Playing);
         }
 
+        /// <summary>Réapplique l'état courant : rend les contrôles à la fin d'une transition de scène.</summary>
+        internal void RefreshControls() => Apply(Current);
+
         void ChangeState(GameState next)
         {
             GameState previous = Current;
@@ -138,7 +142,11 @@ namespace Harmont.Core
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
 
-            if (_playerMap != null)
+            if (SceneTransitionManager.IsTransitioning)
+            {
+                SceneTransitionManager.DisableControls(); // rendus par RefreshControls à la fin du fondu
+            }
+            else if (_playerMap != null)
             {
                 if (playing)
                 {

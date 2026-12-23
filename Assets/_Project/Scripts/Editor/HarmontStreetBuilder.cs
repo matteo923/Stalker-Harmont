@@ -28,7 +28,7 @@ namespace Harmont.Editor
         const string ScenePath = SceneFolder + "/Harmont_Street.unity";
         const string TargetScenePath = SceneFolder + "/AnomalyField.unity";
         const string TargetSceneName = "AnomalyField";
-        const string ExitId = "Street_North";
+        const string ArrivalSpawnId = "Street_North";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string KitFolder = "Assets/_Project/Art/Models/Kit";
         const string PropsFolder = "Assets/_Project/Art/Models/Props";
@@ -456,12 +456,14 @@ namespace Harmont.Editor
             var arrival = new GameObject("Arrival");
             arrival.transform.SetParent(go.transform, false);
             arrival.transform.SetPositionAndRotation(ExitArrival, Quaternion.Euler(0f, 180f, 0f));
+            var spawn = new SerializedObject(arrival.AddComponent<SpawnPoint>());
+            spawn.FindProperty("id").stringValue = ArrivalSpawnId;
+            spawn.ApplyModifiedPropertiesWithoutUndo();
 
             var exit = go.AddComponent<SceneExit>();
             var so = new SerializedObject(exit);
-            so.FindProperty("exitId").stringValue = ExitId;
             so.FindProperty("targetScene").stringValue = TargetSceneName;
-            so.FindProperty("targetExitId").stringValue = string.Empty; // AnomalyField : départ de sa propre scène
+            so.FindProperty("targetSpawnId").stringValue = string.Empty; // AnomalyField : départ de sa propre scène
             so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
             so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
             so.ApplyModifiedPropertiesWithoutUndo();

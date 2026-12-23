@@ -11,7 +11,7 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit deux scènes de test reliées par des <see cref="SceneExit"/> : SceneExit_A (zone de sortie au nord)
     /// et SceneExit_B (porte au nord), chacune avec sol, Player, GameState + HUD, BoltPool.
-    /// Chaque sortie vise l'autre et sert de point d'arrivée. Ajoute les deux scènes à la liste des scènes du build
+    /// Chaque sortie vise le SpawnPoint placé devant l'autre. Ajoute les deux scènes à la liste des scènes du build
     /// (chargement par SceneManager). Réexécutable : écrase les scènes.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -21,8 +21,8 @@ namespace Harmont.Editor
         const string SceneFolder = "Assets/_Project/Scenes";
         public const string SceneAPath = SceneFolder + "/SceneExit_A.unity";
         public const string SceneBPath = SceneFolder + "/SceneExit_B.unity";
-        public const string ExitAId = "A_North";
-        public const string ExitBId = "B_North";
+        public const string SpawnAId = "A_North";
+        public const string SpawnBId = "B_North";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string EnvironmentLayer = "Environment";
         const string InteractableLayer = "Interactable";
@@ -62,8 +62,8 @@ namespace Harmont.Editor
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             TestRoomBuilder.EnsureFolder(SceneFolder);
 
-            if (!BuildScene(SceneAPath, playerPrefab, environmentLayer, SceneExitMode.Zone, ExitAId, SceneBPath, ExitBId)) return;
-            if (!BuildScene(SceneBPath, playerPrefab, environmentLayer, SceneExitMode.Door, ExitBId, SceneAPath, ExitAId)) return;
+            if (!BuildScene(SceneAPath, playerPrefab, environmentLayer, SceneExitMode.Zone, SpawnAId, SceneBPath, SpawnBId)) return;
+            if (!BuildScene(SceneBPath, playerPrefab, environmentLayer, SceneExitMode.Door, SpawnBId, SceneAPath, SpawnAId)) return;
             AddToBuildScenes(SceneAPath, SceneBPath);
 
             AssetDatabase.SaveAssets();
@@ -71,7 +71,7 @@ namespace Harmont.Editor
         }
 
         static bool BuildScene(string path, GameObject playerPrefab, int environmentLayer, SceneExitMode mode,
-            string exitId, string targetScene, string targetExitId)
+            string spawnId, string targetScene, string targetSpawnId)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             TestRoomBuilder.SetupLighting();
@@ -85,7 +85,7 @@ namespace Harmont.Editor
 
             TestRoomBuilder.BuildGameState(player);
             TestRoomBuilder.BuildBoltPool();
-            BuildExit(mode, exitId, targetScene, targetExitId);
+            BuildExit(mode, spawnId, targetScene, targetSpawnId);
 
             if (EditorSceneManager.SaveScene(scene, path)) return true;
             Debug.LogError($"[Harmont] Build Scene Exit Test : échec de l'enregistrement de {path}.");
@@ -93,7 +93,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Zone : trigger (Ignore Raycast) marqué d'une dalle verte. Porte : panneau vert solide (Interactable).</summary>
-        static void BuildExit(SceneExitMode mode, string exitId, string targetScene, string targetExitId)
+        static void BuildExit(SceneExitMode mode, string spawnId, string targetScene, string targetSpawnId)
         {
             Material material = TestRoomBuilder.LoadOrCreateMaterial(ExitMaterialPath, ExitColor, emissive: true);
             GameObject go;
@@ -137,12 +137,14 @@ namespace Harmont.Editor
             arrival.transform.SetParent(go.transform, false);
             arrival.transform.localPosition = ArrivalOffset;
             arrival.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var spawn = new SerializedObject(arrival.AddComponent<SpawnPoint>());
+            spawn.FindProperty("id").stringValue = spawnId;
+            spawn.ApplyModifiedPropertiesWithoutUndo();
 
             var exit = go.AddComponent<SceneExit>();
             var so = new SerializedObject(exit);
-            so.FindProperty("exitId").stringValue = exitId;
             so.FindProperty("targetScene").stringValue = targetScene;
-            so.FindProperty("targetExitId").stringValue = targetExitId;
+            so.FindProperty("targetSpawnId").stringValue = targetSpawnId;
             so.FindProperty("mode").enumValueIndex = (int)mode;
             if (mode == SceneExitMode.Door) so.FindProperty("prompt").stringValue = DoorPrompt;
             so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;

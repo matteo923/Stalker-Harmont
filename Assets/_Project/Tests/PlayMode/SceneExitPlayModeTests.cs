@@ -5,6 +5,7 @@ using Harmont.Player;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 #if UNITY_EDITOR
@@ -16,14 +17,15 @@ namespace Harmont.Tests
     /// <summary>
     /// Aller-retour entre SceneExit_A (zone) et SceneExit_B (porte), générées par Build Scene Exit Test :
     /// PV, boulons et batterie de lampe conservés, arrivée au point de la sortie visée, point de contrôle
-    /// enregistré avec l'état transmis, pas de renvoi immédiat par la zone d'arrivée.
+    /// enregistré avec l'état transmis, pas de renvoi immédiat par la zone d'arrivée ;
+    /// aucun contrôle pendant le fondu ; passage abandonné si le joueur meurt pendant le fondu sortant.
     /// </summary>
     public sealed class SceneExitPlayModeTests
     {
         const string SceneAPath = "Assets/_Project/Scenes/SceneExit_A.unity";
         const string SceneBPath = "Assets/_Project/Scenes/SceneExit_B.unity";
-        const string ExitAId = "A_North";
-        const string ExitBId = "B_North";
+        const string SpawnAId = "A_North";
+        const string SpawnBId = "B_North";
         const float Health = 37f;
         const int Bolts = 7;
         const float Charge = 123f;
@@ -46,7 +48,7 @@ namespace Harmont.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            while (SceneExit.IsTransitioning) yield return null;
+            while (SceneTransitionManager.IsTransitioning) yield return null;
             Scene loaded = SceneManager.GetActiveScene();
             Scene empty = SceneManager.CreateScene("SceneExitTests_Empty");
             SceneManager.SetActiveScene(empty);
@@ -57,6 +59,84 @@ namespace Harmont.Tests
             }
             Time.timeScale = 1f;
             InputSystem.actions.FindActionMap("UI").Disable();
+        }
+
+        /// <summary>
+        /// Avancer tenu et Échap martelée pendant tout le passage : maps coupées à chaque image, joueur immobile
+        /// sur le point d'arrivée, pas de pause ; les contrôles reviennent une fois le fondu terminé.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Transition_BlocksControlsUntilFadeEnds()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputActionMap playerMap = InputSystem.actions.FindActionMap("Player");
+                InputActionMap uiMap = InputSystem.actions.FindActionMap("UI");
+                Assert.IsTrue(playerMap.enabled, "Contrôles absents avant le passage.");
+
+                var pressed = new KeyboardState(Key.W, Key.Escape);
+                var held = new KeyboardState(Key.W);
+                Assert.IsTrue(FindExit().Use(FindPlayer()));
+
+                bool escape = false;
+                int framesInB = 0;
+                float waited = 0f;
+                while (SceneTransitionManager.IsTransitioning && waited < TransitionTimeout)
+                {
+                    Assert.IsFalse(playerMap.enabled, "Map Player active pendant le fondu.");
+                    Assert.IsFalse(uiMap.enabled, "Map UI active pendant le fondu.");
+                    var gameState = Object.FindAnyObjectByType<GameStateController>();
+                    if (gameState != null) Assert.AreEqual(GameState.Playing, gameState.Current);
+                    if (SceneManager.GetActiveScene().path == SceneBPath)
+                    {
+                        framesInB++;
+                        AssertAt(FindPlayer().transform, SpawnBId, "pendant le fondu entrant");
+                    }
+                    escape = !escape;
+                    InputSystem.QueueStateEvent(keyboard, escape ? pressed : held);
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage non terminé à temps.");
+                Assert.Greater(framesInB, 2, "Fondu entrant absent.");
+
+                Assert.IsTrue(playerMap.enabled, "Contrôles non rendus après le fondu.");
+                Assert.IsFalse(uiMap.enabled);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, held);
+                yield return null;
+                yield return null;
+                Assert.Greater(Object.FindAnyObjectByType<PlayerInputReader>().Move.y, 0.5f,
+                    "Déplacement sans effet après le fondu.");
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        /// <summary>Mort pendant le fondu sortant : passage abandonné, la scène reste, l'interface répond.</summary>
+        [UnityTest]
+        public IEnumerator DeathDuringFadeOut_CancelsTransition()
+        {
+            PlayerHealth health = FindPlayer();
+            Assert.IsTrue(FindExit().Use(health));
+            yield return null;
+            health.TakeDamage(new DamageInfo(10000f, DamageType.Physical));
+            Assert.IsTrue(health.IsDead);
+
+            float waited = 0f;
+            while (SceneTransitionManager.IsTransitioning && waited < TransitionTimeout)
+            {
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage non terminé à temps.");
+            Assert.AreEqual(SceneAPath, SceneManager.GetActiveScene().path);
+            Object.FindAnyObjectByType<GameStateController>().SetState(GameState.Dead);
+            Assert.IsTrue(InputSystem.actions.FindActionMap("UI").enabled, "Interface inactive après la mort.");
         }
 
         [UnityTest]
@@ -72,15 +152,15 @@ namespace Harmont.Tests
             flashlight.RestoreCharge(Charge);
 
             // Aller : le joueur entre dans la zone de sortie de A.
-            SceneExit zone = FindExit(ExitAId);
+            SceneExit zone = FindExit();
             Assert.AreEqual(SceneExitMode.Zone, zone.Mode);
             Teleport(health.transform, zone.transform.position);
             yield return WaitForArrival(SceneBPath);
 
             health = FindPlayer();
             AssertState(health, "après l'aller");
-            SceneExit door = FindExit(ExitBId);
-            AssertAt(health.transform, door, "arrivée dans B");
+            SceneExit door = FindExit();
+            AssertAt(health.transform, SpawnBId, "arrivée dans B");
             Assert.AreEqual(Health, Object.FindAnyObjectByType<CheckpointSystem>().SavedHealth, 1e-4f,
                 "Le point de contrôle de B n'a pas enregistré les PV transmis.");
 
@@ -92,27 +172,26 @@ namespace Harmont.Tests
 
             health = FindPlayer();
             AssertState(health, "après le retour");
-            zone = FindExit(ExitAId);
-            AssertAt(health.transform, zone, "arrivée dans A");
+            AssertAt(health.transform, SpawnAId, "arrivée dans A");
             Assert.AreEqual(Bolts, Object.FindAnyObjectByType<CheckpointSystem>().SavedBolts);
 
-            // Arrivée hors de la zone et zone désarmée : pas de renvoi vers B.
+            // Arrivée hors de la zone : pas de renvoi vers B.
             yield return new WaitForSeconds(1f);
-            Assert.IsFalse(SceneExit.IsTransitioning, "La zone d'arrivée a relancé un passage.");
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "La zone d'arrivée a relancé un passage.");
             Assert.AreEqual(SceneAPath, SceneManager.GetActiveScene().path);
         }
 
         static IEnumerator WaitForArrival(string scenePath)
         {
             yield return new WaitForFixedUpdate();
-            Assert.IsTrue(SceneExit.IsTransitioning, "Aucun passage lancé.");
+            Assert.IsTrue(SceneTransitionManager.IsTransitioning, "Aucun passage lancé.");
             float waited = 0f;
-            while (SceneExit.IsTransitioning && waited < TransitionTimeout)
+            while (SceneTransitionManager.IsTransitioning && waited < TransitionTimeout)
             {
                 waited += Time.unscaledDeltaTime;
                 yield return null;
             }
-            Assert.IsFalse(SceneExit.IsTransitioning, "Passage non terminé à temps.");
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage non terminé à temps.");
             Assert.AreEqual(scenePath, SceneManager.GetActiveScene().path);
         }
 
@@ -125,9 +204,11 @@ namespace Harmont.Tests
             Assert.IsFalse(flashlight.IsOn, $"Lampe rallumée {when}.");
         }
 
-        static void AssertAt(Transform player, SceneExit exit, string when)
+        static void AssertAt(Transform player, string spawnId, string when)
         {
-            Vector3 delta = player.position - exit.SpawnPosition;
+            SpawnPoint spawn = SpawnPoint.Find(SceneManager.GetActiveScene(), spawnId);
+            Assert.IsNotNull(spawn, $"SpawnPoint « {spawnId} » absent.");
+            Vector3 delta = player.position - spawn.transform.position;
             delta.y = 0f;
             Assert.Less(delta.magnitude, 0.2f, $"Position {when}.");
         }
@@ -139,12 +220,11 @@ namespace Harmont.Tests
             return health;
         }
 
-        static SceneExit FindExit(string id)
+        static SceneExit FindExit()
         {
-            foreach (SceneExit exit in Object.FindObjectsByType<SceneExit>())
-                if (exit.ExitId == id) return exit;
-            Assert.Fail($"SceneExit « {id} » absente.");
-            return null;
+            var exit = Object.FindAnyObjectByType<SceneExit>();
+            Assert.IsNotNull(exit, "SceneExit absente.");
+            return exit;
         }
 
         static void Teleport(Transform player, Vector3 position)

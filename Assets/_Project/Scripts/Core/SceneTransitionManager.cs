@@ -1,0 +1,191 @@
+using System.Collections;
+using Harmont.Items;
+using Harmont.Player;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+namespace Harmont.Core
+{
+    /// <summary>
+    /// Changement de scène : fondu au noir, chargement, arrivée du joueur sur le <see cref="SpawnPoint"/> nommé,
+    /// fondu entrant. Le joueur de la nouvelle scène reprend PV, boulons et batterie de lampe ; l'état est appliqué
+    /// dans <see cref="SceneManager.sceneLoaded"/>, avant les Start : le <see cref="CheckpointSystem"/> enregistre
+    /// donc l'état transmis. Aucun contrôle (maps Player et UI) du début du fondu sortant à la fin du fondu entrant ;
+    /// le <see cref="GameStateController"/> les rend ensuite. Si le joueur meurt pendant le fondu sortant, le passage
+    /// est abandonné. L'objet (DontDestroyOnLoad) est créé par <see cref="Load"/> et détruit à la fin.
+    /// </summary>
+    [NoAutoStaticsCleanup] // _active réinitialisé à la main par ResetStatics
+    public sealed class SceneTransitionManager : MonoBehaviour
+    {
+        const string PlayerMapName = "Player";
+        const string UIMapName = "UI";
+        // Le chargement peut produire une image très longue : elle ne doit pas avaler le fondu entrant.
+        const float MaxFadeStep = 0.1f;
+
+        static SceneTransitionManager _active;
+
+        /// <summary>Vrai du début du fondu sortant à la fin du fondu entrant : les contrôles sont coupés.</summary>
+        public static bool IsTransitioning => _active != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => _active = null;
+
+        struct PlayerState
+        {
+            public float health;
+            public int bolts;
+            public bool hasBattery;
+            public float charge;
+            public bool flashlightOn;
+        }
+
+        PlayerState _state;
+        string _spawnId;
+        float _fadeDuration;
+        Color _color;
+        float _alpha;
+        bool _arrived;
+
+        /// <summary>
+        /// Lance le passage du joueur vers une scène du build (nom ou chemin). <paramref name="spawnId"/> vide :
+        /// le joueur garde sa position dans cette scène. Faux si un passage est en cours, si le joueur est mort
+        /// ou si la scène ne peut pas être chargée.
+        /// </summary>
+        public static bool Load(PlayerHealth player, string scene, string spawnId, float fadeDuration, Color fadeColor)
+        {
+            if (IsTransitioning || player == null || player.IsDead) return false;
+            if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogError($"[Harmont] SceneTransitionManager : scène « {scene} » absente de la liste des scènes du build.");
+                return false;
+            }
+
+            var go = new GameObject(nameof(SceneTransitionManager));
+            DontDestroyOnLoad(go);
+            var manager = go.AddComponent<SceneTransitionManager>();
+            manager._spawnId = spawnId;
+            manager._fadeDuration = fadeDuration;
+            manager._color = fadeColor;
+            _active = manager;
+            DisableControls();
+            manager.StartCoroutine(manager.Run(player, scene));
+            return true;
+        }
+
+        /// <summary>Coupe toutes les entrées du jeu ; appelé aussi par le GameStateController pendant un passage.</summary>
+        internal static void DisableControls()
+        {
+            InputActionAsset asset = InputSystem.actions;
+            if (asset == null) return;
+            asset.FindActionMap(PlayerMapName)?.Disable();
+            asset.FindActionMap(UIMapName)?.Disable();
+        }
+
+        IEnumerator Run(PlayerHealth player, string scene)
+        {
+            yield return Fade(0f, 1f);
+
+            // Mort (ou joueur détruit) pendant le fondu : on reste ici, l'écran de mort prend la suite.
+            if (player != null && !player.IsDead)
+            {
+                _state = Capture(player);
+                SceneManager.sceneLoaded += OnSceneLoaded;
+                AsyncOperation load = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+                while (load != null && !load.isDone) yield return null;
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                yield return null; // un rendu de la nouvelle scène sous le voile
+            }
+
+            yield return Fade(1f, 0f);
+            End();
+        }
+
+        IEnumerator Fade(float from, float to)
+        {
+            float t = 0f;
+            while (t < _fadeDuration)
+            {
+                _alpha = Mathf.Lerp(from, to, t / _fadeDuration);
+                yield return null;
+                t += Mathf.Min(Time.unscaledDeltaTime, MaxFadeStep); // temps réel : indépendant d'un jeu figé
+            }
+            _alpha = to;
+        }
+
+        /// <summary>Fin du passage : les contrôles reviennent selon l'état de jeu de la scène courante.</summary>
+        void End()
+        {
+            _active = null;
+            var gameState = FindAnyObjectByType<GameStateController>();
+            if (gameState != null) gameState.RefreshControls();
+            else InputSystem.actions?.FindActionMap(PlayerMapName)?.Enable(); // scène sans état de jeu
+            Destroy(gameObject);
+        }
+
+        static PlayerState Capture(PlayerHealth player)
+        {
+            var bolts = player.GetComponentInChildren<BoltPouch>(true);
+            var flashlight = player.GetComponentInChildren<Flashlight>(true);
+            return new PlayerState
+            {
+                health = player.Current,
+                bolts = bolts != null ? bolts.Count : 0,
+                hasBattery = flashlight != null && flashlight.HasBattery,
+                charge = flashlight != null ? flashlight.Charge : 0f,
+                flashlightOn = flashlight != null && flashlight.IsOn
+            };
+        }
+
+        void OnSceneLoaded(Scene scene, LoadSceneMode loadMode)
+        {
+            if (_arrived) return;
+            _arrived = true;
+            DisableControls(); // l'EventSystem de la nouvelle scène vient d'activer ses actions UI
+
+            PlayerHealth player = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                player = root.GetComponentInChildren<PlayerHealth>(true);
+                if (player != null) break;
+            }
+            if (player == null)
+            {
+                Debug.LogWarning($"[Harmont] SceneTransitionManager : aucun joueur dans {scene.name}, état non transmis.");
+                return;
+            }
+
+            player.Restore(_state.health);
+            var bolts = player.GetComponentInChildren<BoltPouch>(true);
+            if (bolts != null) bolts.Restore(_state.bolts);
+            var flashlight = player.GetComponentInChildren<Flashlight>(true);
+            if (flashlight != null && _state.hasBattery)
+            {
+                flashlight.RestoreCharge(_state.charge);
+                flashlight.SetOn(_state.flashlightOn);
+            }
+
+            SpawnPoint spawn = SpawnPoint.Find(scene, _spawnId);
+            if (spawn != null) spawn.Place(player.transform);
+            else if (!string.IsNullOrEmpty(_spawnId))
+                Debug.LogWarning($"[Harmont] SceneTransitionManager : point d'arrivée « {_spawnId} » absent de {scene.name}.");
+        }
+
+        void OnGUI()
+        {
+            if (_alpha <= 0f) return;
+            GUI.depth = -1000; // au-dessus des autres OnGUI
+            Color previous = GUI.color;
+            GUI.color = new Color(_color.r, _color.g, _color.b, _color.a * _alpha);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            if (_active == this) _active = null;
+        }
+    }
+}

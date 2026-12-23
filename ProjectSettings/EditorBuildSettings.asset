@@ -20,5 +20,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/AnomalyField.unity
     guid: 8c22392b66724804a8ae6495e7df3c89
+  - enabled: 1
+    path: Assets/_Project/Scenes/Hub_BarBorscht.unity
+    guid: 6acc7fab2d4fa124db6b4a8057136b51
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 6a934fd07071667419fee0c64c41a96d, type: 3}

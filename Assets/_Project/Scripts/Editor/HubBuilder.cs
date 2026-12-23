@@ -1,0 +1,555 @@
+using System.Collections.Generic;
+using Unity.AI.Navigation;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+#if HARMONT_URP
+using Harmont.Core.Rendering;
+using UnityEngine.Rendering.Universal;
+#endif
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Scenes/Hub_BarBorscht.unity : intérieur du bar (Bar_Interior.fbx, colliders COL_ du modèle),
+    /// suspensions ambrées au-dessus des tables et du comptoir, ambiance chaude (Volume_Harmont_Bar), porte
+    /// fermée, NavMesh à la taille des personnages, Player à l'entrée et points d'apparition (SpawnPoints :
+    /// entrée, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
+    /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. Réexécutable.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class HubBuilder
+    {
+        const string MenuPath = "Tools/Harmont/Build Hub";
+        const string LogPrefix = "[Harmont] Build Hub : ";
+        const string SceneFolder = "Assets/_Project/Scenes";
+        const string SceneName = "Hub_BarBorscht";
+        const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
+        const string NavMeshFolder = SceneFolder + "/" + SceneName;
+        const string NavMeshPath = NavMeshFolder + "/NavMesh-" + SceneName + ".asset";
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string ModelPath = "Assets/_Project/Art/Models/Hub/Bar_Interior.fbx";
+        const string MaterialsFolder = "Assets/_Project/Art/Materials";
+        const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
+        const string BarProfilePath = "Assets/_Project/Settings/Volume_Harmont_Bar.asset";
+        const string RetroLitShader = "Harmont/RetroLit";
+        const string EnvironmentLayer = "Environment";
+
+        // Objets du modèle (gen_bar.py).
+        const string RoomPart = "SM_Bar_Interior";
+        const string DoorPart = "SM_Bar_Door";
+        const string CounterPart = "SM_Bar_Counter";
+        const string ShelvesPart = "SM_Bar_Shelves";
+        const string TablePrefix = "SM_Bar_Table_";
+        const int TableCount = 4;
+
+        // Salle : intérieur de 9,8 × 7,8 m centré sur l'origine, 3 m sous plafond (gen_bar.py).
+        const float InnerX = 4.9f;
+        const float InnerZ = 3.9f;
+        const float CeilingHeight = 3f;
+
+        // Lumière ambrée : suspensions (spot ombré vers le bas) et deux lueurs d'appoint sans ombre.
+        static readonly Color AmberLight = new Color(1f, 0.74f, 0.44f);
+        static readonly Color AmberAmbient = new Color(0.17f, 0.135f, 0.1f);
+        static readonly Color GlassColor = new Color(0.02f, 0.025f, 0.035f);
+        const float GlassSmoothness = 0.9f;
+        const float LampHeight = 2.1f;
+        const float LampIntensity = 9f;
+        const float LampRange = 6f;
+        const float LampSpotAngle = 140f;
+        const float LampInnerSpotAngle = 60f;
+        const float FillHeight = 2.3f;
+        const float FillIntensity = 2.4f;
+        const float FillRange = 8f;
+        const float FillX = 2.5f;
+        static readonly float[] CounterLampOffsets = { -2.2f, 0f, 2.2f };
+        static readonly Vector3 ShadeSize = new Vector3(0.34f, 0.03f, 0.34f);
+        const float BulbDiameter = 0.1f;
+        const float CordDiameter = 0.015f;
+
+        // Points d'apparition.
+        const float EntranceDistance = 1.2f;    // devant la porte
+        const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
+        const float CounterPatronOffset = 1.1f; // du milieu du comptoir vers la salle
+
+        // Joueur (PlayerMotorConfig) et PNJ : même gabarit.
+        const float BodyRadius = 0.3f;
+        const float BodyHeight = 1.8f;
+        const float MaxStep = 0.3f;
+        const float PlayerStepOffset = 0.05f;   // sol plat : à 0,3 m, le joueur monterait sur les tabourets puis les tables
+        const float NavVoxelSize = 0.05f;
+        const float NavMaxHeight = 1f;          // rien de marchable au-dessus (plafond, meubles hauts)
+        const float NavMinRegionArea = 2f;      // écarte les dessus de comptoir et de tables
+
+        // Contrôle du parcours.
+        const float CellSize = 0.1f;
+        const float FloodMargin = 2f;
+        const float ReachTolerance = 0.15f;
+        const float ProbeSkin = 0.02f;
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int layer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (layer < 0)
+            {
+                Debug.LogError(LogPrefix + "layer Environment manquant (Tools/Harmont/Setup Project).");
+                return;
+            }
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (playerPrefab == null)
+            {
+                Debug.LogError(LogPrefix + $"{PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
+                return;
+            }
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            if (model == null)
+            {
+                Debug.LogError(LogPrefix + $"{ModelPath} introuvable (Blender/Scripts/gen_bar.py).");
+                return;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            TestRoomBuilder.EnsureFolder(SceneFolder);
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = AmberAmbient;
+            RenderSettings.skybox = null;
+
+            var environment = new GameObject("Environment") { layer = layer }.transform;
+            Transform bar = BuildBar(model, environment, layer);
+            if (bar == null) return;
+            BuildLights(bar, environment, layer);
+            if (!BuildVolumes()) return;
+
+            Physics.SyncTransforms();
+            List<Transform> spawns = BuildSpawnPoints(bar);
+            BakeNavMesh(environment.gameObject, layer);
+            bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
+
+            var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
+            player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
+            player.GetComponent<CharacterController>().stepOffset = PlayerStepOffset;
+            TestRoomBuilder.BuildGameState(player);
+            TestRoomBuilder.BuildBoltPool();
+
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                Debug.LogError(LogPrefix + $"échec de l'enregistrement de {ScenePath}.");
+                return;
+            }
+            AddToBuildScenes();
+            AssetDatabase.SaveAssets();
+            if (walkable) Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points d'apparition atteints, salle close.");
+        }
+
+        // --- Bar ----------------------------------------------------------------------------------
+
+        /// <summary>Instance du modèle, matériaux par partie ; seul le décor fixe est statique. Null si incomplet.</summary>
+        static Transform BuildBar(GameObject model, Transform parent, int layer)
+        {
+            Material plaster = BarSurface("Plaster");
+            Material wood = BarSurface("Wood");
+            Material metal = BarSurface("RustedMetal");
+            if (plaster == null || wood == null || metal == null) return null;
+            Material bottles = LoadOrCreate("BarBottles", () => VertexColored(new Material(Shader.Find(RetroLitShader))));
+            Material glass = LoadOrCreate("BarInteriorGlass", () =>
+            {
+                var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material.SetColor("_BaseColor", GlassColor);
+                material.SetFloat("_Smoothness", GlassSmoothness);
+                return material;
+            });
+
+            var bar = ((GameObject)PrefabUtility.InstantiatePrefab(model, parent)).transform;
+            foreach (string part in new[] { RoomPart, DoorPart, CounterPart, ShelvesPart })
+            {
+                if (Find(bar, part) != null) continue;
+                Debug.LogError(LogPrefix + $"objet {part} absent de {ModelPath}.");
+                return null;
+            }
+            for (int i = 1; i <= TableCount; i++)
+            {
+                if (Find(bar, TableName(i)) != null) continue;
+                Debug.LogError(LogPrefix + $"objet {TableName(i)} absent de {ModelPath}.");
+                return null;
+            }
+
+            foreach (Transform t in bar.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+            foreach (Transform t in Find(bar, RoomPart).GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = true;
+            foreach (var renderer in bar.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string part = renderer.name;
+                bool isGlass = part.EndsWith("Glass");
+                renderer.sharedMaterial = isGlass ? glass
+                    : part.EndsWith("Bottles") ? bottles
+                    : part.EndsWith("Metal") ? metal
+                    : part == RoomPart || part.EndsWith("Ceiling") ? plaster
+                    : wood;
+                if (isGlass) renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            return bar;
+        }
+
+        static string TableName(int index) => $"{TablePrefix}{index:00}";
+
+        static Transform Find(Transform root, string name)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name) return t;
+            return null;
+        }
+
+        static Bounds PartBounds(Transform bar, string name) => Find(bar, name).GetComponent<MeshRenderer>().bounds;
+
+        /// <summary>Copie de M_&lt;nom&gt; avec l'ombrage ambiant et les teintes du modèle (couleurs de sommet).</summary>
+        static Material BarSurface(string name)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsFolder}/M_{name}.mat");
+            if (source != null) return LoadOrCreate("Bar" + name, () => VertexColored(new Material(source)));
+            Debug.LogError(LogPrefix + $"M_{name} manquant (Tools/Harmont/Build Materials).");
+            return null;
+        }
+
+        static Material VertexColored(Material material)
+        {
+            material.SetFloat("_UseVertexColor", 1f);
+            return material;
+        }
+
+        static Material LoadOrCreate(string name, System.Func<Material> create)
+        {
+            string path = $"{MaterialsFolder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null) return material;
+            material = create();
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        // --- Lumière ------------------------------------------------------------------------------
+
+        /// <summary>Une suspension par table, trois au-dessus du comptoir, deux lueurs d'appoint pour les murs.</summary>
+        static void BuildLights(Transform bar, Transform parent, int layer)
+        {
+            var group = new GameObject("Lights") { layer = layer }.transform;
+            group.SetParent(parent, false);
+            Material shade = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsFolder}/M_RustedMetal.mat");
+            Material bulb = LoadOrCreate("BarLampBulb", () =>
+            {
+                var material = new Material(Shader.Find(RetroLitShader));
+                material.SetColor("_BaseColor", AmberLight);
+                material.SetColor("_EmissionColor", AmberLight * 3f);
+                return material;
+            });
+
+            for (int i = 1; i <= TableCount; i++)
+                BuildLamp($"Lamp_Table_{i:00}", group, layer, Find(bar, TableName(i)).position, shade, bulb);
+
+            Vector3 counter = PartBounds(bar, CounterPart).center;
+            for (int i = 0; i < CounterLampOffsets.Length; i++)
+                BuildLamp($"Lamp_Counter_{i + 1:00}", group, layer, counter + Vector3.right * CounterLampOffsets[i], shade, bulb);
+
+            foreach (int side in new[] { -1, 1 })
+            {
+                Light fill = CreateLight(side < 0 ? "Fill_West" : "Fill_East", group, new Vector3(side * FillX, FillHeight, 0f));
+                fill.type = LightType.Point;
+                fill.intensity = FillIntensity;
+                fill.range = FillRange;
+                fill.shadows = LightShadows.None;
+            }
+        }
+
+        static void BuildLamp(string name, Transform parent, int layer, Vector3 above, Material shade, Material bulb)
+        {
+            var lamp = new GameObject(name) { layer = layer }.transform;
+            lamp.SetParent(parent, false);
+            lamp.position = new Vector3(above.x, LampHeight, above.z);
+
+            float cord = CeilingHeight - LampHeight;
+            // Le cylindre de Unity fait 2 m de haut : échelle Y = demi-hauteur.
+            LampPart("Cord", PrimitiveType.Cylinder, lamp, layer, shade, cord * 0.5f, new Vector3(CordDiameter, cord * 0.5f, CordDiameter));
+            LampPart("Shade", PrimitiveType.Cylinder, lamp, layer, shade, 0f, ShadeSize);
+            LampPart("Bulb", PrimitiveType.Sphere, lamp, layer, bulb, -ShadeSize.y - BulbDiameter * 0.4f, Vector3.one * BulbDiameter);
+
+            Light light = CreateLight("Light", lamp, lamp.position + Vector3.down * (ShadeSize.y + BulbDiameter));
+            light.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            light.type = LightType.Spot;
+            light.spotAngle = LampSpotAngle;
+            light.innerSpotAngle = LampInnerSpotAngle;
+            light.intensity = LampIntensity;
+            light.range = LampRange;
+            light.shadows = LightShadows.Soft;
+#if HARMONT_URP
+            // Résolution moyenne : les ombres des sept suspensions tiennent dans l'atlas.
+            var data = new SerializedObject(light.GetUniversalAdditionalLightData());
+            data.FindProperty("m_AdditionalLightsShadowResolutionTier").intValue =
+                UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+            data.ApplyModifiedPropertiesWithoutUndo();
+#endif
+        }
+
+        static void LampPart(string name, PrimitiveType type, Transform lamp, int layer, Material material, float height, Vector3 scale)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            Object.DestroyImmediate(go.GetComponent<Collider>()); // hors de portée du joueur
+            go.name = name;
+            go.layer = layer;
+            go.isStatic = true;
+            go.transform.SetParent(lamp, false);
+            go.transform.localPosition = Vector3.up * height;
+            go.transform.localScale = scale;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        static Light CreateLight(string name, Transform parent, Vector3 position)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            var light = go.AddComponent<Light>();
+            light.color = AmberLight;
+            return light;
+        }
+
+        /// <summary>Profil de nuit, corrigé pour l'intérieur par le profil du bar (créé si absent).</summary>
+        static bool BuildVolumes()
+        {
+#if HARMONT_URP
+            var night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            if (night == null)
+            {
+                NightVolumeBuilder.Run();
+                night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);
+            }
+            if (night == null)
+            {
+                Debug.LogError(LogPrefix + $"{NightProfilePath} introuvable.");
+                return false;
+            }
+            AddVolume("NightVolume", night, 0f);
+            AddVolume("BarVolume", LoadOrCreateBarProfile(), 10f);
+            return true;
+#else
+            Debug.LogError(LogPrefix + "le package com.unity.render-pipelines.universal est absent. Arrêt.");
+            return false;
+#endif
+        }
+
+#if HARMONT_URP
+        static void AddVolume(string name, VolumeProfile profile, float priority)
+        {
+            var volume = new GameObject(name).AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = priority;
+            volume.sharedProfile = profile;
+        }
+
+        /// <summary>Balance chaude, couleurs moins éteintes que dehors, fumée légère.</summary>
+        static VolumeProfile LoadOrCreateBarProfile()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(BarProfilePath);
+            if (profile != null) return profile;
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, BarProfilePath);
+
+            var white = AddOverride<WhiteBalance>(profile);
+            white.temperature.Override(0f);
+            white.tint.Override(0f);
+            var color = AddOverride<ColorAdjustments>(profile);
+            color.saturation.Override(-8f);
+            var fog = AddOverride<VolumetricFogVolume>(profile);
+            fog.density.Override(0.006f);
+            fog.color.Override(new Color(0.5f, 0.42f, 0.32f));
+            fog.additionalLightsScattering.Override(0.35f);
+            fog.heightFalloff.Override(0f);
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+
+        static T AddOverride<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            // Rien n'est surchargé par défaut : seules les valeurs posées ci-dessus priment sur la nuit.
+            T component = profile.Add<T>();
+            component.name = typeof(T).Name;
+            AssetDatabase.AddObjectToAsset(component, profile);
+            return component;
+        }
+#endif
+
+        // --- Points d'apparition et NavMesh -------------------------------------------------------
+
+        /// <summary>Repères au sol, orientés, déduits de la porte, du comptoir et des tables ; l'entrée en premier.</summary>
+        static List<Transform> BuildSpawnPoints(Transform bar)
+        {
+            var group = new GameObject("SpawnPoints").transform;
+            var spawns = new List<Transform>();
+            void Add(string name, Vector3 position, Vector3 lookAt)
+            {
+                var spawn = new GameObject(name).transform;
+                spawn.SetParent(group, false);
+                position.y = 0f;
+                lookAt.y = 0f;
+                spawn.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
+                spawns.Add(spawn);
+            }
+
+            Vector3 door = PartBounds(bar, DoorPart).center;
+            Bounds counter = PartBounds(bar, CounterPart);
+            Bounds shelves = PartBounds(bar, ShelvesPart);
+            float roomSide = Mathf.Sign(door.z - counter.center.z); // la salle est entre la porte et le comptoir
+
+            Add("Spawn_Player_Entrance", door - Vector3.forward * (roomSide * EntranceDistance), counter.center);
+
+            // Barman : au milieu du passage entre le comptoir et le meuble à bouteilles.
+            float counterBack = counter.center.z - roomSide * counter.extents.z;
+            float shelvesFront = shelves.center.z + roomSide * shelves.extents.z;
+            var barman = new Vector3(counter.center.x, 0f, (counterBack + shelvesFront) * 0.5f);
+            Add("Spawn_Barman", barman, barman + Vector3.forward * roomSide);
+
+            // Client debout au bout du comptoir côté passage, là où il n'y a pas de tabouret.
+            float openSide = Mathf.Sign(-counter.center.x);
+            var atCounter = new Vector3(counter.center.x + openSide * (counter.extents.x - 0.7f), 0f,
+                counter.center.z + roomSide * CounterPatronOffset);
+            Add("Spawn_Patron_Counter", atCounter, atCounter - Vector3.forward * roomSide);
+
+            for (int i = 1; i <= TableCount; i++)
+            {
+                Vector3 table = Find(bar, TableName(i)).position;
+                Add($"Spawn_Patron_Table_{i:00}", table - Vector3.right * (Mathf.Sign(table.x) * PatronDistance), table);
+            }
+            return spawns;
+        }
+
+        /// <summary>
+        /// NavMesh des colliders du bar, au rayon des personnages (0,3 m) et non à celui de l'agent du projet
+        /// (0,5 m), qui fermerait le passage du barman.
+        /// </summary>
+        static void BakeNavMesh(GameObject environment, int layer)
+        {
+            var surface = environment.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = 1 << layer;
+
+            NavMeshBuildSettings settings = surface.GetBuildSettings();
+            settings.agentRadius = BodyRadius;
+            settings.agentHeight = BodyHeight;
+            settings.agentClimb = MaxStep;
+            settings.minRegionArea = NavMinRegionArea;
+            settings.overrideVoxelSize = true;
+            settings.voxelSize = NavVoxelSize;
+
+            var sources = new List<NavMeshBuildSource>();
+            NavMeshBuilder.CollectSources(environment.transform, surface.layerMask, surface.useGeometry, 0,
+                new List<NavMeshBuildMarkup>(), sources);
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(-InnerX, -0.5f, -InnerZ), new Vector3(InnerX, NavMaxHeight, InnerZ));
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            data.name = "NavMesh-" + SceneName;
+
+            TestRoomBuilder.EnsureFolder(NavMeshFolder);
+            AssetDatabase.DeleteAsset(NavMeshPath);
+            AssetDatabase.CreateAsset(data, NavMeshPath);
+            surface.navMeshData = data;
+            surface.AddData();
+        }
+
+        // --- Contrôles ----------------------------------------------------------------------------
+
+        /// <summary>
+        /// Inonde le sol depuis l'entrée par pas de 10 cm, avec la capsule du joueur balayée d'une case à
+        /// l'autre : chaque point d'apparition doit être atteint et aucune case hors des murs ne doit l'être.
+        /// </summary>
+        static bool CheckWalkable(List<Transform> spawns)
+        {
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            Vector3 low = Vector3.up * (BodyRadius + ProbeSkin);
+            Vector3 high = Vector3.up * (BodyHeight - BodyRadius);
+            Vector3 start = spawns[0].position;
+            if (Physics.CheckCapsule(start + low, start + high, BodyRadius, ~0, ignore))
+            {
+                Debug.LogError(LogPrefix + "l'entrée est obstruée.");
+                return false;
+            }
+
+            var directions = new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
+            Vector3 Cell(Vector2Int c) => start + new Vector3(c.x * CellSize, 0f, c.y * CellSize);
+            var seen = new HashSet<Vector2Int> { Vector2Int.zero };
+            var queue = new Queue<Vector2Int>();
+            queue.Enqueue(Vector2Int.zero);
+            bool ok = true;
+            while (queue.Count > 0)
+            {
+                Vector2Int cell = queue.Dequeue();
+                Vector3 from = Cell(cell);
+                if (Mathf.Abs(from.x) > InnerX - BodyRadius + ProbeSkin || Mathf.Abs(from.z) > InnerZ - BodyRadius + ProbeSkin)
+                {
+                    Debug.LogError(LogPrefix + $"le joueur traverse un mur en ({from.x:0.0}, {from.z:0.0}).");
+                    ok = false;
+                    if (Mathf.Abs(from.x) > InnerX + FloodMargin || Mathf.Abs(from.z) > InnerZ + FloodMargin) return false;
+                }
+                if (!Physics.Raycast(from + Vector3.up, Vector3.down, out RaycastHit ground, 2f, ~0, ignore)
+                    || Mathf.Abs(ground.point.y) > ProbeSkin)
+                {
+                    Debug.LogError(LogPrefix + $"sol absent ou inégal en ({from.x:0.0}, {from.z:0.0}).");
+                    return false;
+                }
+                foreach (Vector2Int d in directions)
+                {
+                    Vector2Int next = cell + d;
+                    if (seen.Contains(next)) continue;
+                    Vector3 to = Cell(next);
+                    if (Physics.CapsuleCast(from + low, from + high, BodyRadius, to - from, CellSize, ~0, ignore)
+                        || Physics.CheckCapsule(to + low, to + high, BodyRadius, ~0, ignore)) continue;
+                    seen.Add(next);
+                    queue.Enqueue(next);
+                }
+            }
+
+            foreach (Transform spawn in spawns)
+            {
+                Vector3 p = spawn.position;
+                bool free = !Physics.CheckCapsule(p + low, p + high, BodyRadius, ~0, ignore);
+                float nearest = float.MaxValue;
+                foreach (Vector2Int cell in seen) nearest = Mathf.Min(nearest, Vector3.Distance(Cell(cell), p));
+                if (free && nearest <= ReachTolerance) continue;
+                Debug.LogError(LogPrefix + $"{spawn.name} {(free ? $"inaccessible (à {nearest:0.00} m)" : "obstrué")}.", spawn);
+                ok = false;
+            }
+            return ok;
+        }
+
+        /// <summary>Chaque point d'apparition est sur la NavMesh, relié à l'entrée par un chemin complet.</summary>
+        static bool CheckNavMesh(List<Transform> spawns)
+        {
+            bool ok = true;
+            var path = new NavMeshPath();
+            foreach (Transform spawn in spawns)
+            {
+                if (NavMesh.SamplePosition(spawn.position, out NavMeshHit hit, ReachTolerance, NavMesh.AllAreas)
+                    && NavMesh.CalculatePath(spawns[0].position, hit.position, NavMesh.AllAreas, path)
+                    && path.status == NavMeshPathStatus.PathComplete) continue;
+                Debug.LogError(LogPrefix + $"{spawn.name} n'est pas relié à l'entrée par la NavMesh.", spawn);
+                ok = false;
+            }
+            return ok;
+        }
+
+        /// <summary>Ajoute la scène à la liste des scènes du build si elle en est absente.</summary>
+        static void AddToBuildScenes()
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (scenes.Exists(s => s.path == ScenePath)) return;
+            scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

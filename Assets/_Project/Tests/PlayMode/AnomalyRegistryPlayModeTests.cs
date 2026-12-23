@@ -1,5 +1,6 @@
 using System.Collections;
 using Harmont.Anomalies;
+using Harmont.Morale;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -92,6 +93,7 @@ namespace Harmont.Tests
 
             AsyncOperation unload = SceneManager.UnloadSceneAsync(SceneManager.GetSceneByPath(SceneForDisplayTest));
             while (unload != null && !unload.isDone) yield return null;
+            if (MoralManager.Instance != null) Object.Destroy(MoralManager.Instance.gameObject); // persistant
 #else
             Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
             yield break;

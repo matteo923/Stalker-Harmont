@@ -1,7 +1,9 @@
 using Harmont.Combat;
 using Harmont.Core;
+using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Player;
+using Harmont.Quests;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -19,6 +21,7 @@ namespace Harmont.Editor
     /// zone de dégâts rouge (20 PV/s) précédée de son propre point de contrôle,
     /// couloir de lancer de 20 m (x = 12) avec cibles à 5, 10 et 15 m,
     /// stand de tir de 25 m (x = -13) : cibles qui tombent à 5, 10 et 20 m, munitions derrière la ligne.
+    /// quête témoin : un PNJ à gauche devant le spawn demande la conserve d'une caisse de la pièce, à rendre ou à garder.
     /// Géométrie sur la layer Environment. Réexécutable : écrase la scène et la NavMesh.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -168,6 +171,24 @@ namespace Harmont.Editor
             ("Item_PistolAmmo", 15),
         };
 
+        // Quête témoin : parler au PNJ, entrer dans la pièce, prendre la conserve de la caisse, puis la rendre ou la garder.
+        // Une caisse et non un objet au sol : « Reprendre » lui rend son contenu, la quête reste faisable.
+        const string TestQuestPath = QuestBuilderUtil.QuestFolder + "/Quest_TestRoom.asset";
+        const string TestDialoguePrefix = QuestBuilderUtil.DialogueFolder + "/Dialogue_TestRoom_";
+        const string TestQuestNpcName = "QuestNPC_Test";
+        const string TestQuestNpcSpeaker = "Contact de test";
+        static readonly Vector3 TestQuestNpcPosition = new Vector3(-4.5f, 0f, -9f);
+        static readonly Vector3 TestQuestNpcSize = new Vector3(0.7f, 0.9f, 0.7f); // capsule de 1,8 m
+        const string TestQuestZoneName = "QuestZone_Test";
+        const string TestQuestZoneId = "piece";
+        const float TestQuestZoneMargin = 0.5f; // le seuil ne compte pas
+        const string TestQuestCrateName = "LootCrate_Quest";
+        static readonly Vector3 TestQuestCratePosition = new Vector3(-9.8f, 0f, 7.8f);
+        const string TestQuestItem = "Item_Conserve";
+        const string TestQuestRewardItem = "Item_Bandage";
+        const int TestQuestRewardAmount = 2;
+        const float TestQuestMoral = 5f;
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -219,7 +240,9 @@ namespace Harmont.Editor
             BuildThrowingTargets();
             BuildShootingRange();
             BuildWorldItems("WorldItems", WorldItems);
-            BuildLootCrate();
+            BuildLootCrate(CrateName, CratePosition, CrateYaw, CrateContents);
+            VisitorTestBuilder.BuildMorale();
+            BuildTestQuest();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -565,10 +588,10 @@ namespace Harmont.Editor
         }
 
         /// <summary>
-        /// Caisse de test : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
-        /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de CrateContents.
+        /// Caisse : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
+        /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de <paramref name="items"/>.
         /// </summary>
-        static void BuildLootCrate()
+        static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items)
         {
             EnsureFolder(ItemsConfigFolder);
             var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
@@ -597,9 +620,9 @@ namespace Harmont.Editor
                 crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 crate.transform.localScale = Vector3.one * CrateFallbackSize;
             }
-            crate.name = CrateName;
-            crate.transform.SetPositionAndRotation(model != null ? CratePosition : CratePosition + Vector3.up * (CrateFallbackSize * 0.5f),
-                Quaternion.Euler(0f, CrateYaw, 0f));
+            crate.name = name;
+            crate.transform.SetPositionAndRotation(model != null ? position : position + Vector3.up * (CrateFallbackSize * 0.5f),
+                Quaternion.Euler(0f, yaw, 0f));
             int layer = LayerMask.NameToLayer(InteractableLayer);
             if (layer >= 0)
                 foreach (Transform t in crate.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
@@ -614,7 +637,7 @@ namespace Harmont.Editor
             so.FindProperty("displayName").stringValue = CrateDisplayName;
             var contents = so.FindProperty("contents");
             contents.ClearArray();
-            foreach (var (asset, amount) in CrateContents)
+            foreach (var (asset, amount) in items)
             {
                 string path = $"{ItemsConfigFolder}/{asset}.asset";
                 var data = AssetDatabase.LoadAssetAtPath<ItemData>(path);
@@ -631,6 +654,85 @@ namespace Harmont.Editor
             }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+
+        /// <summary>
+        /// Quête témoin : données (créées ou mises à jour), PNJ, zone de la pièce, caisse à la conserve et déclencheurs.
+        /// Elle se termine en rendant la conserve (morale +, bandages) ou en la gardant (morale -).
+        /// </summary>
+        static void BuildTestQuest()
+        {
+            var item = AssetDatabase.LoadAssetAtPath<ItemData>($"{ItemsConfigFolder}/{TestQuestItem}.asset");
+            var reward = AssetDatabase.LoadAssetAtPath<ItemData>($"{ItemsConfigFolder}/{TestQuestRewardItem}.asset");
+            if (item == null || reward == null)
+            {
+                Debug.LogError("[Harmont] Build Test Room : objets de la quête témoin introuvables (Tools/Harmont/Build Items).");
+                return;
+            }
+
+            const string giveBack = "rendre", keep = "garder";
+            QuestData quest = QuestBuilderUtil.SaveQuest(TestQuestPath, q =>
+            {
+                q.id = "test_room";
+                q.title = "Quête témoin";
+                q.summary = "Une conserve est restée dans la caisse de la pièce. Le contact de test la réclame.";
+                q.steps = new[]
+                {
+                    QuestBuilderUtil.Reach("entrer", "Entrer dans la pièce.", TestQuestZoneId),
+                    QuestBuilderUtil.Collect("prendre", "Prendre la conserve dans la caisse.", item),
+                };
+                q.endings = new[]
+                {
+                    QuestBuilderUtil.Ending(giveBack, "Rendre la conserve.", TestQuestMoral, "Test quest: returned",
+                        QuestBuilderUtil.Reward(reward, TestQuestRewardAmount)),
+                    QuestBuilderUtil.Ending(keep, "Garder la conserve.", -TestQuestMoral, "Test quest: kept"),
+                };
+            });
+            if (quest == null) return;
+
+            DialogueData offer = TestDialogue("Offre",
+                QuestBuilderUtil.Line("debut", "Il reste une conserve dans la caisse de la pièce. Tu me la rapportes ?",
+                    QuestBuilderUtil.Choice("J'y vais.", null, QuestBuilderUtil.StartQuest(quest)),
+                    QuestBuilderUtil.Choice("Pas maintenant.", null)));
+            DialogueData waiting = TestDialogue("Attente",
+                QuestBuilderUtil.Line("debut", "La pièce est au nord, derrière la porte. La caisse est au fond."));
+            DialogueData back = TestDialogue("Retour",
+                QuestBuilderUtil.Line("debut", "Alors, cette conserve ?",
+                    QuestBuilderUtil.Choice("La voici.", "merci", QuestBuilderUtil.RemoveItem(item), QuestBuilderUtil.ResolveQuest(quest, giveBack)),
+                    QuestBuilderUtil.Choice("Je la garde.", "tant_pis", QuestBuilderUtil.ResolveQuest(quest, keep))),
+                QuestBuilderUtil.Line("merci", "Merci. Prends ces bandages."),
+                QuestBuilderUtil.Line("tant_pis", "Je m'en souviendrai."));
+            DialogueData done = TestDialogue("Fin", QuestBuilderUtil.Line("debut", "Le test est terminé."));
+
+            GameObject npc = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            npc.name = TestQuestNpcName;
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0) npc.layer = layer;
+            npc.transform.position = TestQuestNpcPosition + Vector3.up * TestQuestNpcSize.y;
+            npc.transform.localScale = TestQuestNpcSize;
+            npc.AddComponent<DialogueNPC>().Setup(
+                QuestBuilderUtil.Option(offer, 0, QuestBuilderUtil.QuestIs(quest, DialogueQuestState.NotStarted)),
+                QuestBuilderUtil.Option(waiting, 0, QuestBuilderUtil.QuestIs(quest, DialogueQuestState.InProgress)),
+                QuestBuilderUtil.Option(back, 0, QuestBuilderUtil.QuestIs(quest, DialogueQuestState.AwaitingEnding)),
+                QuestBuilderUtil.Option(done, 0, QuestBuilderUtil.QuestIs(quest, DialogueQuestState.Completed)));
+
+            var zone = new GameObject(TestQuestZoneName) { layer = IgnoreRaycastLayer };
+            zone.transform.position = RoomCenter;
+            var box = zone.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(RoomSize - TestQuestZoneMargin * 2f, WallHeight, RoomSize - TestQuestZoneMargin * 2f);
+            box.center = Vector3.up * (WallHeight * 0.5f);
+            zone.AddComponent<QuestTrigger>().Setup(quest, QuestStepType.Reach, TestQuestZoneId);
+            zone.AddComponent<QuestTrigger>().Setup(quest, QuestStepType.Collect);
+
+            BuildLootCrate(TestQuestCrateName, TestQuestCratePosition, -CrateYaw, new[] { (TestQuestItem, 1) });
+        }
+
+        static DialogueData TestDialogue(string name, params DialogueLine[] lines) =>
+            QuestBuilderUtil.SaveDialogue($"{TestDialoguePrefix}{name}.asset", dialogue =>
+            {
+                dialogue.speakerName = TestQuestNpcSpeaker;
+                dialogue.lines = lines;
+            });
 
         /// <summary>Cube de test (layer Interactable) qui affiche un prompt et réagit à Interact.</summary>
         static void BuildTestInteractable()

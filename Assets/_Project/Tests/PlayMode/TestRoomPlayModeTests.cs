@@ -1,6 +1,7 @@
 using System.Collections;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
 using Harmont.UI;
 using NUnit.Framework;
@@ -76,6 +77,7 @@ namespace Harmont.Tests
                 AsyncOperation unload = SceneManager.UnloadSceneAsync(_scene);
                 while (unload != null && !unload.isDone) yield return null;
             }
+            if (MoralManager.Instance != null) Object.Destroy(MoralManager.Instance.gameObject); // persistant
             Time.timeScale = 1f;
             InputSystem.actions.FindActionMap("UI").Disable();
             InputSystem.actions.FindActionMap("Player").Enable();

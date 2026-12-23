@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Quest_TestRoom
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: test_room
+  title: "Qu\xEAte t\xE9moin"
+  act: 1
+  summary: "Une conserve est rest\xE9e dans la caisse de la pi\xE8ce. Le contact de test la r\xE9clame."
+  steps:
+  - id: entrer
+    objective: "Entrer dans la pi\xE8ce."
+    type: 2
+    targetId: piece
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  - id: prendre
+    objective: Prendre la conserve dans la caisse.
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 01ec7f985b13be94cbd8674da5bb50a6, type: 2}
+    amount: 1
+    flag: 
+  endings:
+  - id: rendre
+    text: Rendre la conserve.
+    moralDelta: 5
+    moralReason: 'Test quest: returned'
+    money: 0
+    items:
+    - item: {fileID: 11400000, guid: 636da249089743d448148178134632a0, type: 2}
+      amount: 2
+  - id: garder
+    text: Garder la conserve.
+    moralDelta: -5
+    moralReason: 'Test quest: kept'
+    money: 0
+    items: []

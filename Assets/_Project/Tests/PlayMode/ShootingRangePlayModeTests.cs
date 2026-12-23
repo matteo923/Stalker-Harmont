@@ -1,6 +1,7 @@
 using System.Collections;
 using Harmont.Combat;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
 using NUnit.Framework;
 using UnityEngine;
@@ -74,6 +75,7 @@ namespace Harmont.Tests
                 AsyncOperation unload = SceneManager.UnloadSceneAsync(_scene);
                 while (unload != null && !unload.isDone) yield return null;
             }
+            if (MoralManager.Instance != null) Object.Destroy(MoralManager.Instance.gameObject); // persistant
         }
 
         [UnityTest]

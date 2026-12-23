@@ -44,6 +44,9 @@ namespace Harmont.Dialogue
 
         public string Prompt => prompt;
 
+        /// <summary>Configure les dialogues (scripts de construction, tests).</summary>
+        public void Setup(params DialogueOption[] options) => dialogues = options;
+
         void Awake() => _health = GetComponentInParent<NPCHealth>();
 
         void OnDisable() => _faced = null;

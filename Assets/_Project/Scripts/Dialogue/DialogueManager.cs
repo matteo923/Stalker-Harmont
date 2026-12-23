@@ -198,7 +198,7 @@ namespace Harmont.Dialogue
         {
             foreach (DialogueCondition condition in choice.conditions)
                 if (!condition.IsMet(MoralManager.Instance, PlayerInventory)) return false;
-            return !HasPendingEffects(choice) || DialogueEffect.CanPay(choice.effects, PlayerInventory);
+            return !HasPendingEffects(choice) || DialogueEffect.CanApply(choice.effects, PlayerInventory);
         }
 
         bool HasPendingEffects(DialogueChoice choice) =>

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Morale;
+using Harmont.Player;
+using Harmont.Quests;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -20,9 +22,10 @@ namespace Harmont.Tests
         public void SetUp()
         {
             DialogueFlags.Clear();
+            QuestManager.Clear();
             var config = Create<InventoryConfig>();
             config.slotCount = 2;
-            var go = new GameObject("DialogueRulesTest");
+            var go = new GameObject("DialogueRulesTest", typeof(PlayerHealth));
             created.Add(go);
             inventory = go.AddComponent<InventoryManager>();
             inventory.Initialize(config);
@@ -36,6 +39,7 @@ namespace Harmont.Tests
         public void TearDown()
         {
             DialogueFlags.Clear();
+            QuestManager.Clear();
             foreach (var o in created) Object.DestroyImmediate(o);
             created.Clear();
         }
@@ -132,11 +136,11 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void CanPay_AddsUpRemovalsOfTheSameItem()
+        public void CanApply_AddsUpRemovalsOfTheSameItem()
         {
             inventory.TryAdd(can);
-            Assert.IsTrue(DialogueEffect.CanPay(new[] { Take(can) }, inventory));
-            Assert.IsFalse(DialogueEffect.CanPay(new[] { Take(can), Take(can) }, inventory));
+            Assert.IsTrue(DialogueEffect.CanApply(new[] { Take(can) }, inventory));
+            Assert.IsFalse(DialogueEffect.CanApply(new[] { Take(can), Take(can) }, inventory));
         }
 
         [Test]
@@ -165,6 +169,131 @@ namespace Harmont.Tests
             Assert.AreEqual(2, problems.Count);
             StringAssert.Contains("condition sans drapeau", problems[0]);
             StringAssert.Contains("effet sans objet", problems[1]);
+        }
+
+        /// <summary>Quête à une étape « parler » et deux fins : rendre (+10, une trousse) ou garder (−10).</summary>
+        QuestData MakeQuest()
+        {
+            var quest = Create<QuestData>();
+            quest.name = "Quest_Test";
+            quest.id = "test";
+            quest.steps = new[] { new QuestStep { id = "parler", type = QuestStepType.Talk, targetId = "barman" } };
+            quest.endings = new[]
+            {
+                new QuestEnding
+                {
+                    id = "rendre", moralDelta = 10f, moralReason = "rendu",
+                    items = new[] { new QuestItemReward { item = medkit } },
+                },
+                new QuestEnding { id = "garder", moralDelta = -10f, moralReason = "gardé" },
+            };
+            return quest;
+        }
+
+        static DialogueEffect Begin(QuestData quest) =>
+            new DialogueEffect { type = DialogueEffectType.StartQuest, quest = quest };
+
+        static DialogueEffect Resolve(QuestData quest, string ending) =>
+            new DialogueEffect { type = DialogueEffectType.ResolveQuest, quest = quest, questEndingId = ending };
+
+        [Test]
+        public void QuestCondition_FollowsEveryState()
+        {
+            QuestData quest = MakeQuest();
+            AssertOnlyState(quest, DialogueQuestState.NotStarted);
+            QuestManager.TryStart(quest);
+            AssertOnlyState(quest, DialogueQuestState.InProgress);
+            QuestManager.TryAdvance(quest, "parler");
+            AssertOnlyState(quest, DialogueQuestState.AwaitingEnding);
+            QuestManager.TryComplete(quest, "garder");
+            AssertOnlyState(quest, DialogueQuestState.Completed);
+
+            QuestManager.Clear();
+            QuestManager.TryStart(quest);
+            QuestManager.TryFail(quest);
+            AssertOnlyState(quest, DialogueQuestState.Failed);
+        }
+
+        void AssertOnlyState(QuestData quest, DialogueQuestState expected)
+        {
+            foreach (DialogueQuestState state in System.Enum.GetValues(typeof(DialogueQuestState)))
+            {
+                var condition = new DialogueCondition { type = DialogueConditionType.QuestState, quest = quest, questState = state };
+                Assert.AreEqual(state == expected, condition.IsMet(moral, inventory), $"{state}, attendu {expected}");
+            }
+        }
+
+        [Test]
+        public void QuestEffects_StartThenResolve_RewardOnce()
+        {
+            QuestData quest = MakeQuest();
+            var resolve = new[] { Resolve(quest, "rendre") };
+            Assert.IsFalse(DialogueEffect.TryApplyAll(resolve, moral, inventory), "quête non démarrée");
+
+            Assert.IsTrue(DialogueEffect.TryApplyAll(new[] { Begin(quest) }, moral, inventory));
+            Assert.AreEqual(QuestStatus.Active, QuestManager.GetStatus(quest));
+            Assert.IsFalse(DialogueEffect.CanApply(new[] { Begin(quest) }, inventory), "déjà démarrée");
+            Assert.IsFalse(DialogueEffect.TryApplyAll(resolve, moral, inventory), "étape restante");
+
+            QuestManager.TryAdvance(quest, "parler");
+            Assert.IsTrue(DialogueEffect.TryApplyAll(resolve, moral, inventory));
+            Assert.IsFalse(DialogueEffect.TryApplyAll(resolve, moral, inventory), "déjà résolue");
+            Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(quest));
+            Assert.AreEqual(70f, moral.Score);
+            Assert.AreEqual("rendu", moral.History[0].reason);
+            Assert.AreEqual(1, inventory.Count(medkit));
+        }
+
+        [Test]
+        public void Resolve_AppliesNothing_WhenRewardDoesNotFit()
+        {
+            QuestData quest = MakeQuest();
+            QuestManager.TryStart(quest);
+            QuestManager.TryAdvance(quest, "parler");
+            inventory.TryAdd(can, 2);
+            var flag = new DialogueEffect { type = DialogueEffectType.SetFlag, flag = "rendu" };
+
+            // La place rendue par la conserve retirée est reprise par la trousse donnée : pas de place pour la récompense.
+            Assert.IsFalse(DialogueEffect.TryApplyAll(new[] { flag, Resolve(quest, "rendre"), Take(can), Give(medkit) }, moral, inventory));
+            Assert.AreEqual(2, inventory.Count(can));
+            Assert.AreEqual(0, inventory.Count(medkit));
+            Assert.AreEqual(60f, moral.Score);
+            Assert.IsFalse(DialogueFlags.IsSet("rendu"));
+            Assert.IsTrue(QuestManager.IsAwaitingEnding(quest));
+
+            Assert.IsTrue(DialogueEffect.TryApplyAll(new[] { flag, Resolve(quest, "rendre"), Take(can) }, moral, inventory));
+            Assert.AreEqual(1, inventory.Count(can));
+            Assert.AreEqual(1, inventory.Count(medkit));
+            Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(quest));
+        }
+
+        [Test]
+        public void IncompleteQuestData_IsReported()
+        {
+            QuestData quest = MakeQuest();
+            Assert.IsNull(Begin(quest).FindProblem());
+            Assert.IsNull(Resolve(quest, "garder").FindProblem());
+            Assert.AreEqual("effet sans quête", Begin(null).FindProblem());
+            Assert.AreEqual("effet sans quête", Resolve(null, "garder").FindProblem());
+            StringAssert.Contains("'jeter' absent", Resolve(quest, "jeter").FindProblem());
+            Assert.AreEqual("condition sans quête", new DialogueCondition { type = DialogueConditionType.QuestState }.FindProblem());
+
+            var dialogue = Create<DialogueData>();
+            dialogue.lines = new[]
+            {
+                new DialogueLine
+                {
+                    id = "accueil",
+                    choices = new[] { new DialogueChoice { text = "Voilà.", effects = new[] { Resolve(quest, "rendre"), Resolve(quest, "garder") } } },
+                },
+            };
+            var problems = dialogue.FindBrokenLinks();
+            Assert.AreEqual(1, problems.Count);
+            StringAssert.Contains("plusieurs quêtes résolues", problems[0]);
+
+            quest.id = null;
+            StringAssert.Contains("invalide", Begin(quest).FindProblem());
+            Assert.IsFalse(DialogueEffect.CanApply(new[] { Begin(quest) }, inventory));
         }
     }
 }

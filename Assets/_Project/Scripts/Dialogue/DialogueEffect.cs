@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using Harmont.Items;
 using Harmont.Morale;
+using Harmont.Quests;
 using UnityEngine;
 
 namespace Harmont.Dialogue
 {
-    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag }
+    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag, StartQuest, ResolveQuest }
 
-    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé.</summary>
+    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé, quête démarrée ou résolue.</summary>
     [Serializable]
     public sealed class DialogueEffect
     {
@@ -23,14 +24,23 @@ namespace Harmont.Dialogue
         public int amount = 1;
         [Tooltip("SetFlag : nom du drapeau.")]
         public string flag;
+        [Tooltip("StartQuest, ResolveQuest : quête démarrée ou résolue.")]
+        public QuestData quest;
+        [Tooltip("ResolveQuest : id du choix final. Sa morale et ses récompenses viennent de la quête : ne pas les répéter ici.")]
+        public string questEndingId;
 
         int Amount => Mathf.Max(1, amount);
 
-        /// <summary>Vrai si le joueur possède tout ce que les effets lui retirent.</summary>
-        public static bool CanPay(IReadOnlyList<DialogueEffect> effects, InventoryManager inventory)
+        /// <summary>
+        /// Vrai si le joueur possède tout ce que les effets lui retirent, si les quêtes à démarrer ne l'ont pas été
+        /// et si la quête à résoudre attend son choix final.
+        /// </summary>
+        public static bool CanApply(IReadOnlyList<DialogueEffect> effects, InventoryManager inventory)
         {
+            if (HasSeveralResolutions(effects)) return false;
             foreach (DialogueEffect effect in effects)
             {
+                if (!effect.IsQuestReady()) return false;
                 if (effect.type != DialogueEffectType.RemoveItem) continue;
                 int needed = 0;
                 foreach (DialogueEffect other in effects)
@@ -41,12 +51,13 @@ namespace Harmont.Dialogue
         }
 
         /// <summary>
-        /// Applique tous les effets, ou aucun (faux) si un objet manque ou si un objet donné ne tient pas.
+        /// Applique tous les effets, ou aucun (faux) si un objet manque, si une quête n'est pas dans l'état voulu
+        /// ou si un objet donné, récompense de quête comprise, ne tient pas.
         /// Les retraits passent d'abord : ils libèrent la place des objets donnés.
         /// </summary>
         public static bool TryApplyAll(IReadOnlyList<DialogueEffect> effects, MoralManager moral, InventoryManager inventory)
         {
-            if (!CanPay(effects, inventory)) return false;
+            if (!CanApply(effects, inventory)) return false;
 
             InventorySnapshot before = inventory != null ? inventory.CaptureSnapshot() : null;
             foreach (DialogueEffect effect in effects)
@@ -55,6 +66,14 @@ namespace Harmont.Dialogue
             {
                 if (effect.type != DialogueEffectType.GiveItem) continue;
                 if (inventory != null && inventory.TryAdd(effect.item, effect.Amount)) continue;
+                if (inventory != null) inventory.RestoreSnapshot(before);
+                return false;
+            }
+            foreach (DialogueEffect effect in effects)
+            {
+                // Avant les effets sans retour : la remise des récompenses peut encore échouer.
+                if (effect.type != DialogueEffectType.ResolveQuest) continue;
+                if (QuestManager.TryComplete(effect.quest, effect.questEndingId)) continue;
                 if (inventory != null) inventory.RestoreSnapshot(before);
                 return false;
             }
@@ -68,14 +87,38 @@ namespace Harmont.Dialogue
                     else Debug.LogWarning("[DialogueEffect] Aucun MoralManager : effet de morale ignoré.");
                 }
             }
+            // En dernier : les abonnés à QuestStarted voient les objets et les drapeaux du choix.
+            foreach (DialogueEffect effect in effects)
+                if (effect.type == DialogueEffectType.StartQuest) QuestManager.TryStart(effect.quest);
             return true;
         }
+
+        /// <summary>Vrai si plusieurs effets résolvent une quête : la première ne pourrait être annulée si la suivante échouait.</summary>
+        public static bool HasSeveralResolutions(IReadOnlyList<DialogueEffect> effects)
+        {
+            int count = 0;
+            foreach (DialogueEffect effect in effects)
+                if (effect.type == DialogueEffectType.ResolveQuest) count++;
+            return count > 1;
+        }
+
+        /// <summary>Vrai si l'effet ne touche aucune quête, ou si la sienne est valide et dans l'état voulu.</summary>
+        bool IsQuestReady() => type switch
+        {
+            DialogueEffectType.StartQuest => FindProblem() == null && QuestManager.GetStatus(quest) == QuestStatus.NotStarted,
+            DialogueEffectType.ResolveQuest => FindProblem() == null && QuestManager.IsAwaitingEnding(quest),
+            _ => true,
+        };
 
         /// <summary>Donnée manquante, ou null si l'effet est complet.</summary>
         public string FindProblem() => type switch
         {
             DialogueEffectType.GiveItem or DialogueEffectType.RemoveItem when item == null => "effet sans objet",
             DialogueEffectType.SetFlag when string.IsNullOrEmpty(flag) => "effet sans drapeau",
+            DialogueEffectType.StartQuest or DialogueEffectType.ResolveQuest when quest == null => "effet sans quête",
+            DialogueEffectType.StartQuest when quest.FindProblems().Count > 0 => $"quête '{quest.name}' invalide",
+            DialogueEffectType.ResolveQuest when !Array.Exists(quest.endings, e => e.id == questEndingId) =>
+                $"choix final '{questEndingId}' absent de la quête '{quest.name}'",
             _ => null,
         };
     }

@@ -3,7 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Dialogue;
+using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
+using Harmont.Quests;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -14,7 +17,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// PNJ de dialogue avec les prefabs Player et HUD : visé, il propose « Parler » ; le dialogue change après un drapeau
-    /// posé par un choix ; priorité, rien à dire, rotation vers le joueur.
+    /// posé par un choix ; priorité, rien à dire, rotation vers le joueur ; un dialogue donne une quête puis la clôt.
     /// </summary>
     public sealed class DialogueNPCPlayModeTests
     {
@@ -33,6 +36,7 @@ namespace Harmont.Tests
         public IEnumerator SetUp()
         {
             DialogueFlags.Clear();
+            QuestManager.Clear();
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.transform.position = new Vector3(0f, -0.5f, 0f);
             floor.transform.localScale = new Vector3(40f, 1f, 40f);
@@ -71,6 +75,7 @@ namespace Harmont.Tests
         public IEnumerator TearDown()
         {
             DialogueFlags.Clear();
+            QuestManager.Clear();
             foreach (var o in _created) if (o != null) Object.Destroy(o);
             _created.Clear();
             InputSystem.actions.FindActionMap("UI").Disable();
@@ -127,6 +132,86 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(1.2f);
             Assert.Less(AngleToPlayer(), 2f);
             Assert.Less(Vector3.Angle(_npc.transform.up, Vector3.up), 0.1f);
+        }
+
+        [UnityTest]
+        public IEnumerator Dialogue_GivesThenClosesQuest()
+        {
+            if (!_player.TryGetComponent(out InventoryManager inventory)) inventory = _player.AddComponent<InventoryManager>();
+            inventory.Initialize(Create<InventoryConfig>());
+            var moralGo = new GameObject("Moral");
+            _created.Add(moralGo);
+            var moral = moralGo.AddComponent<MoralManager>();
+            moral.Initialize(Create<MoralConfig>());
+            float startScore = moral.Score;
+
+            var reward = Create<ItemData>();
+            var quest = Create<QuestData>();
+            quest.id = "test";
+            quest.steps = new[] { new QuestStep { id = "cave", type = QuestStepType.Reach, targetId = "cave" } };
+            quest.endings = new[]
+            {
+                new QuestEnding
+                {
+                    id = "rendre", moralDelta = 10f, moralReason = "rendu",
+                    items = new[] { new QuestItemReward { item = reward } },
+                },
+                new QuestEnding { id = "garder", moralDelta = -10f, moralReason = "gardé" },
+            };
+            DialogueData dialogue = Dialogue("Dialogue_Quete");
+            dialogue.lines[0].choices = new[]
+            {
+                QuestChoice("J'accepte.", quest, DialogueQuestState.NotStarted, DialogueEffectType.StartQuest, null),
+                QuestChoice("Je le garde.", quest, DialogueQuestState.AwaitingEnding, DialogueEffectType.ResolveQuest, "garder"),
+                QuestChoice("Le voici.", quest, DialogueQuestState.AwaitingEnding, DialogueEffectType.ResolveQuest, "rendre"),
+            };
+            Assert.IsEmpty(dialogue.FindBrokenLinks());
+            SetDialogues((dialogue, 0, null));
+
+            yield return Talk(1);
+            _manager.Choose(0);
+            Assert.AreEqual(QuestStatus.Active, QuestManager.GetStatus(quest), "Le dialogue donne la quête.");
+            yield return null;
+
+            yield return Talk(0);
+            _manager.Advance();
+            Assert.IsFalse(_manager.IsOpen);
+            yield return null;
+
+            Assert.IsTrue(QuestManager.TryAdvance(quest, "cave"));
+            yield return Talk(2);
+            _manager.Choose(1);
+            Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(quest), "Le dialogue clôt la quête.");
+            Assert.AreEqual(startScore + 10f, moral.Score);
+            Assert.AreEqual(1, inventory.Count(reward));
+            yield return null;
+
+            yield return Talk(0);
+        }
+
+        /// <summary>Parle au PNJ, affiche toute la réplique et vérifie le nombre de choix offerts.</summary>
+        IEnumerator Talk(int expectedChoices)
+        {
+            _npc.Interact(_player);
+            Assert.IsTrue(_manager.IsOpen);
+            yield return null;
+            if (_manager.IsTyping) _manager.Advance();
+            Assert.AreEqual(expectedChoices, _manager.Choices.Count);
+        }
+
+        static DialogueChoice QuestChoice(string text, QuestData quest, DialogueQuestState state, DialogueEffectType effect, string ending) =>
+            new DialogueChoice
+            {
+                text = text,
+                conditions = new[] { new DialogueCondition { type = DialogueConditionType.QuestState, quest = quest, questState = state } },
+                effects = new[] { new DialogueEffect { type = effect, quest = quest, questEndingId = ending } },
+            };
+
+        T Create<T>() where T : ScriptableObject
+        {
+            var asset = ScriptableObject.CreateInstance<T>();
+            _created.Add(asset);
+            return asset;
         }
 
         float AngleToPlayer() => Vector3.Angle(_npc.transform.forward,

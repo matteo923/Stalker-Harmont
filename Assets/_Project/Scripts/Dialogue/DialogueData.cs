@@ -14,7 +14,7 @@ namespace Harmont.Dialogue
         public string nextLineId;
         [Tooltip("Toutes doivent être remplies, sinon le choix est masqué.")]
         public DialogueCondition[] conditions = Array.Empty<DialogueCondition>();
-        [Tooltip("Appliqués quand le joueur prend le choix. Un objet à retirer qu'il n'a pas masque le choix.")]
+        [Tooltip("Appliqués quand le joueur prend le choix. Le choix est masqué s'il lui manque un objet à retirer, ou si une quête à démarrer ou à résoudre n'est pas dans l'état voulu.")]
         public DialogueEffect[] effects = Array.Empty<DialogueEffect>();
         [Tooltip("Faux : effets appliqués une seule fois dans la partie, même si le choix est repris. Vrai : à chaque fois (troc).")]
         public bool repeatEffects;
@@ -52,7 +52,7 @@ namespace Harmont.Dialogue
 
         /// <summary>
         /// Défauts, un message chacun : choix vers une réplique absente, id de réplique vide ou en double,
-        /// condition ou effet sans objet ou sans drapeau.
+        /// condition ou effet incomplet (objet, drapeau, quête), plusieurs quêtes résolues par un même choix.
         /// </summary>
         public List<string> FindBrokenLinks()
         {
@@ -74,6 +74,7 @@ namespace Harmont.Dialogue
                         if (condition.FindProblem() is string problem) problems.Add($"{where} : {problem}");
                     foreach (var effect in choice.effects)
                         if (effect.FindProblem() is string problem) problems.Add($"{where} : {problem}");
+                    if (DialogueEffect.HasSeveralResolutions(choice.effects)) problems.Add($"{where} : plusieurs quêtes résolues");
                 }
             return problems;
         }

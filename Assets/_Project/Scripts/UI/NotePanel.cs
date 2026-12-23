@@ -8,6 +8,7 @@ namespace Harmont.UI
 {
     /// <summary>
     /// Panneau de lecture : affiche la note demandée et passe le jeu en état Reading (figé).
+    /// Toute note affichée est archivée (<see cref="NoteArchive"/>) pour être relue dans le PDA.
     /// E le referme ; Échap aussi (GameStateController). Masqué dès que l'état quitte Reading.
     /// </summary>
     public sealed class NotePanel : MonoBehaviour
@@ -49,6 +50,7 @@ namespace Harmont.UI
         {
             if (gameState == null || gameState.Current != GameState.Playing) return;
 
+            NoteArchive.Add(evt.note);
             title.text = evt.note.Title;
             body.text = evt.note.Text;
             content.SetActive(true);

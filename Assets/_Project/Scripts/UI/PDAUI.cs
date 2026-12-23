@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
 using UnityEngine;
@@ -10,10 +11,14 @@ using UnityEngine.UI;
 
 namespace Harmont.UI
 {
+    public enum PDATab { Quests, Notes }
+
     /// <summary>
     /// PDA usé du joueur : l'action Journal l'ouvre (état Journal, jeu non figé) et le referme, Échap aussi (GameStateController).
     /// Onglet Quêtes : quêtes en cours puis terminées (ou échouées), les plus récentes d'abord, et fiche de la quête
     /// survolée ou sélectionnée : résumé, étapes franchies, étape en cours.
+    /// Onglet Notes : notes lues (<see cref="NoteArchive"/>), les plus récentes d'abord, et texte de la note sélectionnée.
+    /// Gauche et droite, ou un clic, changent d'onglet : sélectionner le bouton d'un onglet l'ouvre.
     /// Relit <see cref="QuestManager"/> à l'ouverture et à chaque changement de quête tant qu'il est ouvert.
     /// </summary>
     public sealed class PDAUI : MonoBehaviour
@@ -24,6 +29,8 @@ namespace Harmont.UI
         [Tooltip("Conteneur des lignes (VerticalLayoutGroup), créées à l'exécution.")]
         [SerializeField] RectTransform list;
         [SerializeField] Text detailsLabel;
+        [SerializeField] Button questTab;
+        [SerializeField] Button noteTab;
         [Tooltip("Rayures et saletés de la coque, dessinées à l'exécution.")]
         [SerializeField] RawImage casingWear;
         [Tooltip("Lignes de balayage et rayures de l'écran, dessinées à l'exécution.")]
@@ -44,6 +51,8 @@ namespace Harmont.UI
         [SerializeField] string failedText = "Échouée";
         [SerializeField] string currentStepHeader = "ÉTAPE EN COURS";
         [SerializeField] string awaitingEndingText = "Prendre une décision.";
+        [SerializeField] string notesHeader = "NOTES LUES ({0})";
+        [SerializeField] string noNoteText = "Aucune note archivée.";
 
         [Header("Apparence")]
         [SerializeField, Min(1f)] float rowHeight = 44f;
@@ -53,6 +62,8 @@ namespace Harmont.UI
         [SerializeField] Color currentStepColor = new Color(0.95f, 0.75f, 0.3f, 1f);
         [SerializeField] Color failedColor = new Color(0.85f, 0.35f, 0.25f, 1f);
         [SerializeField] Color rowSelectedColor = new Color(0.2f, 0.32f, 0.16f, 1f);
+        [SerializeField] Color tabOpenColor = new Color(0.2f, 0.32f, 0.16f, 1f);
+        [SerializeField] Color tabClosedColor = new Color(0.08f, 0.14f, 0.07f, 1f);
 
         [Header("Usure")]
         [SerializeField] Color wearDarkColor = new Color(0f, 0f, 0f, 0.35f);
@@ -65,17 +76,23 @@ namespace Harmont.UI
 
         readonly List<QuestData> _started = new List<QuestData>();
         readonly List<QuestData> _quests = new List<QuestData>(); // une par ligne, dans l'ordre affiché
+        readonly List<NoteData> _notes = new List<NoteData>(); // une par ligne, dans l'ordre affiché
         readonly List<Button> _rows = new List<Button>();
         readonly List<Texture2D> _textures = new List<Texture2D>();
         readonly StringBuilder _text = new StringBuilder();
 
         public bool IsOpen => content != null && content.activeSelf;
-        /// <summary>Quêtes affichées, en cours puis terminées.</summary>
+        public PDATab CurrentTab { get; private set; }
+        /// <summary>Quêtes affichées, en cours puis terminées ; vide hors de l'onglet Quêtes.</summary>
         public IReadOnlyList<QuestData> DisplayedQuests => _quests;
-        /// <summary>Lignes de la liste, dans l'ordre de <see cref="DisplayedQuests"/>.</summary>
+        /// <summary>Notes affichées, la dernière lue d'abord ; vide hors de l'onglet Notes.</summary>
+        public IReadOnlyList<NoteData> DisplayedNotes => _notes;
+        /// <summary>Lignes de la liste, dans l'ordre de <see cref="DisplayedQuests"/> ou de <see cref="DisplayedNotes"/>.</summary>
         public IReadOnlyList<Button> Rows => _rows;
         /// <summary>Quête dont la fiche est affichée ; null s'il n'y en a aucune.</summary>
         public QuestData SelectedQuest { get; private set; }
+        /// <summary>Note dont le texte est affiché ; null s'il n'y en a aucune.</summary>
+        public NoteData SelectedNote { get; private set; }
         public string DetailsText => detailsLabel != null ? detailsLabel.text : string.Empty;
 
         void Awake()
@@ -126,8 +143,10 @@ namespace Harmont.UI
             if (open == IsOpen) return;
             content.SetActive(open);
             if (!open) return;
-            SelectedQuest = null; // l'ouverture montre la quête en cours la plus récente
-            Refresh();
+            // L'ouverture montre la quête en cours la plus récente.
+            SelectedQuest = null;
+            SelectedNote = null;
+            ShowTab(PDATab.Quests);
         }
 
         void OnQuestStarted(QuestStarted _) => RefreshIfOpen();
@@ -142,11 +161,35 @@ namespace Harmont.UI
 
         void Update()
         {
-            if (!IsOpen || _rows.Count == 0 || EventSystem.current == null) return;
+            if (!IsOpen || EventSystem.current == null) return;
             GameObject selected = EventSystem.current.currentSelectedGameObject;
+            PDATab other = CurrentTab == PDATab.Quests ? PDATab.Notes : PDATab.Quests;
+            if (selected == TabButton(other).gameObject)
+            {
+                ShowTab(other);
+                return;
+            }
             int index = _rows.FindIndex(row => row.gameObject == selected);
-            if (index < 0) SelectRow(_quests.IndexOf(SelectedQuest)); // un clic dans le vide ne doit pas perdre la manette
-            else if (_quests[index] != SelectedQuest) Show(index);
+            if (index < 0) SelectRow(SelectedIndex); // un clic dans le vide ne doit pas perdre la manette
+            else if (index != SelectedIndex) Show(index);
+        }
+
+        int SelectedIndex => CurrentTab == PDATab.Quests ? _quests.IndexOf(SelectedQuest) : _notes.IndexOf(SelectedNote);
+
+        Button TabButton(PDATab tab) => tab == PDATab.Quests ? questTab : noteTab;
+
+        void ShowTab(PDATab tab)
+        {
+            CurrentTab = tab;
+            PaintTab(questTab, tab == PDATab.Quests);
+            PaintTab(noteTab, tab == PDATab.Notes);
+            Refresh();
+        }
+
+        void PaintTab(Button button, bool open)
+        {
+            button.image.color = open ? tabOpenColor : tabClosedColor;
+            button.GetComponentInChildren<Text>().color = open ? textColor : dimColor;
         }
 
         void Refresh()
@@ -158,47 +201,83 @@ namespace Harmont.UI
             }
             _rows.Clear();
             _quests.Clear();
+            _notes.Clear();
 
+            if (CurrentTab == PDATab.Quests) FillQuests();
+            else FillNotes();
+            LinkRows();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(list);
+
+            if (_rows.Count == 0)
+            {
+                SelectedQuest = null;
+                SelectedNote = null;
+                detailsLabel.text = CurrentTab == PDATab.Quests ? noQuestText : noNoteText;
+                SelectRow(-1);
+                return;
+            }
+            int index = Mathf.Max(0, SelectedIndex);
+            Show(index);
+            SelectRow(index);
+        }
+
+        void FillQuests()
+        {
             QuestManager.GetStartedQuests(_started);
             _started.RemoveAll(quest => quest == null);
             _started.Reverse();
             AddSection(activeHeader, _started.FindAll(quest => QuestManager.GetStatus(quest) == QuestStatus.Active));
             AddSection(finishedHeader, _started.FindAll(quest => QuestManager.GetStatus(quest) != QuestStatus.Active));
-            LinkRows();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(list);
+        }
 
-            if (_quests.Count == 0)
-            {
-                SelectedQuest = null;
-                detailsLabel.text = noQuestText;
-                return;
-            }
-            int index = Mathf.Max(0, _quests.IndexOf(SelectedQuest));
-            Show(index);
-            SelectRow(index);
+        void FillNotes()
+        {
+            IReadOnlyList<NoteData> read = NoteArchive.Notes;
+            for (int i = read.Count - 1; i >= 0; i--)
+                if (read[i] != null) _notes.Add(read[i]);
+            CreateHeader(notesHeader, _notes.Count);
+            foreach (NoteData note in _notes) _rows.Add(CreateRow(note.name, note.Title, textColor));
         }
 
         void AddSection(string header, List<QuestData> quests)
         {
-            CreateLabel(CreateLine("Header"), string.Format(header, quests.Count), dimColor, FontStyle.Bold);
-            if (quests.Count == 0) CreateLabel(CreateLine("None"), noneText, dimColor, FontStyle.Italic);
+            CreateHeader(header, quests.Count);
             foreach (QuestData quest in quests)
             {
                 _quests.Add(quest);
-                _rows.Add(CreateRow(quest));
+                QuestStatus status = QuestManager.GetStatus(quest);
+                Color color = status == QuestStatus.Active ? textColor : status == QuestStatus.Failed ? failedColor : dimColor;
+                _rows.Add(CreateRow(quest.id, quest.title, color));
             }
+        }
+
+        void CreateHeader(string header, int count)
+        {
+            CreateLabel(CreateLine("Header"), string.Format(header, count), dimColor, FontStyle.Bold);
+            if (count == 0) CreateLabel(CreateLine("None"), noneText, dimColor, FontStyle.Italic);
         }
 
         void Show(int index)
         {
-            SelectedQuest = _quests[index];
-            detailsLabel.text = Describe(SelectedQuest);
+            if (CurrentTab == PDATab.Quests)
+            {
+                SelectedQuest = _quests[index];
+                detailsLabel.text = Describe(SelectedQuest);
+            }
+            else
+            {
+                SelectedNote = _notes[index];
+                detailsLabel.text = "<b>" + SelectedNote.Title + "</b>\n\n" + SelectedNote.Text;
+            }
             ScrollTo((RectTransform)_rows[index].transform);
         }
 
+        /// <summary>Sélectionne la ligne, ou l'onglet ouvert si la liste est vide : la manette peut toujours changer d'onglet.</summary>
         void SelectRow(int index)
         {
-            if (index >= 0 && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_rows[index].gameObject);
+            if (EventSystem.current == null) return;
+            GameObject target = index >= 0 ? _rows[index].gameObject : TabButton(CurrentTab).gameObject;
+            if (EventSystem.current.currentSelectedGameObject != target) EventSystem.current.SetSelectedGameObject(target);
         }
 
         /// <summary>Fiche : titre, acte et état, résumé, étapes franchies puis étape en cours.</summary>
@@ -233,7 +312,7 @@ namespace Harmont.UI
 
         static string Colored(string value, Color color) => $"<color=#{ColorUtility.ToHtmlStringRGBA(color)}>{value}</color>";
 
-        /// <summary>Haut et bas passent d'une ligne à l'autre, sans sortir de la liste.</summary>
+        /// <summary>Haut et bas passent d'une ligne à l'autre, sans sortir de la liste ; gauche et droite vont à l'autre onglet.</summary>
         void LinkRows()
         {
             for (int i = 0; i < _rows.Count; i++)
@@ -243,6 +322,8 @@ namespace Harmont.UI
                     mode = Navigation.Mode.Explicit,
                     selectOnUp = i > 0 ? _rows[i - 1] : null,
                     selectOnDown = i < _rows.Count - 1 ? _rows[i + 1] : null,
+                    selectOnLeft = CurrentTab == PDATab.Notes ? questTab : null,
+                    selectOnRight = CurrentTab == PDATab.Quests ? noteTab : null,
                 };
             }
         }
@@ -261,9 +342,9 @@ namespace Harmont.UI
             list.anchoredPosition = new Vector2(list.anchoredPosition.x, offset);
         }
 
-        Button CreateRow(QuestData quest)
+        Button CreateRow(string rowName, string label, Color color)
         {
-            GameObject go = CreateLine(quest.id);
+            GameObject go = CreateLine(rowName);
             var image = go.AddComponent<Image>();
             var button = go.AddComponent<Button>();
             button.targetGraphic = image;
@@ -278,9 +359,7 @@ namespace Harmont.UI
             enter.callback.AddListener(_ => { if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(go); });
             trigger.triggers.Add(enter);
 
-            QuestStatus status = QuestManager.GetStatus(quest);
-            Color color = status == QuestStatus.Active ? textColor : status == QuestStatus.Failed ? failedColor : dimColor;
-            CreateLabel(go, quest.title, color, FontStyle.Normal);
+            CreateLabel(go, label, color, FontStyle.Normal);
             return button;
         }
 

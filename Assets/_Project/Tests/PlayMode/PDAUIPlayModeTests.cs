@@ -2,12 +2,14 @@
 using System.Collections;
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
@@ -17,7 +19,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// PDA du prefab HUD, clavier et manette virtuels : ouverture et fermeture, listes en cours et terminées,
-    /// fiche qui suit l'avancement, reprise au point de contrôle, défilement d'une longue liste.
+    /// fiche qui suit l'avancement, reprise au point de contrôle, défilement d'une longue liste ; onglet Notes : notes lues relisibles.
     /// </summary>
     public sealed class PDAUIPlayModeTests
     {
@@ -33,6 +35,7 @@ namespace Harmont.Tests
         public IEnumerator SetUp()
         {
             QuestManager.Clear();
+            NoteArchive.Clear();
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _gamepad = InputSystem.AddDevice<Gamepad>();
             _created.Add(new GameObject("Input", typeof(PlayerInputReader)));
@@ -58,6 +61,7 @@ namespace Harmont.Tests
             foreach (Object o in _created) if (o != null) Object.Destroy(o);
             _created.Clear();
             QuestManager.Clear();
+            NoteArchive.Clear();
             InputSystem.actions.FindActionMap("UI").Disable();
             InputSystem.actions.FindActionMap("Player").Enable();
             yield return null;
@@ -210,6 +214,110 @@ namespace Harmont.Tests
             AssertVisible(viewport, (RectTransform)_pda.Rows[24].transform);
             for (int i = 1; i < 25; i++) yield return Press(Key.UpArrow);
             AssertVisible(viewport, (RectTransform)_pda.Rows[0].transform);
+        }
+
+        ReadableNote WorldNote(string title, string text)
+        {
+            var data = ScriptableObject.CreateInstance<NoteData>();
+            data.name = "Note_" + title;
+            var so = new SerializedObject(data);
+            so.FindProperty("title").stringValue = title;
+            so.FindProperty("text").stringValue = text;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            var go = new GameObject(title, typeof(ReadableNote));
+            var note = go.GetComponent<ReadableNote>();
+            so = new SerializedObject(note);
+            so.FindProperty("note").objectReferenceValue = data;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            _created.Add(data);
+            _created.Add(go);
+            return note;
+        }
+
+        IEnumerator Read(ReadableNote note)
+        {
+            note.Interact(null);
+            Assert.AreEqual(GameState.Reading, _gameState.Current);
+            yield return null;
+            yield return Press(Key.Escape);
+            Assert.AreEqual(GameState.Playing, _gameState.Current);
+        }
+
+        [UnityTest]
+        public IEnumerator Notes_ReadInWorld_AreReadableAgain()
+        {
+            ReadableNote first = WorldNote("Lettre", "La cave est vide."), second = WorldNote("Carnet", "Ne pas sortir.");
+            yield return Read(first);
+            yield return Read(second);
+            yield return Read(first); // relue sur place : pas de doublon
+            Object.Destroy(first.gameObject);
+
+            yield return Press(Key.J);
+            Assert.AreEqual(PDATab.Quests, _pda.CurrentTab);
+            yield return Press(Key.RightArrow);
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab);
+            Assert.AreEqual(2, _pda.DisplayedNotes.Count);
+            Assert.AreEqual("Carnet", _pda.SelectedNote.Title);
+            StringAssert.Contains("Ne pas sortir.", _pda.DetailsText);
+            yield return Press(Key.DownArrow);
+            StringAssert.Contains("Lettre", _pda.DetailsText);
+            StringAssert.Contains("La cave est vide.", _pda.DetailsText);
+        }
+
+        [UnityTest]
+        public IEnumerator Notes_RefusedOutsidePlay_AreNotArchived()
+        {
+            ReadableNote note = WorldNote("Lettre", "La cave est vide.");
+            _gameState.SetState(GameState.Inventory);
+            note.Interact(null);
+            yield return null;
+            Assert.IsEmpty(NoteArchive.Notes);
+        }
+
+        [UnityTest]
+        public IEnumerator Tabs_SwitchWithGamepadAndClick_EvenWhenEmpty()
+        {
+            yield return Press(Key.J);
+            yield return Press(GamepadButton.DpadRight);
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab);
+            Assert.AreEqual("Aucune note archivée.", _pda.DetailsText);
+            yield return Press(GamepadButton.DpadLeft);
+            Assert.AreEqual(PDATab.Quests, _pda.CurrentTab);
+
+            QuestData quest = Quest("a");
+            QuestManager.TryStart(quest);
+            yield return Press(GamepadButton.DpadRight);
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab, "Depuis une ligne de quête.");
+            QuestManager.TryAdvance(quest, "un");
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab, "Un avancement ne change pas d'onglet.");
+            yield return Click("QuestTab");
+            Assert.AreEqual(PDATab.Quests, _pda.CurrentTab);
+            Assert.AreSame(quest, _pda.SelectedQuest);
+            yield return Click("NoteTab");
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab);
+
+            yield return Press(Key.J);
+            yield return Press(Key.J);
+            Assert.AreEqual(PDATab.Quests, _pda.CurrentTab, "Le PDA s'ouvre sur les quêtes.");
+        }
+
+        /// <summary>Clic sur l'élément réellement sous le centre du bouton, comme le ferait la souris.</summary>
+        IEnumerator Click(string buttonName)
+        {
+            Button button = System.Array.Find(_pda.GetComponentsInChildren<Button>(), b => b.name == buttonName);
+            var rect = (RectTransform)button.transform;
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center)),
+            };
+            var hits = new List<RaycastResult>();
+            _pda.GetComponentInParent<GraphicRaycaster>().Raycast(pointer, hits);
+            Assert.IsNotEmpty(hits, "Rien sous le pointeur.");
+            Assert.AreSame(button.gameObject, ExecuteEvents.GetEventHandler<IPointerDownHandler>(hits[0].gameObject));
+            ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+            yield return null;
+            yield return null;
         }
 
         static void AssertVisible(RectTransform viewport, RectTransform row)

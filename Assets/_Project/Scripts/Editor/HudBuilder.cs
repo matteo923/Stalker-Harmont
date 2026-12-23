@@ -139,7 +139,9 @@ namespace Harmont.Editor
         const int PdaTextFontSize = 26;
         const int PdaTextMinFontSize = 14;
         const string PdaQuestTab = "Quêtes";
-        const string PdaHint = "J / Échap — Fermer";
+        const string PdaNoteTab = "Notes";
+        const float PdaTabSpacing = 8f;
+        const string PdaHint = "Gauche / Droite — Onglet    J / Échap — Fermer";
 
         const string DeathScreenName = "DeathScreen";
         const string RetryLabel = "Reprendre";
@@ -471,7 +473,7 @@ namespace Harmont.Editor
 
         /// <summary>
         /// PDA masqué, piloté par PDAUI : coque vissée et rayée au centre, écran verdâtre à lignes de balayage,
-        /// onglet Quêtes, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
+        /// onglets Quêtes et Notes, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
         /// </summary>
         static void BuildPda(Transform parent)
         {
@@ -502,15 +504,10 @@ namespace Harmont.Editor
             Image bezel = CreatePdaImage("Bezel", casing.transform, PdaEdgeColor, PdaCasingMargin);
             Image screen = CreatePdaImage("Screen", bezel.transform, PdaScreenColor, PdaBezel);
 
-            // Seul onglet pour l'instant : un titre, pas un bouton.
-            Image tab = CreatePdaImage("QuestTab", screen.transform, PdaTabColor, 0f);
-            var tabRect = (RectTransform)tab.transform;
-            tabRect.anchorMin = tabRect.anchorMax = tabRect.pivot = new Vector2(0f, 1f);
-            tabRect.anchoredPosition = new Vector2(PdaPadding, -PdaPadding);
-            tabRect.sizeDelta = new Vector2(PdaTabWidth, PdaTabHeight);
-            Text tabLabel = CreatePdaText("Label", tab.transform, PdaTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
-            tabLabel.text = PdaQuestTab;
-            Stretch((RectTransform)tabLabel.transform);
+            Button questTab = CreatePdaTab("QuestTab", screen.transform, PdaQuestTab, 0);
+            Button noteTab = CreatePdaTab("NoteTab", screen.transform, PdaNoteTab, 1);
+            questTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = noteTab };
+            noteTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = questTab };
             Image rule = CreatePdaImage("TabRule", screen.transform, PdaTabColor, 0f);
             var ruleRect = (RectTransform)rule.transform;
             ruleRect.anchorMin = new Vector2(0f, 1f);
@@ -564,9 +561,29 @@ namespace Harmont.Editor
             so.FindProperty("listViewport").objectReferenceValue = viewportRect;
             so.FindProperty("list").objectReferenceValue = listRect;
             so.FindProperty("detailsLabel").objectReferenceValue = details;
+            so.FindProperty("questTab").objectReferenceValue = questTab;
+            so.FindProperty("noteTab").objectReferenceValue = noteTab;
             so.FindProperty("casingWear").objectReferenceValue = casingWear;
             so.FindProperty("screenWear").objectReferenceValue = screenWear;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Bouton d'onglet, <paramref name="index"/>-ième depuis la gauche ; PDAUI le colore selon l'onglet ouvert.</summary>
+        static Button CreatePdaTab(string name, Transform parent, string label, int index)
+        {
+            Image image = CreatePdaImage(name, parent, PdaTabColor, 0f);
+            image.raycastTarget = true;
+            var rect = (RectTransform)image.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(PdaPadding + index * (PdaTabWidth + PdaTabSpacing), -PdaPadding);
+            rect.sizeDelta = new Vector2(PdaTabWidth, PdaTabHeight);
+            Text text = CreatePdaText("Label", image.transform, PdaTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
+            text.text = label;
+            Stretch((RectTransform)text.transform);
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.None;
+            return button;
         }
 
         /// <summary>Aplat étiré dans son parent, en retrait de <paramref name="inset"/> sur chaque bord.</summary>

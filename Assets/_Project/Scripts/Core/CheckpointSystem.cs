@@ -5,6 +5,7 @@ using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
+using Harmont.Quests;
 using UnityEngine;
 
 namespace Harmont.Core
@@ -12,8 +13,8 @@ namespace Harmont.Core
     /// <summary>
     /// Points de contrôle : enregistre position, orientation, PV, boulons et inventaire du joueur, l'artefact porté
     /// et les charges des répulsifs, ainsi que le contenu de chaque LootContainer et les artefacts déjà pris de chaque
-    /// ArtifactSpawner de la scène, ainsi que le score et l'historique de la morale (MoralManager)
-    /// et les drapeaux de dialogue (DialogueFlags)
+    /// ArtifactSpawner de la scène, ainsi que le score et l'historique de la morale (MoralManager),
+    /// les drapeaux de dialogue (DialogueFlags) et l'avancement des quêtes (QuestManager)
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested,
     /// restaure cet état et repasse en Playing.
     /// </summary>
@@ -43,6 +44,7 @@ namespace Harmont.Core
         readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
         MoralSnapshot _moral;
         string[] _flags = Array.Empty<string>();
+        QuestSnapshot _quests;
 
         public bool HasSave { get; private set; }
         public Checkpoint Last { get; private set; }
@@ -123,6 +125,7 @@ namespace Harmont.Core
             if (Repulsor != null) Repulsor.RestoreCharges(_charges);
             if (_moral != null && MoralManager.Instance != null) MoralManager.Instance.RestoreSnapshot(_moral);
             DialogueFlags.RestoreSnapshot(_flags);
+            QuestManager.RestoreSnapshot(_quests);
 
             Transform player = health.transform;
             var controller = player.GetComponent<CharacterController>();
@@ -153,6 +156,7 @@ namespace Harmont.Core
             _charges = Repulsor != null ? Repulsor.CaptureCharges() : null;
             _moral = MoralManager.Instance != null ? MoralManager.Instance.CaptureSnapshot() : null;
             _flags = DialogueFlags.CaptureSnapshot();
+            _quests = QuestManager.CaptureSnapshot();
             HasSave = true;
         }
 

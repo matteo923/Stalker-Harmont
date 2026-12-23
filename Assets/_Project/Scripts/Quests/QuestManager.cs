@@ -56,8 +56,32 @@ namespace Harmont.Quests
         public QuestFailed(QuestData quest) => this.quest = quest;
     }
 
+    /// <summary>Avancement des quêtes enregistré au point de contrôle.</summary>
+    public sealed class QuestSnapshot
+    {
+        public readonly struct Entry
+        {
+            public readonly string questId;
+            public readonly QuestStatus status;
+            /// <summary>Nombre d'étapes franchies.</summary>
+            public readonly int step;
+
+            public Entry(string questId, QuestStatus status, int step)
+            {
+                this.questId = questId;
+                this.status = status;
+                this.step = step;
+            }
+        }
+
+        public readonly IReadOnlyList<Entry> entries;
+
+        public QuestSnapshot(IReadOnlyList<Entry> entries) => this.entries = entries;
+    }
+
     /// <summary>
     /// Avancement des quêtes, conservé entre les scènes et vidé au lancement du jeu.
+    /// Le point de contrôle l'enregistre avec l'inventaire et la morale.
     /// Une quête se joue une fois : terminée ou échouée, elle ne repart pas et ne récompense plus.
     /// Chaque changement est publié sur l'<see cref="EventBus"/>.
     /// </summary>
@@ -77,6 +101,24 @@ namespace Harmont.Quests
 
         /// <summary>Oublie l'avancement de toutes les quêtes.</summary>
         public static void Clear() => s_quests.Clear();
+
+        /// <summary>Copie de l'avancement de toutes les quêtes, pour le point de contrôle.</summary>
+        public static QuestSnapshot CaptureSnapshot()
+        {
+            var entries = new List<QuestSnapshot.Entry>(s_quests.Count);
+            foreach (var pair in s_quests)
+                entries.Add(new QuestSnapshot.Entry(pair.Key, pair.Value.status, pair.Value.step));
+            return new QuestSnapshot(entries);
+        }
+
+        /// <summary>Remplace tout l'avancement par <paramref name="snapshot"/>, sans publier d'événement.</summary>
+        public static void RestoreSnapshot(QuestSnapshot snapshot)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            s_quests.Clear();
+            foreach (QuestSnapshot.Entry entry in snapshot.entries)
+                s_quests.Add(entry.questId, new Progress { status = entry.status, step = entry.step });
+        }
 
         public static QuestStatus GetStatus(QuestData quest) => Find(quest)?.status ?? QuestStatus.NotStarted;
 

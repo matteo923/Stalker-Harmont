@@ -18,6 +18,7 @@ namespace Harmont.UI
     /// Onglet Quêtes : quêtes en cours puis terminées (ou échouées), les plus récentes d'abord, et fiche de la quête
     /// survolée ou sélectionnée : résumé, étapes franchies, étape en cours.
     /// Onglet Notes : notes lues (<see cref="NoteArchive"/>), les plus récentes d'abord, et texte de la note sélectionnée.
+    /// Valider ou cliquer une note à enregistrement (<see cref="AudioLog"/>) le lit ou l'arrête ; la lecture continue PDA fermé.
     /// Gauche et droite, ou un clic, changent d'onglet : sélectionner le bouton d'un onglet l'ouvre.
     /// Relit <see cref="QuestManager"/> à l'ouverture et à chaque changement de quête tant qu'il est ouvert.
     /// </summary>
@@ -53,6 +54,13 @@ namespace Harmont.UI
         [SerializeField] string awaitingEndingText = "Prendre une décision.";
         [SerializeField] string notesHeader = "NOTES LUES ({0})";
         [SerializeField] string noNoteText = "Aucune note archivée.";
+        [Tooltip("Ligne d'une note à enregistrement ; {0} = titre.")]
+        [SerializeField] string recordingRowText = "{0}  [audio]";
+        [SerializeField] string playText = "Valider : écouter l'enregistrement";
+        [SerializeField] string playingHeader = "LECTURE EN COURS";
+        [SerializeField] string stopText = "Valider : arrêter";
+        [Tooltip("Sous-titre ; {0} = nom, {1} = réplique.")]
+        [SerializeField] string subtitleFormat = "{0} : {1}";
 
         [Header("Apparence")]
         [SerializeField, Min(1f)] float rowHeight = 44f;
@@ -93,12 +101,16 @@ namespace Harmont.UI
         public QuestData SelectedQuest { get; private set; }
         /// <summary>Note dont le texte est affiché ; null s'il n'y en a aucune.</summary>
         public NoteData SelectedNote { get; private set; }
+        /// <summary>Lecteur des enregistrements joints aux notes.</summary>
+        public AudioLogPlayer Recorder { get; private set; }
         public string DetailsText => detailsLabel != null ? detailsLabel.text : string.Empty;
 
         void Awake()
         {
             if (input == null) input = FindAnyObjectByType<PlayerInputReader>();
             if (gameState == null) gameState = FindAnyObjectByType<GameStateController>();
+            Recorder = gameObject.AddComponent<AudioLogPlayer>();
+            Recorder.Changed += OnRecorderChanged;
             Wear(casingWear, 60, 900, false);
             Wear(screenWear, 14, 120, true);
             if (content != null) content.SetActive(false);
@@ -138,6 +150,7 @@ namespace Harmont.UI
 
         void OnGameStateChanged(GameStateChanged evt)
         {
+            if (evt.current == GameState.Dead) Recorder.Stop();
             if (content == null) return;
             bool open = evt.current == GameState.Journal;
             if (open == IsOpen) return;
@@ -153,6 +166,18 @@ namespace Harmont.UI
         void OnQuestAdvanced(QuestAdvanced _) => RefreshIfOpen();
         void OnQuestCompleted(QuestCompleted _) => RefreshIfOpen();
         void OnQuestFailed(QuestFailed _) => RefreshIfOpen();
+
+        void OnRecorderChanged()
+        {
+            if (IsOpen && CurrentTab == PDATab.Notes && SelectedNote != null) detailsLabel.text = Describe(SelectedNote);
+        }
+
+        void ToggleRecording(NoteData note)
+        {
+            if (note.Recording == null) return;
+            if (Recorder.Current == note.Recording) Recorder.Stop();
+            else Recorder.Play(note.Recording);
+        }
 
         void RefreshIfOpen()
         {
@@ -236,7 +261,13 @@ namespace Harmont.UI
             for (int i = read.Count - 1; i >= 0; i--)
                 if (read[i] != null) _notes.Add(read[i]);
             CreateHeader(notesHeader, _notes.Count);
-            foreach (NoteData note in _notes) _rows.Add(CreateRow(note.name, note.Title, textColor));
+            foreach (NoteData note in _notes)
+            {
+                string label = note.Recording != null ? string.Format(recordingRowText, note.Title) : note.Title;
+                Button row = CreateRow(note.name, label, textColor);
+                row.onClick.AddListener(() => ToggleRecording(note));
+                _rows.Add(row);
+            }
         }
 
         void AddSection(string header, List<QuestData> quests)
@@ -267,7 +298,7 @@ namespace Harmont.UI
             else
             {
                 SelectedNote = _notes[index];
-                detailsLabel.text = "<b>" + SelectedNote.Title + "</b>\n\n" + SelectedNote.Text;
+                detailsLabel.text = Describe(SelectedNote);
             }
             ScrollTo((RectTransform)_rows[index].transform);
         }
@@ -308,6 +339,22 @@ namespace Harmont.UI
                 _text.Append(Colored("<b>" + currentStepHeader + "</b>\n> " + objective, currentStepColor));
             }
             return _text.ToString().TrimEnd();
+        }
+
+        /// <summary>Note : titre, texte, puis commande de l'enregistrement joint ou sous-titre en cours.</summary>
+        string Describe(NoteData note)
+        {
+            _text.Clear();
+            _text.Append("<b>").Append(note.Title).Append("</b>\n\n").Append(note.Text);
+            AudioLog log = note.Recording;
+            if (log == null) return _text.ToString();
+
+            _text.Append("\n\n");
+            if (Recorder.Current != log) return _text.Append(Colored(playText, dimColor)).ToString();
+            string line = Recorder.CurrentLine ?? "...";
+            if (Recorder.CurrentLine != null && !string.IsNullOrEmpty(log.speakerName)) line = string.Format(subtitleFormat, log.speakerName, line);
+            _text.Append(Colored("<b>" + playingHeader + "</b>\n> " + line, currentStepColor));
+            return _text.Append("\n\n").Append(Colored(stopText, dimColor)).ToString();
         }
 
         static string Colored(string value, Color color) => $"<color=#{ColorUtility.ToHtmlStringRGBA(color)}>{value}</color>";

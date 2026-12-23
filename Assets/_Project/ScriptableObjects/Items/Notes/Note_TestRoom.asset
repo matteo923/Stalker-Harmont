@@ -14,3 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.NoteData
   title: Note de test
   text: "Si tu lis ceci, la lecture fonctionne.\n\nLe jeu est fig\xE9 tant que la note est ouverte.\nE ou \xC9chap pour la refermer."
+  recording: {fileID: 11400000, guid: 4c99da204f9955141bbaf07b35a63cb8, type: 2}

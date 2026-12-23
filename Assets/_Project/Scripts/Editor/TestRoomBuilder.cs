@@ -124,6 +124,14 @@ namespace Harmont.Editor
         const string BoltConfigPath = ItemsConfigFolder + "/BoltConfig.asset";
         static readonly Vector3 NoteSize = new Vector3(0.21f, 0.297f, 0.01f);
         const float NoteHeight = 1.4f;
+        const string AudioLogPath = NoteFolder + "/AudioLog_TestRoom.asset";
+        const string TestLogSpeaker = "Voix de test";
+        static readonly string[] TestLogLines =
+        {
+            "Un, deux... Essai d'enregistrement.",
+            "Si tu entends le souffle, la bande tourne.",
+            "Fin de l'essai.",
+        };
         const string TestNoteTitle = "Note de test";
         const string TestNoteText = "Si tu lis ceci, la lecture fonctionne.\n\nLe jeu est figé tant que la note est ouverte.\nE ou Échap pour la refermer.";
 
@@ -455,6 +463,7 @@ namespace Harmont.Editor
                 dataSo.ApplyModifiedPropertiesWithoutUndo();
                 AssetDatabase.CreateAsset(data, NoteDataPath);
             }
+            LinkTestRecording(data);
 
             var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sheet.name = "Note";
@@ -468,6 +477,24 @@ namespace Harmont.Editor
             var so = new SerializedObject(note);
             so.FindProperty("note").objectReferenceValue = data;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Joint à la note de test un enregistrement sans fichier audio, créé si absent ; un autre déjà joint est conservé.</summary>
+        static void LinkTestRecording(NoteData data)
+        {
+            if (data.Recording != null) return;
+            var log = AssetDatabase.LoadAssetAtPath<AudioLog>(AudioLogPath);
+            if (log == null)
+            {
+                log = ScriptableObject.CreateInstance<AudioLog>();
+                log.speakerName = TestLogSpeaker;
+                log.lines = System.Array.ConvertAll(TestLogLines, line => new AudioLogLine { text = line });
+                AssetDatabase.CreateAsset(log, AudioLogPath);
+            }
+            var so = new SerializedObject(data);
+            so.FindProperty("recording").objectReferenceValue = log;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(data);
         }
 
         /// <summary>Pool de boulons (BoltPool) relié à BoltConfig, créé si absent.</summary>

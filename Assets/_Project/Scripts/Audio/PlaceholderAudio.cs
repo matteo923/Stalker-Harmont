@@ -20,6 +20,8 @@ namespace Harmont.Audio
         MagazineIn,
         Chamber,
         CasingDrop,
+        TapeBeep,
+        TapeHiss,
     }
 
     /// <summary>
@@ -62,6 +64,8 @@ namespace Harmont.Audio
                 PlaceholderSound.Gunshot => Gunshot(),
                 PlaceholderSound.BulletImpact => BulletImpact(),
                 PlaceholderSound.CasingDrop => CasingDrop(),
+                PlaceholderSound.TapeBeep => TapeBeep(),
+                PlaceholderSound.TapeHiss => TapeHiss(),
                 PlaceholderSound.DryFire => Mechanism(0.12f, (0f, 2600f, 0.8f)),
                 PlaceholderSound.MagazineOut => Mechanism(0.25f, (0f, 1900f, 0.6f), (0.07f, 900f, 0.45f)),
                 PlaceholderSound.MagazineIn => Mechanism(0.25f, (0f, 750f, 0.6f), (0.05f, 1500f, 1f)),
@@ -298,6 +302,43 @@ namespace Harmont.Audio
             return Normalize(data, 0.8f);
         }
 
+        // Bip de magnétophone : 1 kHz un peu voilé, bords adoucis.
+        static float[] TapeBeep()
+        {
+            const float length = 0.4f;
+            var data = Buffer(length);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / SampleRate;
+                float envelope = Mathf.Clamp01(t / 0.01f) * Mathf.Clamp01((length - t) / 0.03f);
+                data[i] = envelope * (Mathf.Sin(TwoPi * 1000f * t) + 0.2f * Mathf.Sin(TwoPi * 3000f * t));
+            }
+            return Normalize(data, 0.4f);
+        }
+
+        // Souffle de bande, discret ; bouclable (2 s, fin fondue vers le début).
+        static float[] TapeHiss()
+        {
+            var data = Buffer(2f);
+            int overlap = SampleRate / 4;
+            var rng = new System.Random(113);
+            var noise = new float[data.Length + overlap];
+            float low = 0f, rumble = 0f;
+            for (int i = 0; i < noise.Length; i++)
+            {
+                low += 0.4f * (Noise(rng) - low);
+                rumble += 0.03f * (low - rumble);
+                noise[i] = low - rumble;
+            }
+            for (int i = 0; i < data.Length; i++)
+            {
+                float w = Mathf.Clamp01((float)i / overlap);
+                // Bruits indépendants : fondu à puissance constante, sinon le niveau creuse à chaque boucle.
+                data[i] = w < 1f ? noise[i] * Mathf.Sqrt(w) + noise[data.Length + i] * Mathf.Sqrt(1f - w) : noise[i];
+            }
+            return Normalize(data, 0.15f);
+        }
+
         /// <summary>Déclics d'un mécanisme d'acier : à chaque instant (s), choc bref et partiels à cette hauteur (Hz) et cette force.</summary>
         static float[] Mechanism(float length, params (float time, float pitch, float gain)[] clicks)
         {
@@ -386,6 +427,12 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Casing Drop")]
         static void TestCasingDrop() => Play2D(PlaceholderSound.CasingDrop);
 
+        [UnityEditor.MenuItem(MenuRoot + "Tape Beep")]
+        static void TestTapeBeep() => Play2D(PlaceholderSound.TapeBeep);
+
+        [UnityEditor.MenuItem(MenuRoot + "Tape Hiss")]
+        static void TestTapeHiss() => Play2D(PlaceholderSound.TapeHiss);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
@@ -399,6 +446,8 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Magazine In", true)]
         [UnityEditor.MenuItem(MenuRoot + "Chamber", true)]
         [UnityEditor.MenuItem(MenuRoot + "Casing Drop", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Tape Beep", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Tape Hiss", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

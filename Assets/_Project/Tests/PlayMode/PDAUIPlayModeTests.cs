@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Collections.Generic;
+using Harmont.Audio;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -19,7 +20,8 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// PDA du prefab HUD, clavier et manette virtuels : ouverture et fermeture, listes en cours et terminées,
-    /// fiche qui suit l'avancement, reprise au point de contrôle, défilement d'une longue liste ; onglet Notes : notes lues relisibles.
+    /// fiche qui suit l'avancement, reprise au point de contrôle, défilement d'une longue liste ; onglet Notes : notes lues relisibles,
+    /// enregistrements lus, sous-titrés et arrêtés.
     /// </summary>
     public sealed class PDAUIPlayModeTests
     {
@@ -299,6 +301,113 @@ namespace Harmont.Tests
             yield return Press(Key.J);
             yield return Press(Key.J);
             Assert.AreEqual(PDATab.Quests, _pda.CurrentTab, "Le PDA s'ouvre sur les quêtes.");
+        }
+
+        AudioLog Recording(params string[] lines)
+        {
+            var log = ScriptableObject.CreateInstance<AudioLog>();
+            _created.Add(log);
+            log.speakerName = "Radio";
+            log.lines = System.Array.ConvertAll(lines, text => new AudioLogLine { text = text, duration = 0.6f });
+            return log;
+        }
+
+        /// <summary>Archive une note portant l'enregistrement et l'ouvre dans le PDA.</summary>
+        IEnumerator OpenRecording(AudioLog log)
+        {
+            var note = ScriptableObject.CreateInstance<NoteData>();
+            _created.Add(note);
+            var so = new SerializedObject(note);
+            so.FindProperty("title").stringValue = "Cassette";
+            so.FindProperty("recording").objectReferenceValue = log;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            NoteArchive.Add(note);
+            yield return Press(Key.J);
+            yield return Press(Key.RightArrow);
+            Assert.AreSame(note, _pda.SelectedNote);
+        }
+
+        IEnumerator WaitForLine(string line)
+        {
+            float limit = Time.realtimeSinceStartup + 5f;
+            while (_pda.Recorder.CurrentLine != line && Time.realtimeSinceStartup < limit) yield return null;
+            Assert.AreEqual(line, _pda.Recorder.CurrentLine);
+        }
+
+        AudioSource Tape => _pda.GetComponent<AudioSource>();
+        Text Subtitles => _pda.transform.root.GetComponentInChildren<SubtitleUI>(true).GetComponent<Text>();
+
+        [UnityTest]
+        public IEnumerator Recording_PlaysSubtitled_ThenEndsByItself()
+        {
+            AudioLog log = Recording("Première.", "Seconde.");
+            yield return OpenRecording(log);
+            Assert.IsNull(_pda.Recorder.Current);
+            yield return Press(Key.Enter);
+            Assert.AreSame(log, _pda.Recorder.Current);
+            Assert.IsTrue(Tape.isPlaying);
+            Assert.AreSame(PlaceholderAudio.Get(PlaceholderSound.TapeHiss), Tape.clip, "Souffle généré sans fichier.");
+            yield return WaitForLine("Première.");
+            StringAssert.Contains("Radio : Première.", _pda.DetailsText);
+            Assert.AreEqual("Radio : Première.", Subtitles.text);
+            yield return Press(Key.J); // la lecture continue PDA fermé
+            yield return WaitForLine("Seconde.");
+            Assert.AreEqual("Radio : Seconde.", Subtitles.text);
+            yield return new WaitForSeconds(1f);
+            Assert.IsNull(_pda.Recorder.Current);
+            Assert.IsEmpty(Subtitles.text);
+            yield return new WaitForSeconds(0.5f); // bip de fin
+            Assert.IsFalse(Tape.isPlaying);
+        }
+
+        [UnityTest]
+        public IEnumerator Recording_SubmitAgain_Stops_AndPauseSuspends()
+        {
+            AudioLog log = Recording("Première.", "Seconde.");
+            yield return OpenRecording(log);
+            yield return Press(GamepadButton.South);
+            yield return WaitForLine("Première.");
+            yield return Press(GamepadButton.South);
+            Assert.IsNull(_pda.Recorder.Current);
+            Assert.IsFalse(Tape.isPlaying);
+            Assert.IsEmpty(Subtitles.text);
+            StringAssert.DoesNotContain("Première.", _pda.DetailsText);
+
+            _pda.Rows[0].onClick.Invoke();
+            yield return WaitForLine("Première.");
+            _gameState.SetState(GameState.Paused);
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual("Première.", _pda.Recorder.CurrentLine, "Figé avec le jeu.");
+            Assert.IsFalse(Tape.isPlaying);
+            _gameState.SetState(GameState.Playing);
+            yield return WaitForLine("Seconde.");
+            Assert.IsTrue(Tape.isPlaying);
+            _gameState.SetState(GameState.Dead);
+            Assert.IsNull(_pda.Recorder.Current, "La mort coupe la lecture.");
+        }
+
+        [UnityTest]
+        public IEnumerator Recording_WithClip_PlaysItToTheEnd()
+        {
+            AudioLog log = Recording("Seule.");
+            log.clip = AudioClip.Create("Voix", 44100, 1, 44100, false);
+            _created.Add(log.clip);
+            yield return OpenRecording(log);
+            yield return Press(Key.Enter);
+            Assert.AreSame(log.clip, Tape.clip);
+            Assert.AreEqual("Seule.", _pda.Recorder.CurrentLine, "Pas de bip avant un fichier.");
+            yield return WaitForLine(null);
+            Assert.AreSame(log, _pda.Recorder.Current, "Le fichier dure plus que ses sous-titres.");
+            yield return new WaitForSeconds(0.8f);
+            Assert.IsNull(_pda.Recorder.Current);
+        }
+
+        [Test]
+        public void TestRoomNote_HasRecording()
+        {
+            var note = AssetDatabase.LoadAssetAtPath<NoteData>("Assets/_Project/ScriptableObjects/Items/Notes/Note_TestRoom.asset");
+            Assert.IsNotNull(note.Recording, "Enregistrement de test absent (Tools/Harmont/Build Test Room).");
+            Assert.IsNotEmpty(note.Recording.lines);
         }
 
         /// <summary>Clic sur l'élément réellement sous le centre du bouton, comme le ferait la souris.</summary>

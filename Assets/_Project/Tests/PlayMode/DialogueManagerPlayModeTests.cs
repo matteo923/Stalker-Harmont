@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Dialogue;
+using Harmont.Items;
 using Harmont.Player;
 using NUnit.Framework;
 using UnityEditor;
@@ -17,7 +18,8 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Fenêtre de dialogue des prefabs HUD et Player, clavier et manette virtuels : texte progressif, choix, joueur figé
-    /// pendant l'échange puis libéré, interruption par Échap ou par la mort, lien cassé qui ne bloque pas.
+    /// pendant l'échange puis libéré, interruption par Échap ou par la mort, lien cassé qui ne bloque pas,
+    /// choix masqué selon ses conditions, effets appliqués une fois.
     /// </summary>
     public sealed class DialogueManagerPlayModeTests
     {
@@ -66,6 +68,7 @@ namespace Harmont.Tests
                 Line("nouvelles", "Le calme, pour une fois. Ça ne durera pas."),
             };
             _ended.Clear();
+            DialogueFlags.Clear();
             EventBus.Subscribe<DialogueEnded>(_ended.Add);
             yield return new WaitForSeconds(0.2f);
         }
@@ -74,6 +77,7 @@ namespace Harmont.Tests
         public IEnumerator TearDown()
         {
             EventBus.Unsubscribe<DialogueEnded>(_ended.Add);
+            DialogueFlags.Clear();
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
             InputSystem.QueueStateEvent(_gamepad, new GamepadState());
             yield return null;
@@ -170,7 +174,9 @@ namespace Harmont.Tests
             InputSystem.QueueStateEvent(_gamepad, new GamepadState { leftStick = Vector2.up });
             Vector3 before = _player.transform.position;
             yield return new WaitForSeconds(0.5f);
-            Assert.Less(Vector3.Distance(before, _player.transform.position), 0.05f, "Le joueur doit rester figé.");
+            // À l'horizontale : le CharacterController peut encore se caler au sol (0,08 m de skinWidth).
+            Vector3 moved = Vector3.ProjectOnPlane(_player.transform.position - before, Vector3.up);
+            Assert.Less(moved.magnitude, 0.05f, "Le joueur doit rester figé.");
             Assert.AreEqual(1f, Time.timeScale, "Le monde continue de vivre.");
 
             InputSystem.QueueStateEvent(_gamepad, new GamepadState());
@@ -229,6 +235,110 @@ namespace Harmont.Tests
             Assert.Less(top, canvasRect.rect.height, "La boîte ne sort pas de l'écran.");
             foreach (var text in box.GetComponentsInChildren<Text>())
                 Assert.GreaterOrEqual(text.rectTransform.rect.height + 0.5f, text.preferredHeight, $"{text.name} est coupé.");
+        }
+
+        [UnityTest]
+        public IEnumerator UnavailableChoice_IsHidden_AndTheOthersKeepTheirTarget()
+        {
+            DialogueChoice hidden = _dialogue.lines[0].choices[1];
+            hidden.conditions = new[] { new DialogueCondition { type = DialogueConditionType.Flag, flag = "habitue" } };
+            _dialogue.lines[0].choices = new[] { hidden, _dialogue.lines[0].choices[0] };
+            Assert.IsTrue(_manager.Open(_dialogue));
+            yield return null;
+            _manager.Advance();
+            Assert.AreEqual(1, _manager.Choices.Count, "Le choix sans son drapeau est masqué.");
+            Assert.AreEqual("Des nouvelles.", _manager.Choices[0].GetComponentInChildren<Text>().text);
+            _manager.Choose(0);
+            Assert.AreSame(_dialogue.lines[1], _manager.CurrentLine);
+
+            _manager.Advance();
+            _manager.Advance();
+            DialogueFlags.Set("habitue");
+            Assert.IsTrue(_manager.Open(_dialogue));
+            yield return null;
+            _manager.Advance();
+            Assert.AreEqual(2, _manager.Choices.Count, "Le drapeau posé rend le choix.");
+        }
+
+        [UnityTest]
+        public IEnumerator Effect_AppliesOnce_EvenWhenTheChoiceIsTakenAgain()
+        {
+            InventoryManager inventory = PlayerInventory(slots: 12);
+            ItemData gift = Gift();
+            DialogueChoice choice = _dialogue.lines[0].choices[0];
+            choice.nextLineId = "accueil"; // la réplique se propose à nouveau
+            choice.effects = new[] { new DialogueEffect { type = DialogueEffectType.GiveItem, item = gift } };
+
+            Assert.IsTrue(_manager.Open(_dialogue));
+            yield return null;
+            _manager.Advance();
+            _manager.Choose(0);
+            _manager.Choose(0);
+            Assert.AreEqual(1, inventory.Count(gift), "Un double appui ne donne pas deux objets.");
+            _manager.Advance();
+            _manager.Choose(0);
+            Assert.AreEqual(1, inventory.Count(gift), "Reprendre le choix ne redonne rien.");
+
+            choice.repeatEffects = true;
+            _manager.Advance();
+            _manager.Choose(0);
+            Assert.AreEqual(2, inventory.Count(gift), "Effets répétables : l'objet est redonné.");
+        }
+
+        [UnityTest]
+        public IEnumerator GiftThatDoesNotFit_KeepsTheChoice()
+        {
+            InventoryManager inventory = PlayerInventory(slots: 1);
+            ItemData gift = Gift();
+            Assert.IsTrue(inventory.TryAdd(gift));
+            _dialogue.lines[0].choices[0].effects = new[] { new DialogueEffect { type = DialogueEffectType.GiveItem, item = gift } };
+
+            Assert.IsTrue(_manager.Open(_dialogue));
+            yield return null;
+            _manager.Advance();
+            _manager.Choose(0);
+            Assert.AreSame(_dialogue.lines[0], _manager.CurrentLine, "Le dialogue attend un autre choix.");
+            Assert.AreEqual(2, _manager.Choices.Count);
+
+            inventory.Remove(gift);
+            _manager.Choose(0);
+            Assert.AreSame(_dialogue.lines[1], _manager.CurrentLine);
+            Assert.AreEqual(1, inventory.Count(gift));
+        }
+
+        [UnityTest]
+        public IEnumerator Retry_RestoresFlags()
+        {
+            DialogueFlags.Set("avant");
+            var go = new GameObject("Checkpoints");
+            _created.Add(go);
+            var checkpoints = go.AddComponent<CheckpointSystem>();
+            yield return null;
+            Assert.IsTrue(checkpoints.HasSave);
+            DialogueFlags.Set("apres");
+            checkpoints.Restore();
+            Assert.IsTrue(DialogueFlags.IsSet("avant"));
+            Assert.IsFalse(DialogueFlags.IsSet("apres"), "Un effet annulé par la reprise peut s'appliquer à nouveau.");
+        }
+
+        InventoryManager PlayerInventory(int slots)
+        {
+            var config = ScriptableObject.CreateInstance<InventoryConfig>();
+            _created.Add(config);
+            config.slotCount = slots;
+            if (!_player.TryGetComponent(out InventoryManager inventory)) inventory = _player.AddComponent<InventoryManager>();
+            inventory.Initialize(config);
+            return inventory;
+        }
+
+        ItemData Gift()
+        {
+            var item = ScriptableObject.CreateInstance<ItemData>();
+            _created.Add(item);
+            var so = new SerializedObject(item);
+            so.FindProperty("maxStack").intValue = 1;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return item;
         }
 
         void AssertClosed(bool completed)

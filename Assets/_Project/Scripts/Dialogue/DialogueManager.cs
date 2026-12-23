@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Items;
+using Harmont.Morale;
+using Harmont.Player;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -33,6 +36,7 @@ namespace Harmont.Dialogue
     /// Fenêtre de dialogue en bas d'écran : réplique tapée lettre à lettre, puis choix du joueur.
     /// S'ouvre par <see cref="Open"/> ou <see cref="DialogueRequested"/> ; état Dialogue tout du long (joueur figé, monde actif).
     /// Valider (Entrée, bouton sud) ou cliquer complète le texte, prend le choix sélectionné ou termine ; Échap interrompt.
+    /// Un choix dont une condition n'est pas remplie est masqué ; ses effets s'appliquent quand il est pris.
     /// </summary>
     public sealed class DialogueManager : MonoBehaviour
     {
@@ -66,8 +70,12 @@ namespace Harmont.Dialogue
         [Header("Textes")]
         [SerializeField] string continueHint = "Entrée / A — Terminer";
         [SerializeField] string chooseHint = "Haut / Bas — Choisir  ·  Entrée / A — Valider";
+        [Tooltip("Affiché à la place du rappel quand un objet donné ne tient pas : le choix reste à prendre.")]
+        [SerializeField] string inventoryFullHint = "Inventaire plein ou trop lourd";
 
         readonly List<Button> _choices = new List<Button>();
+        readonly List<DialogueChoice> _offered = new List<DialogueChoice>(); // même ordre que _choices
+        InventoryManager _inventory;
         DialogueData _dialogue;
         DialogueLine _line;
         string _lineText = string.Empty;
@@ -134,11 +142,19 @@ namespace Harmont.Dialogue
             else if (_choices.Count == 0) Close(true);
         }
 
-        /// <summary>Prend le choix <paramref name="index"/> ; sans effet pendant la frappe.</summary>
+        /// <summary>
+        /// Prend le choix affiché <paramref name="index"/> et applique ses effets ; sans effet pendant la frappe,
+        /// et refusé si un objet donné ne tient pas dans l'inventaire.
+        /// </summary>
         public void Choose(int index)
         {
             if (!IsOpen || IsTyping || index < 0 || index >= _choices.Count) return;
-            DialogueChoice choice = _line.choices[index];
+            DialogueChoice choice = _offered[index];
+            if (!TryApplyEffects(choice))
+            {
+                hintLabel.text = inventoryFullHint;
+                return;
+            }
             if (choice.EndsDialogue)
             {
                 Close(true);
@@ -155,6 +171,39 @@ namespace Harmont.Dialogue
             }
             ShowLine(next);
         }
+
+        // Sur le joueur, pas le premier venu : les conteneurs ont aussi un InventoryManager.
+        InventoryManager PlayerInventory
+        {
+            get
+            {
+                if (_inventory != null) return _inventory;
+                var player = FindAnyObjectByType<PlayerHealth>();
+                return _inventory = player != null ? player.GetComponent<InventoryManager>() : null;
+            }
+        }
+
+        bool IsAvailable(DialogueChoice choice)
+        {
+            foreach (DialogueCondition condition in choice.conditions)
+                if (!condition.IsMet(MoralManager.Instance, PlayerInventory)) return false;
+            return !HasPendingEffects(choice) || DialogueEffect.CanPay(choice.effects, PlayerInventory);
+        }
+
+        bool HasPendingEffects(DialogueChoice choice) =>
+            choice.effects.Length > 0 && (choice.repeatEffects || !DialogueFlags.IsSet(AppliedFlag(choice)));
+
+        bool TryApplyEffects(DialogueChoice choice)
+        {
+            if (!HasPendingEffects(choice)) return true;
+            if (!DialogueEffect.TryApplyAll(choice.effects, MoralManager.Instance, PlayerInventory)) return false;
+            if (!choice.repeatEffects) DialogueFlags.Set(AppliedFlag(choice));
+            return true;
+        }
+
+        /// <summary>Drapeau interne « effets déjà appliqués » du choix, enregistré avec les autres au point de contrôle.</summary>
+        string AppliedFlag(DialogueChoice choice) =>
+            $"@{_dialogue.name}/{_line.id}/{System.Array.IndexOf(_line.choices, choice)}";
 
         void Update()
         {
@@ -185,7 +234,12 @@ namespace Harmont.Dialogue
         void CompleteLine()
         {
             SetShown(_lineText.Length);
-            for (int i = 0; i < _line.choices.Length; i++) _choices.Add(CreateChoice(i, _line.choices[i].text));
+            foreach (DialogueChoice choice in _line.choices)
+            {
+                if (!IsAvailable(choice)) continue;
+                _offered.Add(choice);
+                _choices.Add(CreateChoice(_choices.Count, choice.text));
+            }
             continueButton.interactable = _choices.Count == 0;
             hintLabel.text = _choices.Count > 0 ? chooseHint : continueHint;
             SelectDefault();
@@ -236,6 +290,7 @@ namespace Harmont.Dialogue
                 Destroy(choice.gameObject);
             }
             _choices.Clear();
+            _offered.Clear();
         }
 
         void SelectDefault()

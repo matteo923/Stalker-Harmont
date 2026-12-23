@@ -12,6 +12,12 @@ namespace Harmont.Dialogue
         public string text;
         [Tooltip("Id de la réplique suivante ; vide : fin du dialogue.")]
         public string nextLineId;
+        [Tooltip("Toutes doivent être remplies, sinon le choix est masqué.")]
+        public DialogueCondition[] conditions = Array.Empty<DialogueCondition>();
+        [Tooltip("Appliqués quand le joueur prend le choix. Un objet à retirer qu'il n'a pas masque le choix.")]
+        public DialogueEffect[] effects = Array.Empty<DialogueEffect>();
+        [Tooltip("Faux : effets appliqués une seule fois dans la partie, même si le choix est repris. Vrai : à chaque fois (troc).")]
+        public bool repeatEffects;
 
         public bool EndsDialogue => string.IsNullOrEmpty(nextLineId);
     }
@@ -44,7 +50,10 @@ namespace Harmont.Dialogue
         public DialogueLine GetLine(string id) =>
             string.IsNullOrEmpty(id) ? null : Array.Find(lines, line => line.id == id);
 
-        /// <summary>Liens défectueux, un message chacun : choix vers une réplique absente, id de réplique vide ou en double.</summary>
+        /// <summary>
+        /// Défauts, un message chacun : choix vers une réplique absente, id de réplique vide ou en double,
+        /// condition ou effet sans objet ou sans drapeau.
+        /// </summary>
         public List<string> FindBrokenLinks()
         {
             var problems = new List<string>();
@@ -57,8 +66,15 @@ namespace Harmont.Dialogue
 
             foreach (var line in lines)
                 foreach (var choice in line.choices)
+                {
+                    string where = $"{name} : réplique '{line.id}', choix « {choice.text} »";
                     if (!choice.EndsDialogue && !ids.Contains(choice.nextLineId))
-                        problems.Add($"{name} : réplique '{line.id}', choix « {choice.text} » vers '{choice.nextLineId}', introuvable");
+                        problems.Add($"{where} vers '{choice.nextLineId}', introuvable");
+                    foreach (var condition in choice.conditions)
+                        if (condition.FindProblem() is string problem) problems.Add($"{where} : {problem}");
+                    foreach (var effect in choice.effects)
+                        if (effect.FindProblem() is string problem) problems.Add($"{where} : {problem}");
+                }
             return problems;
         }
     }

@@ -20,7 +20,8 @@ namespace Harmont.Editor
     /// suspensions ambrées au-dessus des tables et du comptoir, ambiance chaude (Volume_Harmont_Bar), porte
     /// fermée, NavMesh à la taille des personnages, Player à l'entrée et points d'apparition (SpawnPoints :
     /// entrée, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
-    /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. Réexécutable.
+    /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
+    /// SceneExit vers Harmont_Street, devant la façade du bar. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -28,8 +29,8 @@ namespace Harmont.Editor
         const string MenuPath = "Tools/Harmont/Build Hub";
         const string LogPrefix = "[Harmont] Build Hub : ";
         const string SceneFolder = "Assets/_Project/Scenes";
-        const string SceneName = "Hub_BarBorscht";
-        const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
+        public const string SceneName = "Hub_BarBorscht";
+        public const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
         const string NavMeshFolder = SceneFolder + "/" + SceneName;
         const string NavMeshPath = NavMeshFolder + "/NavMesh-" + SceneName + ".asset";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
@@ -73,7 +74,8 @@ namespace Harmont.Editor
         const float CordDiameter = 0.015f;
 
         // Points d'apparition.
-        const string PlayerSpawnId = "Spawn_Player_Entrance";
+        public const string PlayerSpawnId = "Spawn_Player_Entrance";
+        const string ExitPrompt = "Sortir";
         const float EntranceDistance = 1.2f;    // devant la porte
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
         const float CounterPatronOffset = 1.1f; // du milieu du comptoir vers la salle
@@ -131,6 +133,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar);
+            if (!BuildExit(bar, spawns[0])) return;
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
 
@@ -433,6 +436,25 @@ namespace Harmont.Editor
                 Add($"Spawn_Patron_Table_{i:00}", table - Vector3.right * (Mathf.Sign(table.x) * PatronDistance), table);
             }
             return spawns;
+        }
+
+        /// <summary>La porte (collider du battant) ramène dans la rue, devant la façade du bar.</summary>
+        static bool BuildExit(Transform bar, Transform entrance)
+        {
+            var leaf = Find(bar, DoorPart).GetComponentInChildren<Collider>();
+            if (leaf == null)
+            {
+                Debug.LogError(LogPrefix + $"collider de {DoorPart} absent de {ModelPath}.");
+                return false;
+            }
+            var exit = new SerializedObject(leaf.gameObject.AddComponent<SceneExit>());
+            exit.FindProperty("targetScene").stringValue = HarmontStreetBuilder.SceneName;
+            exit.FindProperty("targetSpawnId").stringValue = HarmontStreetBuilder.BarSpawnId;
+            exit.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Door;
+            exit.FindProperty("prompt").stringValue = ExitPrompt;
+            exit.FindProperty("spawnPoint").objectReferenceValue = entrance;
+            exit.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         /// <summary>

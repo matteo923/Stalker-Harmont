@@ -37,11 +37,6 @@ namespace Harmont.Core
         public Vector3 SpawnPosition => (spawnPoint != null ? spawnPoint : transform).position;
         public string Prompt => prompt;
 
-        void Reset()
-        {
-            if (mode == SceneExitMode.Zone) GetComponent<Collider>().isTrigger = true;
-        }
-
         void Awake()
         {
             if (mode == SceneExitMode.Zone) GetComponent<Collider>().isTrigger = true;

@@ -17,18 +17,21 @@ namespace Harmont.Editor
     /// (trottoirs, bordures, caniveaux, chaussée de 4 m), façades de deux niveaux au kit de murs (portes
     /// condamnées avec marche), façade du bar, mobilier, épave, lampadaires, flaques, brouillard volumétrique
     /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord vers la zone de sortie
-    /// SceneExit (AnomalyField). Contrôle à la construction : sol sans trou sur toute la rue et trajet
-    /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre). Réexécutable.
+    /// SceneExit (AnomalyField) ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
+    /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre), porte du bar
+    /// accessible depuis son point d'arrivée. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HarmontStreetBuilder
     {
         const string MenuPath = "Tools/Harmont/Build Harmont Street";
         const string SceneFolder = "Assets/_Project/Scenes";
-        const string ScenePath = SceneFolder + "/Harmont_Street.unity";
+        public const string SceneName = "Harmont_Street";
+        const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
         const string TargetScenePath = SceneFolder + "/AnomalyField.unity";
         const string TargetSceneName = "AnomalyField";
         const string ArrivalSpawnId = "Street_North";
+        public const string BarSpawnId = "Street_Bar";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string KitFolder = "Assets/_Project/Art/Models/Kit";
         const string PropsFolder = "Assets/_Project/Art/Models/Props";
@@ -38,6 +41,7 @@ namespace Harmont.Editor
         const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_StreetFog.asset";
         const string LitShader = "Universal Render Pipeline/Lit";
         const string EnvironmentLayer = "Environment";
+        const string InteractableLayer = "Interactable";
         const int IgnoreRaycastLayer = 2;
 
         // Rue : pièces de 2 m le long de Z, centres impairs de -29 à 29.
@@ -68,6 +72,10 @@ namespace Harmont.Editor
         // Bar : côté est, z de 2 à 8 (colonnes 16 à 18), un seul niveau (enseigne sur le toit).
         const int BarFirstColumn = 16;
         const int BarColumns = 3;
+        const string BarDoorPrompt = "Entrer";
+        const float BarDoorDepth = 0.1f;
+        const float BarDoorRelief = 0.03f;  // dépasse du collider plein de la façade, pour être visée
+        const float BarArrivalDistance = 1.2f;
 
         // Impasse au nord : passage de 4 m (chaussée) jusqu'au fond z = 34, sortie dedans.
         const float PassageHalfWidth = 2f;
@@ -159,6 +167,11 @@ namespace Harmont.Editor
                 Debug.LogError($"[Harmont] Build Harmont Street : {TargetScenePath} introuvable (Tools/Harmont/Build Field).");
                 return;
             }
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(HubBuilder.ScenePath) == null)
+            {
+                Debug.LogError($"[Harmont] Build Harmont Street : {HubBuilder.ScenePath} introuvable (Tools/Harmont/Build Hub).");
+                return;
+            }
             if (!CheckModels()) return;
 
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -180,16 +193,17 @@ namespace Harmont.Editor
 
             var environment = new GameObject("Environment") { layer = environmentLayer }.transform;
             BuildGround(environment, environmentLayer);
-            BuildFacades(environment, environmentLayer, barPrefab);
+            GameObject bar = BuildFacades(environment, environmentLayer, barPrefab);
             BuildEnds(environment, environmentLayer);
             BuildLamps(environment, environmentLayer, lampPrefab);
             BuildProps(environment, environmentLayer);
             BuildPuddles(environment, environmentLayer);
             BuildExit();
+            SceneExit barDoor = BuildBarDoor(bar);
 
             if (!BuildVolumes()) return;
 
-            bool walkable = CheckWalkable();
+            bool walkable = CheckWalkable() & CheckBarDoor(barDoor);
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(PlayerSpawn, Quaternion.identity);
@@ -203,9 +217,9 @@ namespace Harmont.Editor
                 return;
             }
 
-            AddToBuildScenes(ScenePath, TargetScenePath);
+            AddToBuildScenes(ScenePath, TargetScenePath, HubBuilder.ScenePath);
             AssetDatabase.SaveAssets();
-            if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé.");
+            if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé, porte du bar accessible.");
         }
 
         // --- Modèles ------------------------------------------------------------------------------
@@ -291,7 +305,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Façades de deux niveaux de part et d'autre, bar côté est, portes condamnées, fond aveugle.</summary>
-        static void BuildFacades(Transform parent, int layer, GameObject barPrefab)
+        static GameObject BuildFacades(Transform parent, int layer, GameObject barPrefab)
         {
             Material wood = Surface("Wood");
             Material concrete = Surface("Concrete");
@@ -333,6 +347,7 @@ namespace Harmont.Editor
             var barInstance = (GameObject)PrefabUtility.InstantiatePrefab(barPrefab, parent);
             float barZ = ColumnZ(BarFirstColumn + BarColumns / 2);
             barInstance.transform.SetPositionAndRotation(new Vector3(WallLine, WallBase, barZ), Quaternion.Euler(0f, FacingStreet(WallLine), 0f));
+            return barInstance;
         }
 
         /// <summary>Mur du sud (impasse), mur du nord percé du passage, passage clos jusqu'à z = 34.</summary>
@@ -470,6 +485,43 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>Porte au milieu de la façade du bar, vers l'entrée du bar ; arrivée sur le trottoir, dos à la porte.</summary>
+        static SceneExit BuildBarDoor(GameObject bar)
+        {
+            Physics.SyncTransforms();
+            Vector3 foot = bar.transform.position;
+            float wallFace = WallLine;
+            foreach (Collider wall in bar.GetComponentsInChildren<Collider>())
+                if (!wall.isTrigger) wallFace = Mathf.Min(wallFace, wall.bounds.min.x);
+
+            var go = new GameObject("SceneExit_Bar");
+            int layer = LayerMask.NameToLayer(InteractableLayer);
+            if (layer >= 0) go.layer = layer;
+            // +Z local vers la chaussée.
+            go.transform.SetPositionAndRotation(new Vector3(wallFace, foot.y, foot.z),
+                Quaternion.Euler(0f, FacingStreet(WallLine), 0f));
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(DoorOpening, DoorTop, BarDoorDepth);
+            box.center = new Vector3(0f, DoorTop * 0.5f, BarDoorRelief - BarDoorDepth * 0.5f);
+
+            var arrival = new GameObject("Arrival");
+            arrival.transform.SetParent(go.transform, false);
+            arrival.transform.localPosition = Vector3.forward * BarArrivalDistance;
+            var spawn = new SerializedObject(arrival.AddComponent<SpawnPoint>());
+            spawn.FindProperty("id").stringValue = BarSpawnId;
+            spawn.ApplyModifiedPropertiesWithoutUndo();
+
+            var exit = go.AddComponent<SceneExit>();
+            var so = new SerializedObject(exit);
+            so.FindProperty("targetScene").stringValue = HubBuilder.SceneName;
+            so.FindProperty("targetSpawnId").stringValue = HubBuilder.PlayerSpawnId;
+            so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Door;
+            so.FindProperty("prompt").stringValue = BarDoorPrompt;
+            so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return exit;
+        }
+
         /// <summary>Volume global de nuit et volume de brouillard de la rue (profil créé si absent).</summary>
         static bool BuildVolumes()
         {
@@ -569,6 +621,35 @@ namespace Harmont.Editor
                     Debug.LogError($"[Harmont] Build Harmont Street : trajet bloqué en z = {p.z:0.0}.");
                     ok = false;
                 }
+            }
+            return ok;
+        }
+
+        /// <summary>Arrivée du bar : posée au sol, capsule du joueur libre, rien entre elle et la porte.</summary>
+        static bool CheckBarDoor(SceneExit door)
+        {
+            Physics.SyncTransforms();
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            const float skin = 0.02f;
+            Vector3 p = door.SpawnPosition;
+            bool ok = true;
+            if (!Physics.Raycast(p + Vector3.up, Vector3.down, out RaycastHit ground, 2f, ~0, ignore)
+                || Mathf.Abs(ground.point.y - p.y) > skin)
+            {
+                Debug.LogError("[Harmont] Build Harmont Street : arrivée du bar hors du sol.");
+                ok = false;
+            }
+            if (Physics.CheckCapsule(p + Vector3.up * (PlayerRadius + skin), p + Vector3.up * (PlayerHeight - PlayerRadius),
+                    PlayerRadius, ~0, ignore))
+            {
+                Debug.LogError("[Harmont] Build Harmont Street : arrivée du bar obstruée.");
+                ok = false;
+            }
+            if (!Physics.Raycast(p + Vector3.up * (PlayerHeight * 0.5f), -door.transform.forward, out RaycastHit hit,
+                    BarArrivalDistance + 1f, ~0, ignore) || hit.collider.gameObject != door.gameObject)
+            {
+                Debug.LogError("[Harmont] Build Harmont Street : porte du bar masquée depuis son arrivée.");
+                ok = false;
             }
             return ok;
         }

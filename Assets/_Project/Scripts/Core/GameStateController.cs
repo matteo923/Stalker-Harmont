@@ -12,7 +12,8 @@ namespace Harmont.Core
         Reading,
         Dead,
         Looting,
-        Dialogue
+        Dialogue,
+        Journal
     }
 
     /// <summary>Publié sur l'EventBus à chaque changement d'état de jeu.</summary>
@@ -30,7 +31,7 @@ namespace Harmont.Core
 
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
-    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille/Dialogue (Looting : jeu non figé, E le referme aussi ; Dialogue : joueur figé, monde actif) ; l'action Inventory reste active dans l'inventaire. Pause, Lecture et mort figent le jeu.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille/Dialogue/PDA (Looting : jeu non figé, E le referme aussi ; Dialogue : joueur figé, monde actif) ; l'action Inventory reste active dans l'inventaire, l'action Journal dans le PDA (jeu non figé). Pause, Lecture et mort figent le jeu.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
     {
@@ -39,13 +40,14 @@ namespace Harmont.Core
         const string PauseActionName = "Pause";
         const string InteractActionName = "Interact";
         const string InventoryActionName = "Inventory";
+        const string JournalActionName = "Journal";
 
         [SerializeField] PlayerInputReader input;
         [Tooltip("Objet affiché uniquement en pause (texte « Pause »).")]
         [SerializeField] GameObject pauseLabel;
 
         InputActionMap _playerMap, _uiMap;
-        InputAction _pauseAction, _interactAction, _inventoryAction;
+        InputAction _pauseAction, _interactAction, _inventoryAction, _journalAction;
 
         public GameState Current { get; private set; } = GameState.Playing;
 
@@ -61,6 +63,7 @@ namespace Harmont.Core
                 _pauseAction = _playerMap.FindAction(PauseActionName, true);
                 _interactAction = _playerMap.FindAction(InteractActionName, true);
                 _inventoryAction = _playerMap.FindAction(InventoryActionName, true);
+                _journalAction = _playerMap.FindAction(JournalActionName, true);
             }
             else
             {
@@ -119,7 +122,8 @@ namespace Harmont.Core
                 case GameState.Inventory:
                 case GameState.Reading:
                 case GameState.Looting:
-                case GameState.Dialogue: SetState(GameState.Playing); break;
+                case GameState.Dialogue:
+                case GameState.Journal: SetState(GameState.Playing); break;
             }
         }
 
@@ -151,6 +155,8 @@ namespace Harmont.Core
                     if (state == GameState.Reading || state == GameState.Looting) _interactAction.Enable();
                     // Dans l'inventaire, l'action Inventory le referme.
                     if (state == GameState.Inventory) _inventoryAction.Enable();
+                    // Même chose pour le PDA.
+                    if (state == GameState.Journal) _journalAction.Enable();
                 }
             }
 

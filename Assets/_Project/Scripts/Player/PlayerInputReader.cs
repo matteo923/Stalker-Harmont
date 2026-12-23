@@ -13,7 +13,7 @@ namespace Harmont.Player
         const string MapName = "Player";
 
         InputAction _move, _look, _run, _aim, _throwBolt;
-        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact, _weapon1, _weapon2, _fireMode, _leanLeft, _leanRight;
+        InputAction _fire, _flashlight, _shoulderSwap, _interact, _inventory, _reload, _pause, _quickHeal, _useArtifact, _weapon1, _weapon2, _fireMode, _leanLeft, _leanRight, _journal;
 
         public Vector2 Move => _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
         public Vector2 Look => _look != null ? _look.ReadValue<Vector2>() : Vector2.zero;
@@ -40,6 +40,7 @@ namespace Harmont.Player
         public event Action Weapon1Pressed;
         public event Action Weapon2Pressed;
         public event Action FireModePressed;
+        public event Action JournalPressed;
 
         void Awake()
         {
@@ -71,6 +72,7 @@ namespace Harmont.Player
             _fireMode = map.FindAction("FireMode", true);
             _leanLeft = map.FindAction("LeanLeft", true);
             _leanRight = map.FindAction("LeanRight", true);
+            _journal = map.FindAction("Journal", true);
         }
 
         void OnEnable()
@@ -89,6 +91,7 @@ namespace Harmont.Player
             _weapon1.performed += OnWeapon1;
             _weapon2.performed += OnWeapon2;
             _fireMode.performed += OnFireMode;
+            _journal.performed += OnJournal;
         }
 
         void OnDisable()
@@ -107,6 +110,7 @@ namespace Harmont.Player
             _weapon1.performed -= OnWeapon1;
             _weapon2.performed -= OnWeapon2;
             _fireMode.performed -= OnFireMode;
+            _journal.performed -= OnJournal;
         }
 
         void OnFire(InputAction.CallbackContext _) => FirePressed?.Invoke();
@@ -128,5 +132,6 @@ namespace Harmont.Player
         void OnWeapon1(InputAction.CallbackContext _) => Weapon1Pressed?.Invoke();
         void OnWeapon2(InputAction.CallbackContext _) => Weapon2Pressed?.Invoke();
         void OnFireMode(InputAction.CallbackContext _) => FireModePressed?.Invoke();
+        void OnJournal(InputAction.CallbackContext _) => JournalPressed?.Invoke();
     }
 }

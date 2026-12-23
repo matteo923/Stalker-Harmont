@@ -61,14 +61,14 @@ namespace Harmont.Quests
     {
         public readonly struct Entry
         {
-            public readonly string questId;
+            public readonly QuestData quest;
             public readonly QuestStatus status;
             /// <summary>Nombre d'étapes franchies.</summary>
             public readonly int step;
 
-            public Entry(string questId, QuestStatus status, int step)
+            public Entry(QuestData quest, QuestStatus status, int step)
             {
-                this.questId = questId;
+                this.quest = quest;
                 this.status = status;
                 this.step = step;
             }
@@ -90,6 +90,7 @@ namespace Harmont.Quests
     {
         sealed class Progress
         {
+            public QuestData quest;
             public QuestStatus status;
             public int step;
         }
@@ -106,8 +107,8 @@ namespace Harmont.Quests
         public static QuestSnapshot CaptureSnapshot()
         {
             var entries = new List<QuestSnapshot.Entry>(s_quests.Count);
-            foreach (var pair in s_quests)
-                entries.Add(new QuestSnapshot.Entry(pair.Key, pair.Value.status, pair.Value.step));
+            foreach (Progress progress in s_quests.Values)
+                entries.Add(new QuestSnapshot.Entry(progress.quest, progress.status, progress.step));
             return new QuestSnapshot(entries);
         }
 
@@ -117,7 +118,15 @@ namespace Harmont.Quests
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             s_quests.Clear();
             foreach (QuestSnapshot.Entry entry in snapshot.entries)
-                s_quests.Add(entry.questId, new Progress { status = entry.status, step = entry.step });
+                s_quests.Add(entry.quest.id, new Progress { quest = entry.quest, status = entry.status, step = entry.step });
+        }
+
+        /// <summary>Remplit <paramref name="results"/> des quêtes déjà démarrées, même terminées ou échouées, de la plus ancienne à la plus récente.</summary>
+        public static void GetStartedQuests(List<QuestData> results)
+        {
+            results.Clear();
+            // Aucune quête n'est retirée une à une : le dictionnaire garde l'ordre d'ajout.
+            foreach (Progress progress in s_quests.Values) results.Add(progress.quest);
         }
 
         public static QuestStatus GetStatus(QuestData quest) => Find(quest)?.status ?? QuestStatus.NotStarted;
@@ -141,7 +150,7 @@ namespace Harmont.Quests
                 return false;
             }
 
-            s_quests.Add(quest.id, new Progress { status = QuestStatus.Active });
+            s_quests.Add(quest.id, new Progress { quest = quest, status = QuestStatus.Active });
             EventBus.Publish(new QuestStarted(quest));
             return true;
         }

@@ -176,6 +176,15 @@
                                          "processors":  "",
                                          "interactions":  "",
                                          "initialStateCheck":  false
+                                     },
+                                     {
+                                         "name":  "Journal",
+                                         "type":  "Button",
+                                         "id":  "5c2e9b74-1d38-4f06-8a61-e3b70d95c21a",
+                                         "expectedControlType":  "Button",
+                                         "processors":  "",
+                                         "interactions":  "",
+                                         "initialStateCheck":  false
                                      }
                                  ],
                      "bindings":  [
@@ -605,6 +614,28 @@
                                           "processors":  "",
                                           "groups":  "Keyboard&Mouse",
                                           "action":  "FireMode",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "e07a4d16-93bc-4b52-b8f7-2a6c81d0f935",
+                                          "path":  "<Keyboard>/j",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Keyboard&Mouse",
+                                          "action":  "Journal",
+                                          "isComposite":  false,
+                                          "isPartOfComposite":  false
+                                      },
+                                      {
+                                          "name":  "",
+                                          "id":  "31f8c6a2-7e45-4d9b-9c03-d84b15fa7e60",
+                                          "path":  "<Gamepad>/select",
+                                          "interactions":  "",
+                                          "processors":  "",
+                                          "groups":  "Gamepad",
+                                          "action":  "Journal",
                                           "isComposite":  false,
                                           "isPartOfComposite":  false
                                       }

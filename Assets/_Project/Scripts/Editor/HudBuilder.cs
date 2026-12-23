@@ -13,7 +13,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), PDA (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -119,6 +119,28 @@ namespace Harmont.Editor
         const int DialogueLineFontSize = 32;
         const int DialogueHintFontSize = 20;
 
+        const string PdaPanelName = "PDAPanel";
+        static readonly Vector2 PdaCasingSize = new Vector2(1360f, 860f);
+        static readonly Color PdaCasingColor = new Color(0.2f, 0.21f, 0.17f, 1f);
+        static readonly Color PdaEdgeColor = new Color(0.1f, 0.1f, 0.08f, 1f);
+        static readonly Color PdaScreenColor = new Color(0.05f, 0.09f, 0.05f, 1f);
+        static readonly Color PdaTextColor = new Color(0.62f, 0.85f, 0.5f, 1f);
+        static readonly Color PdaTabColor = new Color(0.2f, 0.32f, 0.16f, 1f);
+        const float PdaCasingEdge = 8f;
+        const float PdaCasingMargin = 56f;
+        const float PdaBezel = 10f;
+        const float PdaPadding = 28f;
+        const float PdaTabHeight = 48f;
+        const float PdaTabWidth = 200f;
+        const float PdaHintHeight = 30f;
+        const float PdaListWidth = 420f;
+        const float PdaScrewSize = 18f;
+        const float PdaScrewInset = 18f;
+        const int PdaTextFontSize = 26;
+        const int PdaTextMinFontSize = 14;
+        const string PdaQuestTab = "Quêtes";
+        const string PdaHint = "J / Échap — Fermer";
+
         const string DeathScreenName = "DeathScreen";
         const string RetryLabel = "Reprendre";
         static readonly Vector2 RetryButtonSize = new Vector2(320f, 70f);
@@ -183,6 +205,7 @@ namespace Harmont.Editor
             BuildTransferPanel(root.transform);
             BuildNotePanel(root.transform);
             BuildDialoguePanel(root.transform);
+            BuildPda(root.transform);
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
             BuildDebugOverlay(root.transform);
@@ -444,6 +467,140 @@ namespace Harmont.Editor
             so.FindProperty("continueButton").objectReferenceValue = continueButton;
             so.FindProperty("hintLabel").objectReferenceValue = hint;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// PDA masqué, piloté par PDAUI : coque vissée et rayée au centre, écran verdâtre à lignes de balayage,
+        /// onglet Quêtes, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
+        /// </summary>
+        static void BuildPda(Transform parent)
+        {
+            var go = new GameObject(PdaPanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            Image overlay = CreatePdaImage("Content", go.transform, NoteOverlayColor, 0f);
+            overlay.raycastTarget = true;
+            GameObject content = overlay.gameObject;
+
+            Image edge = CreatePdaImage("Casing", content.transform, PdaEdgeColor, 0f);
+            var edgeRect = (RectTransform)edge.transform;
+            edgeRect.anchorMin = edgeRect.anchorMax = edgeRect.pivot = new Vector2(0.5f, 0.5f);
+            edgeRect.sizeDelta = PdaCasingSize;
+            Image casing = CreatePdaImage("Body", edge.transform, PdaCasingColor, PdaCasingEdge);
+            RawImage casingWear = CreatePdaWear("Wear", casing.transform);
+            foreach (Vector2 corner in new[] { Vector2.zero, Vector2.up, Vector2.right, Vector2.one })
+            {
+                Image screw = CreatePdaImage("Screw", casing.transform, PdaEdgeColor, 0f);
+                screw.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>(DotSprite);
+                var screwRect = (RectTransform)screw.transform;
+                screwRect.anchorMin = screwRect.anchorMax = screwRect.pivot = corner;
+                screwRect.anchoredPosition = (Vector2.one - corner * 2f) * PdaScrewInset;
+                screwRect.sizeDelta = new Vector2(PdaScrewSize, PdaScrewSize);
+            }
+
+            Image bezel = CreatePdaImage("Bezel", casing.transform, PdaEdgeColor, PdaCasingMargin);
+            Image screen = CreatePdaImage("Screen", bezel.transform, PdaScreenColor, PdaBezel);
+
+            // Seul onglet pour l'instant : un titre, pas un bouton.
+            Image tab = CreatePdaImage("QuestTab", screen.transform, PdaTabColor, 0f);
+            var tabRect = (RectTransform)tab.transform;
+            tabRect.anchorMin = tabRect.anchorMax = tabRect.pivot = new Vector2(0f, 1f);
+            tabRect.anchoredPosition = new Vector2(PdaPadding, -PdaPadding);
+            tabRect.sizeDelta = new Vector2(PdaTabWidth, PdaTabHeight);
+            Text tabLabel = CreatePdaText("Label", tab.transform, PdaTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
+            tabLabel.text = PdaQuestTab;
+            Stretch((RectTransform)tabLabel.transform);
+            Image rule = CreatePdaImage("TabRule", screen.transform, PdaTabColor, 0f);
+            var ruleRect = (RectTransform)rule.transform;
+            ruleRect.anchorMin = new Vector2(0f, 1f);
+            ruleRect.anchorMax = Vector2.one;
+            ruleRect.offsetMin = new Vector2(PdaPadding, -PdaPadding - PdaTabHeight - 2f);
+            ruleRect.offsetMax = new Vector2(-PdaPadding, -PdaPadding - PdaTabHeight);
+
+            float top = PdaPadding * 1.5f + PdaTabHeight;
+            float bottom = PdaPadding + PdaHintHeight;
+            var viewport = new GameObject("QuestList", typeof(RectTransform), typeof(RectMask2D));
+            viewport.transform.SetParent(screen.transform, false);
+            var viewportRect = (RectTransform)viewport.transform;
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.up;
+            viewportRect.offsetMin = new Vector2(PdaPadding, bottom);
+            viewportRect.offsetMax = new Vector2(PdaPadding + PdaListWidth, -top);
+            var list = new GameObject("Rows", typeof(RectTransform));
+            list.transform.SetParent(viewport.transform, false);
+            var listRect = (RectTransform)list.transform;
+            listRect.anchorMin = Vector2.up;
+            listRect.anchorMax = Vector2.one;
+            listRect.pivot = new Vector2(0.5f, 1f);
+            listRect.sizeDelta = Vector2.zero;
+            AddVerticalLayout(list, 0f);
+            list.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Text details = CreatePdaText("Details", screen.transform, PdaTextFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
+            details.supportRichText = true;
+            details.resizeTextForBestFit = true; // une fiche longue rétrécit au lieu d'être coupée
+            details.resizeTextMinSize = PdaTextMinFontSize;
+            details.resizeTextMaxSize = PdaTextFontSize;
+            var detailsRect = (RectTransform)details.transform;
+            Stretch(detailsRect);
+            detailsRect.offsetMin = new Vector2(PdaPadding * 2f + PdaListWidth, bottom);
+            detailsRect.offsetMax = new Vector2(-PdaPadding, -top);
+
+            Text hint = CreatePdaText("Hint", screen.transform, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = PdaHint;
+            var hintRect = (RectTransform)hint.transform;
+            hintRect.anchorMin = Vector2.zero;
+            hintRect.anchorMax = Vector2.right;
+            hintRect.offsetMin = new Vector2(PdaPadding, PdaPadding * 0.5f);
+            hintRect.offsetMax = new Vector2(-PdaPadding, PdaPadding * 0.5f + PdaHintHeight);
+
+            RawImage screenWear = CreatePdaWear("Wear", screen.transform); // par-dessus le texte
+            content.SetActive(false);
+
+            var ui = go.AddComponent<PDAUI>();
+            var so = new SerializedObject(ui);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("listViewport").objectReferenceValue = viewportRect;
+            so.FindProperty("list").objectReferenceValue = listRect;
+            so.FindProperty("detailsLabel").objectReferenceValue = details;
+            so.FindProperty("casingWear").objectReferenceValue = casingWear;
+            so.FindProperty("screenWear").objectReferenceValue = screenWear;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Aplat étiré dans son parent, en retrait de <paramref name="inset"/> sur chaque bord.</summary>
+        static Image CreatePdaImage(string name, Transform parent, Color color, float inset)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            Stretch(rect);
+            rect.offsetMin = new Vector2(inset, inset);
+            rect.offsetMax = new Vector2(-inset, -inset);
+            var image = go.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        /// <summary>Calque d'usure transparent ; PDAUI y dessine sa texture au lancement.</summary>
+        static RawImage CreatePdaWear(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+            var image = go.AddComponent<RawImage>();
+            image.color = Color.clear;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        static Text CreatePdaText(string name, Transform parent, int fontSize, FontStyle style, TextAnchor alignment)
+        {
+            Text text = CreateNoteText(name, parent, fontSize, style, alignment);
+            text.color = PdaTextColor;
+            return text;
         }
 
         static VerticalLayoutGroup AddVerticalLayout(GameObject go, float spacing)

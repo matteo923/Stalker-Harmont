@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -6,7 +7,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Vérifie le rig de SK_Stalker (gen_stalker.py) : import Humanoid, avatar valide, os requis
-    /// mappés, 4 influences au plus ; de sa variante PNJ (même squelette, masque à gaz séparé) ; et le prefab Player : modèle riggé à la place de la capsule.
+    /// mappés, 4 influences au plus ; de sa variante PNJ (même squelette, masque à gaz séparé) ; des six habitués du bar (même squelette, texture propre) ; et le prefab Player : modèle riggé à la place de la capsule.
     /// </summary>
     public class StalkerRigTests
     {
@@ -14,6 +15,18 @@ namespace Harmont.Tests
         const string NpcPath = "Assets/_Project/Art/Models/Characters/SK_Stalker_NPC.fbx";
         const string NpcMaskName = "SK_Stalker_NPC_GasMask";
         const string PlayerPath = "Assets/_Project/Prefabs/Player.prefab";
+
+        const string CivilPrefix = "Assets/_Project/Art/Models/Characters/SK_Civil_";
+
+        static readonly string[] Civils =
+        {
+            CivilPrefix + "Barman.fbx", CivilPrefix + "Receleur.fbx", CivilPrefix + "Tomas.fbx",
+            CivilPrefix + "Client1.fbx", CivilPrefix + "Client2.fbx", CivilPrefix + "Client3.fbx",
+        };
+
+        static readonly string[] Models = Civils.Concat(new[] { ModelPath, NpcPath }).ToArray();
+
+        static readonly string[] Variants = Civils.Concat(new[] { NpcPath }).ToArray();
 
         static readonly HumanBodyBones[] Required =
         {
@@ -27,7 +40,7 @@ namespace Harmont.Tests
         };
 
         [Test]
-        public void Model_IsImportedAsHumanoidWithValidAvatar([Values(ModelPath, NpcPath)] string path)
+        public void Model_IsImportedAsHumanoidWithValidAvatar([ValueSource(nameof(Models))] string path)
         {
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);
             Assert.IsNotNull(importer, $"{path} introuvable : lancer gen_stalker.py");
@@ -40,7 +53,7 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void Model_MapsEveryRigBone([Values(ModelPath, NpcPath)] string path)
+        public void Model_MapsEveryRigBone([ValueSource(nameof(Models))] string path)
         {
             var model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
             try
@@ -61,7 +74,7 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void Model_SkinUsesAtMostFourInfluences([Values(ModelPath, NpcPath)] string path)
+        public void Model_SkinUsesAtMostFourInfluences([ValueSource(nameof(Models))] string path)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var skin = System.Array.Find(model.GetComponentsInChildren<SkinnedMeshRenderer>(true),
@@ -76,10 +89,10 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void Npc_SharesPlayerSkeleton()
+        public void Variant_SharesPlayerSkeleton([ValueSource(nameof(Variants))] string path)
         {
             var player = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath).GetComponent<Animator>();
-            var npc = AssetDatabase.LoadAssetAtPath<GameObject>(NpcPath).GetComponent<Animator>();
+            var npc = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<Animator>();
             foreach (HumanBodyBones bone in Required)
             {
                 Transform expected = System.Array.Find(player.GetComponentsInChildren<Transform>(), t => t.name == bone.ToString());
@@ -105,6 +118,17 @@ namespace Harmont.Tests
                 Assert.IsNotNull(skin.sharedMaterial.mainTexture, $"{skin.name} sans texture");
                 Assert.AreEqual("T_Stalker_NPC", skin.sharedMaterial.mainTexture.name);
             }
+        }
+
+        [Test]
+        public void Civil_HasOneRendererWithItsOwnTexture([ValueSource(nameof(Civils))] string path)
+        {
+            var skins = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Assert.AreEqual(1, skins.Length);
+            Assert.IsNotNull(skins[0].sharedMaterial, "sans matériau");
+            Assert.IsNotNull(skins[0].sharedMaterial.mainTexture, "sans texture");
+            Assert.AreEqual(System.IO.Path.GetFileNameWithoutExtension(path).Replace("SK_", "T_"),
+                skins[0].sharedMaterial.mainTexture.name);
         }
 
         [Test]

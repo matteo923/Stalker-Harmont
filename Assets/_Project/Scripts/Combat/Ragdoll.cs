@@ -6,6 +6,15 @@ using Random = UnityEngine.Random;
 
 namespace Harmont.Combat
 {
+    /// <summary>Pose figée d'un corps effondré (os dans le repère de leur parent).</summary>
+    public sealed class RagdollPose
+    {
+        public Vector3[] positions;
+        public Quaternion[] rotations;
+        /// <summary>Faux si le corps tombait encore.</summary>
+        public bool settled;
+    }
+
     /// <summary>
     /// Effondrement physique d'un personnage, joueur ou PNJ. <see cref="Collapse"/> remplace l'Animator par des corps
     /// rigides articulés, créés à cet instant dans la pose affichée et avec la vitesse de chaque membre. Les muscles
@@ -187,6 +196,25 @@ namespace Harmont.Combat
             SetPose(_bindPositions, _bindRotations);
             foreach (SkinnedMeshRenderer skin in _skins) skin.updateWhenOffscreen = false;
             animator.enabled = true;
+        }
+
+        public RagdollPose CapturePose() => new()
+        {
+            positions = Array.ConvertAll(skeleton, b => b.localPosition),
+            rotations = Array.ConvertAll(skeleton, b => b.localRotation),
+            settled = IsSettled,
+        };
+
+        /// <summary>Affiche cette pose, d'où partira <see cref="Collapse"/>.</summary>
+        public void SetPose(RagdollPose pose) => SetPose(pose.positions, pose.rotations);
+
+        /// <summary>Termine la chute : le corps effondré est inerte, sans reste de tonus.</summary>
+        public void Settle()
+        {
+            if (!IsActive) return;
+            _time = Mathf.Max(_time, config.maxFallDuration);
+            UpdateTone();
+            IsSettled = true;
         }
 
         /// <summary>Bras de la pose en T ramenés au centre de leur cône de mouvement : vers l’avant et le bas.</summary>

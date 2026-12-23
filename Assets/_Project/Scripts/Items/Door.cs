@@ -3,6 +3,21 @@ using UnityEngine;
 
 namespace Harmont.Items
 {
+    /// <summary>État d'une porte, gardé d'une visite à l'autre de sa scène.</summary>
+    public readonly struct DoorState
+    {
+        public readonly bool open, locked;
+        /// <summary>Angle visé par le battant (degrés) : son signe donne le côté.</summary>
+        public readonly float angle;
+
+        public DoorState(bool open, bool locked, float angle)
+        {
+            this.open = open;
+            this.locked = locked;
+            this.angle = angle;
+        }
+    }
+
     /// <summary>
     /// Porte battante qui pivote sur le côté (charnière). S'ouvre à l'opposé de celui qui interagit,
     /// se ferme, peut être verrouillée. Le battant n'avance jamais dans un CharacterController :
@@ -79,6 +94,18 @@ namespace Harmont.Items
         }
 
         public void Unlock() => locked = false;
+
+        public DoorState CaptureState() => new(_open, locked, _target);
+
+        /// <summary>Remet la porte dans cet état, d'un coup : un mouvement en cours est terminé.</summary>
+        public void RestoreState(in DoorState state)
+        {
+            _open = state.open;
+            locked = state.locked;
+            _angle = _target = state.angle;
+            hinge.localRotation = _closedLocal * Quaternion.Euler(0f, _angle, 0f);
+            if (_body != null) _body.rotation = hinge.rotation;
+        }
 
         void Open(Vector3? awayFrom)
         {

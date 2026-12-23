@@ -59,6 +59,19 @@ namespace Harmont.AI
             if (current <= 0f) EventBus.Publish(new NPCDied(faction, info.source));
         }
 
+        /// <summary>
+        /// Déjà mort lors d'une visite précédente : <see cref="Changed"/> est levé, sans coup ni auteur, mais pas
+        /// <see cref="NPCDied"/>, la mort ayant déjà compté.
+        /// </summary>
+        public void RestoreDead()
+        {
+            EnsureInitialized();
+            if (!initialized || current <= 0f) return;
+            current = 0f;
+            LastHit = default;
+            Changed?.Invoke(current);
+        }
+
         bool IsHeadHit(in DamageInfo info)
         {
             // Collider désactivé : ClosestPoint rendrait le point lui-même, donc toujours la tête.

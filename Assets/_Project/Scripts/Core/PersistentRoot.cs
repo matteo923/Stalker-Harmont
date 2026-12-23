@@ -60,9 +60,10 @@ namespace Harmont.Core
             if (s_current == this) s_current = null;
         }
 
-        /// <summary>Détruit les objets conservés : la prochaine scène chargée repart avec les siens.</summary>
+        /// <summary>Détruit les objets conservés et oublie le monde : la prochaine scène chargée repart à neuf.</summary>
         public static void Clear()
         {
+            WorldState.Clear();
             if (s_current == null) return;
             PersistentRoot root = s_current;
             s_current = null;

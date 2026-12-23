@@ -140,6 +140,7 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
 
+            TestRoomBuilder.AssignUniqueIds(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError(LogPrefix + $"échec de l'enregistrement de {ScenePath}.");

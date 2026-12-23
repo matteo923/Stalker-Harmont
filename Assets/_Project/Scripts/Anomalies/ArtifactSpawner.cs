@@ -5,6 +5,13 @@ using UnityEngine;
 
 namespace Harmont.Anomalies
 {
+    /// <summary>Tirage d'un <see cref="ArtifactSpawner"/> et artefacts déjà pris, gardés d'une visite à l'autre de sa scène.</summary>
+    public sealed class ArtifactSpawnerState
+    {
+        public int seed;
+        public bool[] taken;
+    }
+
     /// <summary>
     /// Au chargement (Start, une fois toutes les anomalies inscrites), pose l'artefact correspondant au bord de
     /// certaines anomalies du <see cref="AnomalyRegistry"/> : chaque anomalie dont la config figure dans
@@ -77,11 +84,32 @@ namespace Harmont.Anomalies
         public float EdgeDistance => edgeDistance;
         public float BodyRadius => bodyRadius;
 
-        void Start() => Spawn();
+        int _drawnSeed;
+        ArtifactSpawnerState _restored;
+
+        void Start()
+        {
+            if (_restored == null)
+            {
+                Spawn();
+                return;
+            }
+            Spawn(_restored.seed);
+            RestoreTaken(_restored.taken);
+            _restored = null;
+        }
+
+        public ArtifactSpawnerState CaptureState() => _restored ?? new() { seed = _drawnSeed, taken = CaptureTaken() };
+
+        /// <summary>À appeler avant Start : même tirage qu'à la visite précédente, sans les artefacts déjà pris.</summary>
+        public void RestoreState(ArtifactSpawnerState state) => _restored = state;
 
         /// <summary>Retire les artefacts posés puis refait le tirage.</summary>
-        public void Spawn()
+        public void Spawn() => Spawn(randomizeSeed ? Environment.TickCount : seed);
+
+        void Spawn(int drawSeed)
         {
+            _drawnSeed = drawSeed;
             Clear();
             var anomalies = new List<AnomalyBase>();
             foreach (var anomaly in AnomalyRegistry.All)
@@ -89,7 +117,7 @@ namespace Harmont.Anomalies
             anomalies.Sort(CompareByPosition);
 
             var path = FindAnyObjectByType<SafePath>();
-            var random = new System.Random(randomizeSeed ? Environment.TickCount : seed);
+            var random = new System.Random(drawSeed);
             foreach (var anomaly in anomalies)
             {
                 ArtifactPickup prefab = PrefabFor(anomaly.Config);

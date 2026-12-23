@@ -28,6 +28,8 @@ namespace Harmont.AI
 
         public LootTable Table => table;
         public LootContainer Container => _container;
+        /// <summary>Vrai si ce corps a déjà coûté de la morale.</summary>
+        public bool Penalized => _penalized;
 
         void Awake()
         {
@@ -69,6 +71,9 @@ namespace Harmont.AI
             _units = 0; // un butin remplacé n'est pas un objet pris
             _container.SetContents(table.Roll(lootSeed));
         }
+
+        /// <summary>Malus déjà compté, ou non, lors d'une visite précédente de la scène.</summary>
+        internal void RestorePenalized(bool value) => _penalized = _savedPenalized = value;
 
         void OnHealthChanged(float value)
         {

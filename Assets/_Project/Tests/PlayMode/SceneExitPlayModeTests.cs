@@ -214,7 +214,7 @@ namespace Harmont.Tests
             {
                 // Le pool de douilles est créé par l'Awake du joueur : absent si celui de la scène ne s'est pas réveillé.
                 foreach (GameObject root in scene.GetRootGameObjects())
-                    if (root.name.StartsWith("Casings_")) awakened++;
+                    if (root.name == $"Casings_{health.name}") awakened++; // les PNJ ont aussi le leur
             }
 
             SceneManager.sceneLoaded += CountAwakened;
@@ -252,7 +252,7 @@ namespace Harmont.Tests
                 void AssertKept(string when)
                 {
                     AssertSingle(health, when);
-                    AssertSingle(inventory, when);
+                    Assert.AreSame(inventory, health.GetComponent<InventoryManager>(), when); // la scène a aussi des conteneurs
                     AssertSingle(gameState, when);
                     AssertSingle(hud, when);
                     AssertSingle(moral, when);

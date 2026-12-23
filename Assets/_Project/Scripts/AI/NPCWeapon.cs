@@ -98,6 +98,20 @@ namespace Harmont.AI
             WeaponDrop.Release(model, _locomotion.Velocity + transform.right * DropSpeed);
         }
 
+        /// <summary>Place de l'arme lâchée ; null si elle est encore en main.</summary>
+        public Pose? DroppedPose => model != null && model.parent == null ? new Pose(model.position, model.rotation) : null;
+
+        /// <summary>Pose l'arme lâchée à cette place, immobile.</summary>
+        public void PlaceDropped(Pose pose)
+        {
+            if (!DroppedPose.HasValue) return;
+            model.SetPositionAndRotation(pose.position, pose.rotation);
+            if (!model.TryGetComponent(out Rigidbody body)) return;
+            body.position = pose.position;
+            body.rotation = pose.rotation;
+            body.linearVelocity = body.angularVelocity = Vector3.zero;
+        }
+
         void LateUpdate()
         {
             // Hors champ, l'Animator n'écrit pas les os : repartir de sa dernière pose, sans cumuler.

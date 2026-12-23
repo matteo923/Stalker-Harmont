@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.AI;
 using Harmont.Core;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -11,6 +12,7 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit deux scènes de test reliées par des <see cref="SceneExit"/> : SceneExit_A (zone de sortie au nord)
     /// et SceneExit_B (porte au nord), chacune avec sol, Player, GameState + HUD, BoltPool.
+    /// SceneExit_A porte aussi de quoi vérifier la mémoire du monde (WorldState) : objet au sol, caisse, porte et PNJ inerte.
     /// Chaque sortie vise le SpawnPoint placé devant l'autre. Ajoute les deux scènes à la liste des scènes du build
     /// (chargement par SceneManager). Réexécutable : écrase les scènes.
     /// </summary>
@@ -37,6 +39,19 @@ namespace Harmont.Editor
         static readonly Vector3 ArrivalOffset = new(0f, 0f, -2.5f);
         const float MarkHeight = 0.02f;
         const string DoorPrompt = "Ouvrir la porte";
+
+        const string StalkerPrefabPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
+        const string NavMeshFolder = SceneFolder + "/SceneExit_A";
+        const string NavMeshPath = NavMeshFolder + "/NavMesh-SceneExit_A.asset";
+        static readonly (string asset, int amount, Vector3 position)[] WorldItems =
+        {
+            ("Item_Bandage", 1, new Vector3(-4f, 0f, 0f)),
+            ("Item_Bandage", 1, new Vector3(-4f, 0f, 1.5f)), // laissé sur place
+        };
+        static readonly Vector3 CratePosition = new(-4f, 0f, -4f);
+        static readonly (string asset, int amount)[] CrateContents = { ("Item_Medkit", 1), ("Item_Bandage", 2) };
+        static readonly Vector3 DoorHinge = new(4f, 0f, -4f);
+        static readonly Vector3 StalkerPosition = new(5f, 0f, 2f);
 
         const string MaterialFolder = "Assets/_Project/Art/Materials";
         const string ExitMaterialPath = MaterialFolder + "/Exit.mat";
@@ -86,10 +101,34 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
             BuildExit(mode, spawnId, targetScene, targetSpawnId);
+            if (path == SceneAPath && !BuildMemoryObjects(scene, environment, environmentLayer)) return false;
 
+            TestRoomBuilder.AssignUniqueIds(scene);
             if (EditorSceneManager.SaveScene(scene, path)) return true;
             Debug.LogError($"[Harmont] Build Scene Exit Test : échec de l'enregistrement de {path}.");
             return false;
+        }
+
+        /// <summary>Objets dont la scène doit se souvenir ; le PNJ, IA coupée, ne bouge ni ne tire.</summary>
+        static bool BuildMemoryObjects(Scene scene, GameObject environment, int environmentLayer)
+        {
+            var stalkerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StalkerPrefabPath);
+            if (stalkerPrefab == null)
+            {
+                Debug.LogError($"[Harmont] Build Scene Exit Test : {StalkerPrefabPath} introuvable (Tools/Harmont/Build NPC Stalker).");
+                return false;
+            }
+            TestRoomBuilder.EnsureFolder(NavMeshFolder);
+            StalkerTestBuilder.BakeNavMesh(environment, environmentLayer, NavMeshPath);
+
+            TestRoomBuilder.BuildWorldItems("WorldItems", WorldItems);
+            TestRoomBuilder.BuildLootCrate("LootCrate", CratePosition, 0f, CrateContents);
+            TestRoomBuilder.BuildDoor(DoorHinge);
+            var stalker = (GameObject)PrefabUtility.InstantiatePrefab(stalkerPrefab, scene);
+            stalker.name = "Stalker";
+            stalker.transform.position = StalkerPosition;
+            stalker.GetComponent<HostileStalkerAI>().enabled = false;
+            return true;
         }
 
         /// <summary>Zone : trigger (Ignore Raycast) marqué d'une dalle verte. Porte : panneau vert solide (Interactable).</summary>

@@ -15,7 +15,7 @@ namespace Harmont.Core
     /// dans <see cref="SceneManager.sceneLoaded"/>, avant les Start : le <see cref="CheckpointSystem"/> enregistre
     /// donc l'état transmis. Aucun contrôle (maps Player et UI) du début du fondu sortant à la fin du fondu entrant ;
     /// le <see cref="GameStateController"/> les rend ensuite. Si le joueur meurt pendant le fondu sortant, le passage
-    /// est abandonné. L'objet (DontDestroyOnLoad) est créé par <see cref="Load"/> et détruit à la fin.
+    /// est abandonné. La scène quittée est mémorisée et la scène retrouvée rétablie par <see cref="WorldState"/>. L'objet (DontDestroyOnLoad) est créé par <see cref="Load"/> et détruit à la fin.
     /// </summary>
     [NoAutoStaticsCleanup] // _active réinitialisé à la main par ResetStatics
     public sealed class SceneTransitionManager : MonoBehaviour
@@ -92,6 +92,7 @@ namespace Harmont.Core
             if (player != null && !player.IsDead)
             {
                 _state = Capture(player);
+                WorldState.Capture(SceneManager.GetActiveScene());
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 AsyncOperation load = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 while (load != null && !load.isDone) yield return null;
@@ -144,6 +145,7 @@ namespace Harmont.Core
             if (_arrived) return;
             _arrived = true;
             DisableControls(); // l'EventSystem de la nouvelle scène vient d'activer ses actions UI
+            WorldState.Restore(scene);
 
             PlayerHealth player = PersistentRoot.Current != null ? PersistentRoot.Current.Player : null;
             bool kept = player != null; // conservé avec tout son état

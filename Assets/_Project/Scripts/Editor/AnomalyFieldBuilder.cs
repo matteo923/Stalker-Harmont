@@ -196,6 +196,7 @@ namespace Harmont.Editor
             if (!BuildVolumes()) return;
             if (!CheckClearance(environment.transform)) return;
 
+            TestRoomBuilder.AssignUniqueIds(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError($"[Harmont] Build Field : échec de l'enregistrement de {ScenePath}.");

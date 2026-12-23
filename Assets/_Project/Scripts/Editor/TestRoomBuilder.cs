@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Harmont.AI;
+using Harmont.Anomalies;
 using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Dialogue;
@@ -231,7 +234,8 @@ namespace Harmont.Editor
             AddInventory(player);
             CheckpointSystem checkpoints = BuildGameState(player);
             BuildTestInteractable();
-            BuildDoor();
+            BuildDoor(new Vector3(RoomCenter.x - DoorWidth * 0.5f + DoorGap, 0f,
+                RoomCenter.z - (RoomSize * 0.5f + WallThickness * 0.5f)));
             BuildNote();
             BuildBoltPool();
             BuildCheckpoint(checkpoints, "Checkpoint", CheckpointPosition);
@@ -312,6 +316,32 @@ namespace Harmont.Editor
             for (int i = 0; i < kept.Length; i++) objects.GetArrayElementAtIndex(i).objectReferenceValue = kept[i];
             so.ApplyModifiedPropertiesWithoutUndo();
             return checkpoints;
+        }
+
+        /// <summary>
+        /// Scène reliée à d'autres : donne un <see cref="UniqueId"/> à chaque objet dont <see cref="WorldState"/> garde
+        /// l'état. À appeler juste avant l'enregistrement. L'identifiant est le chemin de l'objet dans la hiérarchie :
+        /// il ne change pas quand la scène est reconstruite.
+        /// </summary>
+        internal static void AssignUniqueIds(Scene scene)
+        {
+            var used = new HashSet<string>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+                foreach (MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (behaviour is not (WorldItem or LootContainer or Door or NPCHealth or ArtifactSpawner)) continue;
+                    GameObject go = behaviour.gameObject;
+                    if (go.TryGetComponent(out UniqueId _)) continue; // PNJ : aussi un conteneur
+
+                    string path = go.name;
+                    for (Transform t = go.transform.parent; t != null; t = t.parent) path = $"{t.name}/{path}";
+                    string id = path;
+                    for (int n = 2; !used.Add(id); n++) id = $"{path}#{n}";
+
+                    var so = new SerializedObject(go.AddComponent<UniqueId>());
+                    so.FindProperty("id").stringValue = id;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
         }
 
         /// <summary>Zone de dégâts (trigger, layer Ignore Raycast) marquée au sol par une dalle rouge sans collider.</summary>
@@ -574,7 +604,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Objets au sol (WorldItem, layer Interactable) : caisse dont la largeur suit la taille en cases.</summary>
-        static void BuildWorldItems(string rootName, (string asset, int amount, Vector3 position)[] items)
+        internal static void BuildWorldItems(string rootName, (string asset, int amount, Vector3 position)[] items)
         {
             var root = new GameObject(rootName);
             int layer = LayerMask.NameToLayer(InteractableLayer);
@@ -609,7 +639,7 @@ namespace Harmont.Editor
         /// Caisse : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
         /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de <paramref name="items"/>.
         /// </summary>
-        static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items)
+        internal static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items)
         {
             EnsureFolder(ItemsConfigFolder);
             var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
@@ -768,11 +798,10 @@ namespace Harmont.Editor
         }
 
         /// <summary>Porte : racine sur la charnière (Door), Hinge qui tourne (Rigidbody cinématique), Leaf interactif.</summary>
-        static void BuildDoor()
+        internal static void BuildDoor(Vector3 hingePosition)
         {
-            float wallZ = RoomCenter.z - (RoomSize * 0.5f + WallThickness * 0.5f);
             var root = new GameObject("Door");
-            root.transform.position = new Vector3(RoomCenter.x - DoorWidth * 0.5f + DoorGap, 0f, wallZ);
+            root.transform.position = hingePosition;
 
             var hinge = new GameObject("Hinge");
             hinge.transform.SetParent(root.transform, false);

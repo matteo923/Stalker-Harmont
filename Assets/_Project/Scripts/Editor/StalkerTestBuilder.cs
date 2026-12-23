@@ -301,7 +301,7 @@ namespace Harmont.Editor
 
         static Vector3 Ground(Vector2 position) => new(position.x, 0f, position.y);
 
-        static void BakeNavMesh(GameObject environment, int layer, string path)
+        internal static void BakeNavMesh(GameObject environment, int layer, string path)
         {
             var surface = environment.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;

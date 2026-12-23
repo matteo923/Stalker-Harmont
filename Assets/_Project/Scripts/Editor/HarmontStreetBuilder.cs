@@ -196,6 +196,7 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
 
+            TestRoomBuilder.AssignUniqueIds(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError($"[Harmont] Build Harmont Street : échec de l'enregistrement de {ScenePath}.");

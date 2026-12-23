@@ -38,6 +38,13 @@ namespace Harmont.Editor
         const int SubtitlesFontSize = 32;
         static readonly Vector2 SubtitlesOutline = new Vector2(2f, -2f);
 
+        const string QuestToastName = "QuestToast";
+        // Tient au-dessus de la coque du PDA et à droite de l'overlay de debug.
+        static readonly Vector2 QuestToastSize = new Vector2(840f, 72f);
+        const float QuestToastMarginY = 16f;
+        const int QuestToastFontSize = 28;
+        const int QuestToastMinFontSize = 14;
+
         const float CrosshairSize = 6f;
         static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.7f);
         static readonly Vector2 BatterySize = new Vector2(120f, 12f);
@@ -208,6 +215,7 @@ namespace Harmont.Editor
             BuildNotePanel(root.transform);
             BuildDialoguePanel(root.transform);
             BuildPda(root.transform);
+            BuildQuestToast(root.transform);
             BuildPauseLabel(root.transform);
             BuildDeathScreen(root.transform);
             BuildDebugOverlay(root.transform);
@@ -1084,6 +1092,33 @@ namespace Harmont.Editor
             outline.effectDistance = SubtitlesOutline;
 
             go.AddComponent<SubtitleUI>();
+        }
+
+        /// <summary>Notifications de quête en haut au centre, visibles aussi par-dessus les fenêtres, masquées sans événement.</summary>
+        static void BuildQuestToast(Transform parent)
+        {
+            var go = new GameObject(QuestToastName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, -QuestToastMarginY);
+            rect.sizeDelta = QuestToastSize;
+
+            var text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = QuestToastFontSize;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = QuestToastMinFontSize;
+            text.resizeTextMaxSize = QuestToastFontSize;
+            text.alignment = TextAnchor.UpperCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.enabled = false;
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = SubtitlesOutline;
+
+            go.AddComponent<QuestToast>();
         }
 
         /// <summary>Overlay de debug en haut à gauche, masqué ; F1 le bascule (Editor et builds de développement).</summary>

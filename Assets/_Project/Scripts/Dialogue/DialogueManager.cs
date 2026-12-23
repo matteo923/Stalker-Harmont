@@ -14,8 +14,14 @@ namespace Harmont.Dialogue
     public readonly struct DialogueRequested
     {
         public readonly DialogueData dialogue;
+        /// <summary>PNJ à qui le joueur parle ; null hors d'un <see cref="DialogueNPC"/>.</summary>
+        public readonly DialogueNPC npc;
 
-        public DialogueRequested(DialogueData dialogue) => this.dialogue = dialogue;
+        public DialogueRequested(DialogueData dialogue, DialogueNPC npc = null)
+        {
+            this.dialogue = dialogue;
+            this.npc = npc;
+        }
     }
 
     /// <summary>Publié quand la fenêtre est refermée et le joueur libéré (sauf mort).</summary>
@@ -24,11 +30,14 @@ namespace Harmont.Dialogue
         public readonly DialogueData dialogue;
         /// <summary>Vrai si le dialogue est allé à son terme, faux s'il a été interrompu (Échap, mort).</summary>
         public readonly bool completed;
+        /// <summary>PNJ à qui le joueur parlait ; null hors d'un <see cref="DialogueNPC"/>.</summary>
+        public readonly DialogueNPC npc;
 
-        public DialogueEnded(DialogueData dialogue, bool completed)
+        public DialogueEnded(DialogueData dialogue, bool completed, DialogueNPC npc = null)
         {
             this.dialogue = dialogue;
             this.completed = completed;
+            this.npc = npc;
         }
     }
 
@@ -77,6 +86,7 @@ namespace Harmont.Dialogue
         readonly List<DialogueChoice> _offered = new List<DialogueChoice>(); // même ordre que _choices
         InventoryManager _inventory;
         DialogueData _dialogue;
+        DialogueNPC _npc;
         DialogueLine _line;
         string _lineText = string.Empty;
         float _typed;
@@ -112,10 +122,10 @@ namespace Harmont.Dialogue
             Hide();
         }
 
-        void OnDialogueRequested(DialogueRequested evt) => Open(evt.dialogue);
+        void OnDialogueRequested(DialogueRequested evt) => Open(evt.dialogue, evt.npc);
 
         /// <summary>Ouvre la fenêtre sur la première réplique ; faux si refusé (dialogue vide, ou jeu hors de l'état Playing).</summary>
-        public bool Open(DialogueData dialogue)
+        public bool Open(DialogueData dialogue, DialogueNPC npc = null)
         {
             if (dialogue == null || gameState == null || gameState.Current != GameState.Playing) return false;
             if (dialogue.FirstLine == null)
@@ -125,6 +135,7 @@ namespace Harmont.Dialogue
             }
 
             _dialogue = dialogue;
+            _npc = npc;
             _openedFrame = Time.frameCount;
             speakerLabel.text = dialogue.speakerName;
             content.SetActive(true);
@@ -257,9 +268,10 @@ namespace Harmont.Dialogue
         void Close(bool completed)
         {
             DialogueData ended = _dialogue;
+            DialogueNPC npc = _npc;
             Hide();
             if (gameState != null && gameState.Current == GameState.Dialogue) gameState.SetState(GameState.Playing);
-            EventBus.Publish(new DialogueEnded(ended, completed));
+            EventBus.Publish(new DialogueEnded(ended, completed, npc));
         }
 
         void OnGameStateChanged(GameStateChanged evt)
@@ -272,6 +284,7 @@ namespace Harmont.Dialogue
         {
             if (!IsOpen) return;
             _dialogue = null;
+            _npc = null;
             _line = null;
             _lineText = string.Empty;
             _shown = 0;

@@ -55,7 +55,7 @@ namespace Harmont.Dialogue
         {
             if (!CanInteract(interactor)) return;
             _faced = interactor != null ? interactor.transform : null;
-            EventBus.Publish(new DialogueRequested(SelectDialogue(interactor)));
+            EventBus.Publish(new DialogueRequested(SelectDialogue(interactor), this));
         }
 
         /// <summary>Dialogue le plus prioritaire dont les conditions sont remplies pour cet acteur, ou null.</summary>

@@ -9,7 +9,8 @@ namespace Harmont.Player
     /// Cherche l'objet interactif visé : SphereCast (rayon 0,2 m, portée 2 m) depuis l'épaule vers le point sous le
     /// réticule (rayon de la caméra, décalée sur l'épaule, compté à partir de la hauteur du joueur), pour que les petits
     /// objets visés au réticule soient trouvés. Seul le premier obstacle compte, donc jamais à travers un mur.
-    /// S'il porte plusieurs interactions, la première utilisable compte. Interact déclenche l'objet visé.
+    /// S'il porte plusieurs interactions, la première utilisable compte. Interact déclenche l'objet visé,
+    /// puis publie <see cref="ObjectInteracted"/>.
     /// </summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
@@ -114,8 +115,10 @@ namespace Harmont.Player
         void OnInteract()
         {
             IInteractable target = Current;
-            if (target != null && target.CanInteract(gameObject))
-                target.Interact(gameObject);
+            if (target == null || !target.CanInteract(gameObject)) return;
+            Component component = _current; // l'interaction peut changer la cible visée
+            target.Interact(gameObject);
+            EventBus.Publish(new ObjectInteracted(component));
         }
     }
 }

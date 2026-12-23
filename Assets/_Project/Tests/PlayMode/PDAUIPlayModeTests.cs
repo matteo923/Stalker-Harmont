@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Harmont.Audio;
 using Harmont.Core;
+using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
@@ -20,7 +21,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// PDA du prefab HUD, clavier et manette virtuels : ouverture et fermeture, listes en cours et terminées,
-    /// fiche qui suit l'avancement, reprise au point de contrôle, défilement d'une longue liste ; onglet Notes : notes lues relisibles,
+    /// fiche qui suit l'avancement, PDA identique après une reprise au point de contrôle, défilement d'une longue liste ; onglet Notes : notes lues relisibles,
     /// enregistrements lus, sous-titrés et arrêtés.
     /// </summary>
     public sealed class PDAUIPlayModeTests
@@ -38,6 +39,7 @@ namespace Harmont.Tests
         {
             QuestManager.Clear();
             NoteArchive.Clear();
+            DialogueFlags.Clear();
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _gamepad = InputSystem.AddDevice<Gamepad>();
             _created.Add(new GameObject("Input", typeof(PlayerInputReader)));
@@ -64,6 +66,7 @@ namespace Harmont.Tests
             _created.Clear();
             QuestManager.Clear();
             NoteArchive.Clear();
+            DialogueFlags.Clear();
             InputSystem.actions.FindActionMap("UI").Disable();
             InputSystem.actions.FindActionMap("Player").Enable();
             yield return null;
@@ -301,6 +304,81 @@ namespace Harmont.Tests
             yield return Press(Key.J);
             yield return Press(Key.J);
             Assert.AreEqual(PDATab.Quests, _pda.CurrentTab, "Le PDA s'ouvre sur les quêtes.");
+        }
+
+        /// <summary>Ouvre le PDA et relève les deux onglets : lignes dans l'ordre et fiche de chacune.</summary>
+        IEnumerator ReadPda(List<string> page)
+        {
+            page.Clear();
+            yield return Press(Key.J);
+            Assert.IsTrue(_pda.IsOpen);
+            foreach (PDATab tab in new[] { PDATab.Quests, PDATab.Notes })
+            {
+                if (tab == PDATab.Notes) yield return Press(Key.RightArrow);
+                Assert.AreEqual(tab, _pda.CurrentTab);
+                foreach (Text label in _pda.Rows[0].transform.parent.GetComponentsInChildren<Text>()) page.Add(label.text);
+                for (int i = 0; i < _pda.Rows.Count; i++)
+                {
+                    if (i > 0) yield return Press(Key.DownArrow);
+                    page.Add(_pda.DetailsText);
+                }
+            }
+            yield return Press(Key.J);
+        }
+
+        [UnityTest]
+        public IEnumerator Retry_AfterDeath_RestoresPdaAndFlagsExactly()
+        {
+            var player = new GameObject("TestPlayer", typeof(PlayerHealth));
+            _created.Add(player);
+            var checkpoints = new GameObject("TestCheckpoints", typeof(CheckpointSystem)).GetComponent<CheckpointSystem>();
+            _created.Add(checkpoints.gameObject);
+            var zone = new GameObject("TestCheckpoint", typeof(BoxCollider));
+            _created.Add(zone);
+            zone.GetComponent<BoxCollider>().isTrigger = true;
+            zone.transform.position = new Vector3(0f, 0f, 20f); // hors de portée du joueur
+            var checkpoint = zone.AddComponent<Checkpoint>();
+            yield return null;
+
+            QuestData done = Quest("fini"), failed = Quest("rate"), active = Quest("encours"), ending = Quest("choix", true), later = Quest("apres");
+            foreach (QuestData quest in new[] { done, failed, active, ending }) QuestManager.TryStart(quest);
+            foreach (QuestData quest in new[] { done, ending })
+            {
+                QuestManager.TryAdvance(quest, "un");
+                QuestManager.TryAdvance(quest, "deux");
+            }
+            QuestManager.TryFail(failed);
+            QuestManager.TryAdvance(active, "un");
+            yield return Read(WorldNote("Lettre", "La cave est vide."));
+            yield return Read(WorldNote("Carnet", "Ne pas sortir."));
+            ReadableNote laterNote = WorldNote("Journal", "Trop tard.");
+            DialogueFlags.Set("avant");
+            var before = new List<string>();
+            yield return ReadPda(before);
+            checkpoints.Reach(checkpoint);
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                QuestManager.TryFail(active);
+                QuestManager.TryStart(later);
+                yield return Read(laterNote);
+                DialogueFlags.Set("apres");
+                var changed = new List<string>();
+                yield return ReadPda(changed);
+                CollectionAssert.AreNotEqual(before, changed);
+
+                player.GetComponent<PlayerHealth>().TakeDamage(new DamageInfo(1000f, DamageType.Physical));
+                Assert.AreEqual(GameState.Dead, _gameState.Current);
+                EventBus.Publish(new RetryRequested());
+                yield return null;
+                Assert.AreEqual(GameState.Playing, _gameState.Current);
+
+                var after = new List<string>();
+                yield return ReadPda(after);
+                CollectionAssert.AreEqual(before, after, "Le PDA doit être identique après la reprise.");
+                Assert.IsTrue(DialogueFlags.IsSet("avant"));
+                Assert.IsFalse(DialogueFlags.IsSet("apres"));
+            }
         }
 
         AudioLog Recording(params string[] lines)

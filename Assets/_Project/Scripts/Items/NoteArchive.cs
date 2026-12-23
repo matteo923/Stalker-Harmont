@@ -6,7 +6,7 @@ namespace Harmont.Items
 {
     /// <summary>
     /// Notes déjà lues, dans l'ordre de première lecture, conservées entre les scènes et vidées au lancement du jeu.
-    /// Hors point de contrôle : mourir ne fait pas oublier ce qui a été lu.
+    /// Le point de contrôle les enregistre avec les quêtes : une note lue après lui est à relire.
     /// </summary>
     [NoAutoStaticsCleanup] // vidé à la main par ResetOnLoad
     public static class NoteArchive
@@ -25,5 +25,15 @@ namespace Harmont.Items
         }
 
         public static void Clear() => s_notes.Clear();
+
+        /// <summary>Copie des notes lues, dans l'ordre, pour le point de contrôle.</summary>
+        public static NoteData[] CaptureSnapshot() => s_notes.ToArray();
+
+        /// <summary>Remplace toutes les notes par celles de <paramref name="snapshot"/>, dans le même ordre.</summary>
+        public static void RestoreSnapshot(NoteData[] snapshot)
+        {
+            s_notes.Clear();
+            s_notes.AddRange(snapshot);
+        }
     }
 }

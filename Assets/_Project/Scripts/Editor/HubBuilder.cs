@@ -21,7 +21,8 @@ namespace Harmont.Editor
     /// fermée, NavMesh à la taille des personnages, Player à l'entrée et points d'apparition (SpawnPoints :
     /// entrée, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
-    /// SceneExit vers Harmont_Street, devant la façade du bar. Réexécutable.
+    /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
+    /// SafeZone (armes rangées, pas de Visiteur). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -53,6 +54,7 @@ namespace Harmont.Editor
         const float InnerX = 4.9f;
         const float InnerZ = 3.9f;
         const float CeilingHeight = 3f;
+        const float SafeZoneMargin = 0.5f;      // débord de la zone sûre de chaque côté de la salle
 
         // Lumière ambrée : suspensions (spot ombré vers le bas) et deux lueurs d'appoint sans ombre.
         static readonly Color AmberLight = new Color(1f, 0.74f, 0.44f);
@@ -130,6 +132,7 @@ namespace Harmont.Editor
             if (bar == null) return;
             BuildLights(bar, environment, layer);
             if (!BuildVolumes()) return;
+            BuildSafeZone();
 
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar);
@@ -389,6 +392,17 @@ namespace Harmont.Editor
             return component;
         }
 #endif
+
+        /// <summary>Zone sûre couvrant toute la salle, avec un débord dans les murs, le sol et le plafond.</summary>
+        static void BuildSafeZone()
+        {
+            var zone = new GameObject("SafeZone").AddComponent<SafeZone>();
+            zone.transform.position = Vector3.up * (CeilingHeight * 0.5f);
+            var data = new SerializedObject(zone);
+            data.FindProperty("size").vector3Value =
+                new Vector3(InnerX * 2f, CeilingHeight, InnerZ * 2f) + Vector3.one * (SafeZoneMargin * 2f);
+            data.ApplyModifiedPropertiesWithoutUndo();
+        }
 
         // --- Points d'apparition et NavMesh -------------------------------------------------------
 

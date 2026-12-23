@@ -20,6 +20,7 @@ namespace Harmont.Visitors
     /// Jamais sous les yeux du joueur : le point retenu est hors du champ de la caméra (marge comprise) ou
     /// masqué par un obstacle, à bonne distance ; si le Visiteur, une fois réveillé, ouvre une poursuite à
     /// découvert dans le champ, l'apparition est annulée avant d'être vue et retentée plus tard.
+    /// Aucune apparition quand le joueur est dans une <see cref="SafeZone"/>, ni sur un point qui s'y trouve.
     /// Repos : <see cref="VisitorConfig.directorRestTime"/> après chaque apparition, recompté à la disparition.
     /// Coup de feu (<see cref="GunshotFired"/>) : le Visiteur en guet le plus proche, à portée, va observer la
     /// scène de loin (<see cref="VisitorAI.InvestigateGunshot"/>) ; aucun Visiteur n'est créé pour autant.
@@ -166,7 +167,7 @@ namespace Harmont.Visitors
             if (config == null || visitorPrefab == null || _pending != null) return null;
             Transform target = ResolvePlayer();
             Camera cam = ResolveCamera();
-            if (target == null || cam == null) return null;
+            if (target == null || cam == null || SafeZone.Contains(target.position)) return null;
 
             RefreshKnown();
             Zone zone = FindPlayerZone(target.position);
@@ -245,7 +246,7 @@ namespace Harmont.Visitors
                 if (d < config.directorSpawnDistanceMin || d > config.directorSpawnDistanceMax) continue;
                 if (!NavMesh.SamplePosition(t.position, out NavMeshHit hit, config.navMeshSampleRadius, NavMesh.AllAreas))
                     continue;
-                if (IsSeen(cam, hit.position)) continue;
+                if (SafeZone.Contains(hit.position) || IsSeen(cam, hit.position)) continue;
                 point = hit.position;
                 return true;
             }

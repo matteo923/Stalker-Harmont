@@ -25,6 +25,7 @@ namespace Harmont.Combat
     /// Rechargement animé (<c>reloadOnAnimationEvent</c>) : le chargeur se remplit à l'Animation Event ReloadMagazine
     /// du clip de rechargement (relayé par PlayerAnimator, <see cref="OnReloadAnimationEvent"/>), ReloadTime
     /// devenant un délai de secours.
+    /// Dans une <see cref="SafeZone"/>, l'arme est rangée, aucune ne peut être sortie et rien ne se tire.
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
@@ -96,8 +97,10 @@ namespace Harmont.Combat
         public bool ReloadOnAnimationEvent => reloadOnAnimationEvent;
         /// <summary>Munitions de l'arme disponibles dans l'inventaire.</summary>
         public int ReserveAmmo => weapon != null && weapon.Ammo != null && Inventory != null ? Inventory.Count(weapon.Ammo) : 0;
-        /// <summary>Vrai si la détente agit maintenant : arme assignée, visée tenue, pas de rechargement, cadence écoulée.</summary>
-        bool TriggerReady => weapon != null && viewCamera != null && IsAiming && !_reloading && Time.time >= _nextShotTime;
+        /// <summary>Vrai si le joueur est dans une zone sûre : arme rangée, tir impossible.</summary>
+        bool InSafeZone => SafeZone.Contains(transform.position);
+        /// <summary>Vrai si la détente agit maintenant : hors zone sûre, arme assignée, visée tenue, pas de rechargement, cadence écoulée.</summary>
+        bool TriggerReady => weapon != null && !InSafeZone && viewCamera != null && IsAiming && !_reloading && Time.time >= _nextShotTime;
         /// <summary>Vrai si l'arme peut tirer maintenant : détente prête et chargeur non vide.</summary>
         public bool CanFire => TriggerReady && _ammoInMagazine > 0;
         /// <summary>Vrai si un rechargement peut commencer : arme assignée, chargeur incomplet, réserve non vide.</summary>
@@ -127,6 +130,7 @@ namespace Harmont.Combat
 
         void Update()
         {
+            if (weapon != null && InSafeZone) Holster();
             if (_reloading && Time.time >= _reloadEndTime) CompleteReload();
             UpdateBurst();
         }
@@ -159,11 +163,11 @@ namespace Harmont.Combat
 
         /// <summary>
         /// Sort l'arme de l'emplacement <paramref name="index"/>, ou la range si elle est déjà en main.
-        /// Renvoie faux si l'emplacement est vide ou inexistant.
+        /// Renvoie faux si l'emplacement est vide ou inexistant, ou dans une zone sûre.
         /// </summary>
         public bool ToggleSlot(int index)
         {
-            if (slots == null || index < 0 || index >= slots.Length || slots[index] == null) return false;
+            if (slots == null || index < 0 || index >= slots.Length || slots[index] == null || InSafeZone) return false;
             Equip(weapon == slots[index] ? null : slots[index]);
             return true;
         }
@@ -181,10 +185,10 @@ namespace Harmont.Combat
         /// <summary>Range l'arme en main.</summary>
         public void Holster() => Equip(null);
 
-        /// <summary>Met <paramref name="next"/> en main (null : range), chaque arme gardant son chargeur.</summary>
+        /// <summary>Met <paramref name="next"/> en main (null : range), chaque arme gardant son chargeur ; dans une zone sûre, ne fait que ranger.</summary>
         public void Equip(WeaponData next)
         {
-            if (next == weapon) return;
+            if (next == weapon || (next != null && InSafeZone)) return;
             if (weapon != null) _storedMagazines[weapon] = _ammoInMagazine;
             _reloading = false;
             _burst = false;

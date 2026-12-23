@@ -1,3 +1,4 @@
+using Harmont.Player;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -25,14 +26,18 @@ namespace Harmont.Core
         }
 
         /// <summary>Place le joueur sur ce point.</summary>
-        public void Place(Transform player)
+        public void Place(Transform player) => Place(player, transform.position, transform.rotation);
+
+        /// <summary>Déplace le joueur d'un coup, caméra remise derrière lui.</summary>
+        internal static void Place(Transform player, Vector3 position, Quaternion rotation)
         {
             var controller = player.GetComponent<CharacterController>();
             bool wasEnabled = controller != null && controller.enabled;
             if (wasEnabled) controller.enabled = false; // sinon le CharacterController annule le déplacement
-            player.SetPositionAndRotation(transform.position, transform.rotation);
+            player.SetPositionAndRotation(position, rotation);
             if (wasEnabled) controller.enabled = true;
             Physics.SyncTransforms();
+            if (player.TryGetComponent(out PlayerCameraController view)) view.SnapBehindPlayer();
         }
 
         void OnDrawGizmos()

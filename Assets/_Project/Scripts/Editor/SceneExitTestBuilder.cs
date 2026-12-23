@@ -83,7 +83,7 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
 
-            TestRoomBuilder.BuildGameState(player);
+            TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
             BuildExit(mode, spawnId, targetScene, targetSpawnId);
 

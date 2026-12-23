@@ -10,7 +10,8 @@ namespace Harmont.Core
 {
     /// <summary>
     /// Changement de scène : fondu au noir, chargement, arrivée du joueur sur le <see cref="SpawnPoint"/> nommé,
-    /// fondu entrant. Le joueur de la nouvelle scène reprend PV, boulons et batterie de lampe ; l'état est appliqué
+    /// fondu entrant. Le joueur est celui conservé par <see cref="PersistentRoot"/> ; dans une scène qui n'en a pas,
+    /// le joueur de la nouvelle scène reprend PV, boulons et batterie de lampe, l'état étant appliqué
     /// dans <see cref="SceneManager.sceneLoaded"/>, avant les Start : le <see cref="CheckpointSystem"/> enregistre
     /// donc l'état transmis. Aucun contrôle (maps Player et UI) du début du fondu sortant à la fin du fondu entrant ;
     /// le <see cref="GameStateController"/> les rend ensuite. Si le joueur meurt pendant le fondu sortant, le passage
@@ -144,18 +145,35 @@ namespace Harmont.Core
             _arrived = true;
             DisableControls(); // l'EventSystem de la nouvelle scène vient d'activer ses actions UI
 
-            PlayerHealth player = null;
-            foreach (GameObject root in scene.GetRootGameObjects())
-            {
-                player = root.GetComponentInChildren<PlayerHealth>(true);
-                if (player != null) break;
-            }
+            PlayerHealth player = PersistentRoot.Current != null ? PersistentRoot.Current.Player : null;
+            bool kept = player != null; // conservé avec tout son état
+            if (!kept) player = FindPlayer(scene);
             if (player == null)
             {
                 Debug.LogWarning($"[Harmont] SceneTransitionManager : aucun joueur dans {scene.name}, état non transmis.");
                 return;
             }
 
+            if (!kept) ApplyState(player);
+
+            SpawnPoint spawn = SpawnPoint.Find(scene, _spawnId);
+            if (spawn != null) spawn.Place(player.transform);
+            else if (!string.IsNullOrEmpty(_spawnId))
+                Debug.LogWarning($"[Harmont] SceneTransitionManager : point d'arrivée « {_spawnId} » absent de {scene.name}.");
+        }
+
+        static PlayerHealth FindPlayer(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                var player = root.GetComponentInChildren<PlayerHealth>(true);
+                if (player != null) return player;
+            }
+            return null;
+        }
+
+        void ApplyState(PlayerHealth player)
+        {
             player.Restore(_state.health);
             var bolts = player.GetComponentInChildren<BoltPouch>(true);
             if (bolts != null) bolts.Restore(_state.bolts);
@@ -165,11 +183,6 @@ namespace Harmont.Core
                 flashlight.RestoreCharge(_state.charge);
                 flashlight.SetOn(_state.flashlightOn);
             }
-
-            SpawnPoint spawn = SpawnPoint.Find(scene, _spawnId);
-            if (spawn != null) spawn.Place(player.transform);
-            else if (!string.IsNullOrEmpty(_spawnId))
-                Debug.LogWarning($"[Harmont] SceneTransitionManager : point d'arrivée « {_spawnId} » absent de {scene.name}.");
         }
 
         void OnGUI()

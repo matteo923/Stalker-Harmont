@@ -60,6 +60,7 @@ namespace Harmont.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            PersistentRoot.Clear(); // joueur, HUD et morale ne partent pas avec la scène
             if (_scene.IsValid() && _scene.isLoaded)
             {
                 AsyncOperation unload = SceneManager.UnloadSceneAsync(_scene);

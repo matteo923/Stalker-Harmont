@@ -91,7 +91,19 @@ namespace Harmont.Core
         void OnDisable() => EventBus.Unsubscribe<RetryRequested>(OnRetryRequested);
 
         // Point de départ : reprendre sans point atteint ramène au spawn.
-        void Start()
+        void Start() => SaveStart();
+
+        /// <summary>Oublie l'enregistrement : ses conteneurs et son point appartiennent à la scène quittée.</summary>
+        internal void Forget()
+        {
+            HasSave = false;
+            Last = null;
+            _containers.Clear();
+            _artifactsTaken.Clear();
+        }
+
+        /// <summary>Enregistre le point de départ de la scène, si aucun point n'a déjà été atteint.</summary>
+        internal void SaveStart()
         {
             if (!HasSave && health != null) Save(health.transform.position, health.transform.rotation);
         }

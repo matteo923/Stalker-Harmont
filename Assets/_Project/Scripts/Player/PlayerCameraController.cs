@@ -87,6 +87,18 @@ namespace Harmont.Player
             if (input != null) input.ShoulderSwapPressed -= OnShoulderSwap;
         }
 
+        /// <summary>Caméra dans le dos du joueur, sans glissement (joueur déplacé d'un coup).</summary>
+        public void SnapBehindPlayer()
+        {
+            if (cameraTarget == null) return;
+            _yaw = transform.eulerAngles.y;
+            _pitch = 0f;
+            _recoil = Vector2.zero;
+            cameraTarget.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (exploreCamera != null) exploreCamera.PreviousStateIsValid = false;
+            if (aimCamera != null) aimCamera.PreviousStateIsValid = false;
+        }
+
         void OnShoulderSwap() => IsRightShoulder = !IsRightShoulder;
 
         void Update()

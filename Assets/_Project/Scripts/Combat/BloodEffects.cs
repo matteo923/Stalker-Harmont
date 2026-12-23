@@ -105,6 +105,7 @@ namespace Harmont.Combat
 
         void Bleed(Vector3 point, Vector3 direction)
         {
+            if (_bled && _root == null) Clear(); // scène déchargée avec ses taches
             _bled = true;
             if (_root == null) _root = new GameObject($"Blood_{name}").transform;
             Spray(point, direction);
@@ -201,6 +202,11 @@ namespace Harmont.Combat
         void Update()
         {
             if (!_bled) return;
+            if (_root == null) // scène déchargée avec ses taches (joueur conservé)
+            {
+                Clear();
+                return;
+            }
             // Mort du joueur : le jeu est figé, son sang coule quand même.
             float step = _dead && _player != null ? Time.unscaledDeltaTime : Time.deltaTime;
             _clock += step;

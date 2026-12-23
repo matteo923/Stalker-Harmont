@@ -1,9 +1,14 @@
 using System.Collections;
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Player;
+using Harmont.Quests;
+using Harmont.UI;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
@@ -49,6 +54,8 @@ namespace Harmont.Tests
         public IEnumerator TearDown()
         {
             while (SceneTransitionManager.IsTransitioning) yield return null;
+            PersistentRoot.Clear();
+            QuestManager.Clear();
             Scene loaded = SceneManager.GetActiveScene();
             Scene empty = SceneManager.CreateScene("SceneExitTests_Empty");
             SceneManager.SetActiveScene(empty);
@@ -179,6 +186,104 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(1f);
             Assert.IsFalse(SceneTransitionManager.IsTransitioning, "La zone d'arrivée a relancé un passage.");
             Assert.AreEqual(SceneAPath, SceneManager.GetActiveScene().path);
+        }
+
+        /// <summary>
+        /// Dix allers-retours depuis A, puis A lancée directement par-dessus : un seul exemplaire de chaque objet
+        /// conservé, toujours les mêmes, avec inventaire, morale et quête ; ceux des scènes ne se réveillent jamais.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TenRoundTrips_KeepSingleInstances()
+        {
+            PlayerHealth health = FindPlayer();
+            var inventory = health.GetComponent<InventoryManager>();
+            Assert.IsNotNull(inventory, "Joueur sans inventaire (Tools/Harmont/Build Scene Exit Test).");
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            var hud = Object.FindAnyObjectByType<InventoryUI>(FindObjectsInactive.Include);
+            MoralManager moral = MoralManager.Instance;
+            Assert.IsNotNull(moral, "MoralManager absent.");
+
+            var item = ScriptableObject.CreateInstance<ItemData>();
+            var quest = ScriptableObject.CreateInstance<QuestData>();
+            quest.id = "test_persistence";
+            quest.title = "Test";
+            quest.summary = "Test";
+            quest.steps = new[] { new QuestStep { id = "step", objective = "Test", targetId = "test" } };
+            int awakened = 0;
+            void CountAwakened(Scene scene, LoadSceneMode mode)
+            {
+                // Le pool de douilles est créé par l'Awake du joueur : absent si celui de la scène ne s'est pas réveillé.
+                foreach (GameObject root in scene.GetRootGameObjects())
+                    if (root.name.StartsWith("Casings_")) awakened++;
+            }
+
+            SceneManager.sceneLoaded += CountAwakened;
+            try
+            {
+                Assert.IsTrue(inventory.TryAdd(item));
+                moral.ModifyMoral(-5f, "test");
+                float score = moral.Score;
+                Assert.IsTrue(QuestManager.TryStart(quest));
+
+                for (int trip = 1; trip <= 20; trip++)
+                {
+                    bool toB = trip % 2 == 1;
+                    Assert.IsTrue(FindExit().Use(health), $"Passage {trip} refusé.");
+                    yield return WaitForArrival(toB ? SceneBPath : SceneAPath);
+                    AssertAt(health.transform, toB ? SpawnBId : SpawnAId, $"passage {trip}");
+                    AssertKept($"passage {trip}");
+                }
+
+#if UNITY_EDITOR
+                // Chargement direct, sans SceneTransitionManager.
+                AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(SceneAPath,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                while (!load.isDone) yield return null;
+                yield return null;
+                yield return null;
+                AssertKept("chargement direct");
+                Assert.Less(health.transform.position.magnitude, 0.5f, "Joueur hors du départ de la scène.");
+#endif
+
+                // Les effets de tir, perdus avec l'ancienne scène, se recréent.
+                health.GetComponent<ShotEffects>().PlayFlash(health.transform, false);
+                Assert.IsTrue(health.GetComponent<ShotEffects>().IsFlashing);
+
+                void AssertKept(string when)
+                {
+                    AssertSingle(health, when);
+                    AssertSingle(inventory, when);
+                    AssertSingle(gameState, when);
+                    AssertSingle(hud, when);
+                    AssertSingle(moral, when);
+                    AssertSingle(PersistentRoot.Current, when);
+                    AssertSingle(Object.FindAnyObjectByType<Camera>(), when);
+                    AssertSingle(Object.FindAnyObjectByType<AudioListener>(), when);
+                    AssertSingle(Object.FindAnyObjectByType<EventSystem>(), when);
+                    Assert.AreEqual(0, awakened, $"Joueur de la scène réveillé, {when}.");
+                    Assert.AreSame(moral, MoralManager.Instance);
+                    Assert.AreEqual(1, inventory.Count(item), $"Inventaire, {when}.");
+                    Assert.AreEqual(score, moral.Score, 1e-4f, $"Morale, {when}.");
+                    Assert.AreEqual(QuestStatus.Active, QuestManager.GetStatus(quest), $"Quête, {when}.");
+                    var checkpoints = Object.FindAnyObjectByType<CheckpointSystem>();
+                    Assert.IsTrue(checkpoints.HasSave, $"Départ non enregistré, {when}.");
+                    Assert.Less(Vector3.Distance(checkpoints.SavedPosition, health.transform.position), 0.3f,
+                        $"Départ enregistré dans l'ancienne scène, {when}.");
+                }
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= CountAwakened;
+                Object.Destroy(item);
+                Object.Destroy(quest);
+            }
+        }
+
+        static void AssertSingle<T>(T expected, string when) where T : Component
+        {
+            T[] all = Object.FindObjectsByType<T>(FindObjectsInactive.Include);
+            Assert.AreEqual(1, all.Length, $"{typeof(T).Name} en double ou absent, {when}.");
+            Assert.AreSame(expected, all[0], $"{typeof(T).Name} remplacé, {when}.");
         }
 
         static IEnumerator WaitForArrival(string scenePath)

@@ -33,7 +33,7 @@ namespace Harmont.Combat
         /// <summary>Vrai tant que le flash de bouche est visible.</summary>
         public bool IsFlashing => _flashLight != null && _flashLight.enabled;
         /// <summary>Vrai tant qu'un son d'impact joue.</summary>
-        public bool IsImpactPlaying => _impactSources != null && System.Array.Exists(_impactSources, s => s.isPlaying);
+        public bool IsImpactPlaying => _root != null && System.Array.Exists(_impactSources, s => s.isPlaying);
         /// <summary>Particules d'étincelles vivantes.</summary>
         public int SparkCount => _sparks != null ? _sparks.particleCount : 0;
 
@@ -82,7 +82,7 @@ namespace Harmont.Combat
         /// <summary>Flash et lumière d'un coup à cette bouche, lumière atténuée (automaticLightFactor) si <paramref name="dimmed"/> ; appelé aussi par un tireur sans WeaponController (PNJ).</summary>
         public void PlayFlash(Transform muzzle, bool dimmed)
         {
-            if (_flash == null) return;
+            if (!EnsureBuilt()) return;
             _flash.transform.SetPositionAndRotation(muzzle.position, muzzle.rotation);
             _flash.Emit(new ParticleSystem.EmitParams
             {
@@ -103,7 +103,7 @@ namespace Harmont.Combat
         /// <summary>Étincelles (sauf sur un corps qui saigne), son, et marque si la surface est fixe, au point touché.</summary>
         public void PlayImpact(RaycastHit hit)
         {
-            if (_sparks == null) return;
+            if (!EnsureBuilt()) return;
             if (hit.collider.GetComponentInParent<BloodEffects>() == null) EmitSparks(hit.point, hit.normal); // sinon, du sang
             PlayImpactSound(hit.point);
             if (hit.rigidbody == null && hit.collider.GetComponentInParent<IDamageable>() == null)
@@ -155,6 +155,14 @@ namespace Harmont.Combat
             decal.localScale = Vector3.one * config.decalSize;
         }
 
+        /// <summary>Recrée les effets si leur scène a été déchargée avec eux (joueur conservé) ; faux sans réglages.</summary>
+        bool EnsureBuilt()
+        {
+            if (_quad == null) return false; // jamais construits
+            if (_root == null) Build();
+            return true;
+        }
+
         /// <summary>Crée le flash, la lumière, le système d'étincelles et le pool de marques, hors de la hiérarchie du joueur.</summary>
         void Build()
         {
@@ -193,7 +201,8 @@ namespace Harmont.Combat
 
             var decalRoot = new GameObject("ImpactDecals").transform;
             decalRoot.SetParent(_root.transform, false);
-            _quad = BuildQuad();
+            if (_quad == null) _quad = BuildQuad();
+            _nextDecal = _activeDecals = _nextImpactSource = 0;
             _decals = new Transform[Mathf.Max(1, config.decalPoolSize)];
             for (int i = 0; i < _decals.Length; i++)
             {

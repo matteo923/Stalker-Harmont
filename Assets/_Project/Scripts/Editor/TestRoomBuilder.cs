@@ -296,6 +296,24 @@ namespace Harmont.Editor
             return checkpoints;
         }
 
+        /// <summary>
+        /// Scène reliée à d'autres : inventaire, GameState + HUD et morale, conservés avec le joueur au changement de scène
+        /// (<see cref="PersistentRoot"/>).
+        /// </summary>
+        internal static CheckpointSystem BuildPersistentRoot(GameObject player)
+        {
+            AddInventory(player);
+            CheckpointSystem checkpoints = BuildGameState(player);
+            GameObject[] kept = { player, checkpoints.gameObject, VisitorTestBuilder.BuildMorale().gameObject };
+
+            var so = new SerializedObject(new GameObject("PersistentRoot").AddComponent<PersistentRoot>());
+            SerializedProperty objects = so.FindProperty("objects");
+            objects.arraySize = kept.Length;
+            for (int i = 0; i < kept.Length; i++) objects.GetArrayElementAtIndex(i).objectReferenceValue = kept[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return checkpoints;
+        }
+
         /// <summary>Zone de dégâts (trigger, layer Ignore Raycast) marquée au sol par une dalle rouge sans collider.</summary>
         static void BuildDamageZone()
         {

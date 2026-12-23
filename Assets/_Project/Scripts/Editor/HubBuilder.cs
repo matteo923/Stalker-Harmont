@@ -137,7 +137,7 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
             player.GetComponent<CharacterController>().stepOffset = PlayerStepOffset;
-            TestRoomBuilder.BuildGameState(player);
+            TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))

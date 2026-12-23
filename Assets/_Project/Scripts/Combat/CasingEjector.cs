@@ -53,8 +53,15 @@ namespace Harmont.Combat
                 enabled = false;
                 return;
             }
+            Build();
+        }
+
+        /// <summary>Crée le pool dans la scène active ; refait si elle a été déchargée avec lui (joueur conservé).</summary>
+        void Build()
+        {
             _root = new GameObject($"Casings_{name}");
-            _mesh = BuildMesh();
+            if (_mesh == null) _mesh = BuildMesh();
+            ActiveCount = FlyingCount = _next = _nextSource = 0;
             _casings = new Casing[Mathf.Max(1, config.casingPoolSize)];
             for (int i = 0; i < _casings.Length; i++)
             {
@@ -108,6 +115,7 @@ namespace Harmont.Combat
         public void Eject(WeaponData data, Transform model)
         {
             if (_casings == null || data == null || data.CasingSize.x <= 0f) return;
+            if (_root == null) Build();
             ref Casing casing = ref _casings[_next];
             _next = (_next + 1) % _casings.Length;
             Transform t = casing.transform;
@@ -134,7 +142,7 @@ namespace Harmont.Combat
 
         void Update()
         {
-            if (FlyingCount == 0 || Time.deltaTime <= 0f) return;
+            if (_root == null || FlyingCount == 0 || Time.deltaTime <= 0f) return;
             PhysicsScene physics = gameObject.scene.GetPhysicsScene();
             for (int i = 0; i < _casings.Length; i++)
                 if (_casings[i].flying) Fly(ref _casings[i], physics, Time.deltaTime);

@@ -127,6 +127,7 @@ namespace Harmont.Tests
             }
             finally
             {
+                Harmont.Core.PersistentRoot.Clear(); // joueur, HUD et morale ne partent pas avec la scène
                 SceneManager.UnloadSceneAsync(scene);
                 UnityEngine.InputSystem.InputSystem.actions.FindActionMap("UI").Disable();
                 UnityEngine.InputSystem.InputSystem.actions.FindActionMap("Player").Enable();

@@ -183,9 +183,8 @@ namespace Harmont.Editor
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
 
-            // Inventaire du joueur : sans lui, les artefacts du champ ne peuvent pas être ramassés.
-            TestRoomBuilder.AddInventory(player);
-            CheckpointSystem checkpoints = TestRoomBuilder.BuildGameState(player);
+            // Inventaire compris : sans lui, les artefacts du champ ne peuvent pas être ramassés.
+            CheckpointSystem checkpoints = TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", StartCheckpointPosition);
 

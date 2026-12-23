@@ -235,12 +235,13 @@ namespace Harmont.Editor
         }
 
         /// <summary>MoralManager de la scène, relié à MoralConfig (créé si absent).</summary>
-        internal static void BuildMorale()
+        internal static MoralManager BuildMorale()
         {
             var manager = new GameObject("MoralManager").AddComponent<MoralManager>();
             var so = new SerializedObject(manager);
             so.FindProperty("config").objectReferenceValue = MoralConfig.CreateAsset();
             so.ApplyModifiedPropertiesWithoutUndo();
+            return manager;
         }
 
         /// <summary>Visiteur posé face au joueur ; VisitorAI actif (observateur : caméra principale).</summary>

@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Dialogue;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
@@ -22,7 +24,8 @@ namespace Harmont.Editor
     /// entrée, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
     /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
-    /// SafeZone (armes rangées, pas de Visiteur). Réexécutable.
+    /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
+    /// Dial_Barman). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -41,6 +44,9 @@ namespace Harmont.Editor
         const string BarProfilePath = "Assets/_Project/Settings/Volume_Harmont_Bar.asset";
         const string RetroLitShader = "Harmont/RetroLit";
         const string EnvironmentLayer = "Environment";
+        const string NpcLayer = "NPC";
+        const string BarmanName = "Barman";
+        const string BarmanModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Barman.fbx";
 
         // Objets du modèle (gen_bar.py).
         const string RoomPart = "SM_Bar_Interior";
@@ -77,6 +83,7 @@ namespace Harmont.Editor
 
         // Points d'apparition.
         public const string PlayerSpawnId = "Spawn_Player_Entrance";
+        const string BarmanSpawnId = "Spawn_Barman";
         const string ExitPrompt = "Sortir";
         const float EntranceDistance = 1.2f;    // devant la porte
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
@@ -139,6 +146,9 @@ namespace Harmont.Editor
             if (!BuildExit(bar, spawns[0])) return;
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
+            // Après les contrôles : son collider occupe son point d'apparition.
+            if (!BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
+                    BarDialoguesBuilder.SaveBarman())) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
@@ -436,7 +446,7 @@ namespace Harmont.Editor
             float counterBack = counter.center.z - roomSide * counter.extents.z;
             float shelvesFront = shelves.center.z + roomSide * shelves.extents.z;
             var barman = new Vector3(counter.center.x, 0f, (counterBack + shelvesFront) * 0.5f);
-            Add("Spawn_Barman", barman, barman + Vector3.forward * roomSide);
+            Add(BarmanSpawnId, barman, barman + Vector3.forward * roomSide);
 
             // Client debout au bout du comptoir côté passage, là où il n'y a pas de tabouret.
             float openSide = Mathf.Sign(-counter.center.x);
@@ -450,6 +460,40 @@ namespace Harmont.Editor
                 Add($"Spawn_Patron_Table_{i:00}", table - Vector3.right * (Mathf.Sign(table.x) * PatronDistance), table);
             }
             return spawns;
+        }
+
+        /// <summary>Habitué debout à son point d'apparition, au repos (AC_Player), qui ouvre son dialogue.</summary>
+        static bool BuildPatron(string name, string modelPath, Transform spawn, DialogueData dialogue)
+        {
+            int layer = LayerMask.NameToLayer(NpcLayer);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(modelPath);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimatorBuilder.ControllerPath);
+            if (layer < 0 || model == null || avatar == null || controller == null || dialogue == null)
+            {
+                Debug.LogError(LogPrefix + $"{name} : layer {NpcLayer} (Setup Project), {modelPath} (gen_stalker.py), "
+                    + $"{AnimatorBuilder.ControllerPath} (Build Animator) ou dialogue manquant.");
+                return false;
+            }
+
+            var root = new GameObject(name);
+            root.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+            var body = root.AddComponent<CapsuleCollider>();
+            body.center = Vector3.up * (BodyHeight * 0.5f);
+            body.height = BodyHeight;
+            body.radius = BodyRadius;
+            root.AddComponent<DialogueNPC>().Setup(QuestBuilderUtil.Option(dialogue, 0));
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
+            go.name = "Model";
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (!go.TryGetComponent(out Animator animator)) animator = go.AddComponent<Animator>();
+            animator.avatar = avatar;
+            animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
+
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+            return true;
         }
 
         /// <summary>La porte (collider du battant) ramène dans la rue, devant la façade du bar.</summary>

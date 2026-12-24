@@ -1,0 +1,156 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Barman
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Le Barman
+  lines:
+  - id: accueil
+    text: "Porte ferm\xE9e, arme rang\xE9e. Tu bois ou tu parles ?"
+    choices:
+    - text: Quoi de neuf dans la Zone ?
+      nextLineId: nouvelles
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Et les Visiteurs ?
+      nextLineId: visiteurs
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Rien. Je repars.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: comptoir
+    text: Quoi d'autre ?
+    choices:
+    - text: Quoi de neuf dans la Zone ?
+      nextLineId: nouvelles
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Et les Visiteurs ?
+      nextLineId: visiteurs
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Rien. Je repars.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: nouvelles
+    text: "Rien de bon. Les Vautours tiennent les ruelles, et le champ a encore boug\xE9."
+    choices:
+    - text: Les Vautours ?
+      nextLineId: vautours
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Le champ ?
+      nextLineId: champ
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: vautours
+    text: Des Stalkers qui trouvent plus simple de fouiller les autres. Ils crient avant de tirer. Profites-en.
+    choices:
+    - text: Et le champ ?
+      nextLineId: champ
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: champ
+    text: "Des anomalies. Lance un boulon, regarde, marche ensuite. Les press\xE9s y sont encore."
+    choices:
+    - text: Et les Vautours ?
+      nextLineId: vautours
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: visiteurs
+    text: "Des silhouettes de poussi\xE8re. Elles restent au loin et te regardent. Au d\xE9but."
+    choices:
+    - text: Tu en as vu ?
+      nextLineId: temoin
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Qu'est-ce qu'ils veulent ?
+      nextLineId: rumeur
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: temoin
+    text: "Un seul. Une nuit, derri\xE8re la vitre. Il n'est pas entr\xE9. J'ai resservi tout le monde."
+    choices:
+    - text: Qu'est-ce qu'il voulait ?
+      nextLineId: rumeur
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: rumeur
+    text: On dit qu'ils sentent ce que tu as fait. Aide un type, ils passent. Laisse-le crever, ils approchent.
+    choices:
+    - text: Tu y crois ?
+      nextLineId: avis
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: avis
+    text: Je compte les verres. Les salauds reviennent moins souvent que les autres.
+    choices:
+    - text: Autre chose.
+      nextLineId: comptoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: J'y penserai.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: "C'est \xE7a. Ferme bien derri\xE8re toi."
+    choices: []

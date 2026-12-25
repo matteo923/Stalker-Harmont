@@ -1,0 +1,110 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Tomas
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Tomas
+  lines:
+  - id: accueil
+    text: Pardon. Je t'ai pris pour quelqu'un d'autre. Tu viens de dehors ?
+    choices:
+    - text: Tu es qui ?
+      nextLineId: presentation
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Tu attends quelqu'un ?
+      nextLineId: espoir
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Laisse tomber.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: presentation
+    text: "Tomas. J'habite \xE0 deux rues. Je ne viens pas boire. C'est pour ma fille, L\xE9na. Elle est malade."
+    choices:
+    - text: Qu'est-ce qu'elle a ?
+      nextLineId: maladie
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je dois y aller.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: espoir
+    text: "N'importe qui d'assez bon pour \xE9couter. Moi, c'est Tomas. Ma fille est malade. L\xE9na."
+    choices:
+    - text: Qu'est-ce qu'elle a ?
+      nextLineId: maladie
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je dois y aller.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: maladie
+    text: "Une fi\xE8vre qui ne tombe pas. Elle tousse. Je compte les secondes entre deux quintes."
+    choices:
+    - text: "Et les m\xE9dicaments ?"
+      nextLineId: argent
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Qui veille sur elle ?
+      nextLineId: voisine
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: voisine
+    text: "La voisine, pour la nuit. L\xE9na croit que je suis parti chercher du pain."
+    choices:
+    - text: "Et les m\xE9dicaments ?"
+      nextLineId: argent
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je dois y aller.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: argent
+    text: "J'ai vendu l'alliance, puis le po\xEAle. Je n'ai plus de quoi payer."
+    choices:
+    - text: "Rentre aupr\xE8s d'elle."
+      nextLineId: attente
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: "Je suis d\xE9sol\xE9."
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: attente
+    text: Les mains vides ? Non. J'attends. Quelqu'un finira bien par m'aider.
+    choices:
+    - text: Tiens bon.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: "Je ne bouge pas d'ici. Si tu repasses, je serai l\xE0."
+    choices: []

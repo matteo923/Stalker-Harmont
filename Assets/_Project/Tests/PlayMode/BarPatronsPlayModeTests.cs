@@ -16,8 +16,8 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Habitués de Hub_BarBorscht : le Barman, visé par-dessus le comptoir, ouvre Dial_Barman ; le Receleur, abordé
-    /// depuis l'allée, ouvre Dial_Fence. Chaque choix de chaque réplique est pris dans la fenêtre et mène à sa
+    /// Habitués de Hub_BarBorscht : le Barman, visé par-dessus le comptoir, ouvre Dial_Barman ; le Receleur et
+    /// Tomas, abordés depuis l'allée, ouvrent Dial_Fence et Dial_Tomas. Chaque choix de chaque réplique est pris dans la fenêtre et mène à sa
     /// réplique ou à la fin, sans impasse.
     /// </summary>
     public sealed class BarPatronsPlayModeTests
@@ -25,7 +25,7 @@ namespace Harmont.Tests
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
         const float CounterDistance = 1.8f; // du Barman au joueur accoudé côté salle
         const float BetweenStools = -0.2f; // le tabouret voisin empêche de se tenir juste en face
-        const float AisleDistance = -1.5f; // le Receleur fait face à sa table : le joueur arrive dans son dos
+        const float AisleDistance = -1.5f; // les attablés font face à leur table : le joueur arrive dans son dos
         const int AimSteps = 4;
 
         [UnitySetUp]
@@ -78,6 +78,21 @@ namespace Harmont.Tests
                 Assert.IsNotNull(choice, $"Option « {option} » absente de l'accueil.");
                 Assert.IsNotEmpty(dialogue.GetLine(choice.nextLineId)?.text, $"Option « {option} » sans réponse.");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Tomas_IntroducesHimself_AndStaysWaiting()
+        {
+            Vector3 place = FindNpc("Tomas").transform.position;
+
+            yield return TalkThrough("Tomas", "Dial_Tomas", AisleDistance, 0f, 5, 12);
+
+            DialogueNPC tomas = FindNpc("Tomas");
+            Assert.Less(Vector3.Distance(place, tomas.transform.position), 0.01f, "Tomas doit attendre à sa table.");
+            DialogueData dialogue = tomas.SelectDialogue(Object.FindAnyObjectByType<PlayerHealth>().gameObject);
+            Assert.IsNotNull(dialogue, "Tomas doit rester abordable après l'échange.");
+            Assert.AreEqual("Tomas", dialogue.speakerName);
+            Assert.IsTrue(System.Array.Exists(dialogue.lines, l => l.text.Contains("Léna")), "Léna n'est jamais nommée.");
         }
 
         static DialogueNPC FindNpc(string name)

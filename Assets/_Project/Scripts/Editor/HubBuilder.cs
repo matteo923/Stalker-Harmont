@@ -25,7 +25,8 @@ namespace Harmont.Editor
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
     /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
-    /// Dial_Barman), le Receleur à sa table (Dial_Fence). Réexécutable.
+    /// Dial_Barman), le Receleur à sa table (Dial_Fence), Tomas à la sienne
+    /// (Dial_Tomas). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -50,6 +51,9 @@ namespace Harmont.Editor
         const string FenceName = "Receleur";
         const string FenceModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Receleur.fbx";
         const int FenceTable = 3;               // au fond de la salle, loin de la porte
+        const string TomasName = "Tomas";
+        const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
+        const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
 
         // Objets du modèle (gen_bar.py).
         const string RoomPart = "SM_Bar_Interior";
@@ -154,6 +158,8 @@ namespace Harmont.Editor
                     BarDialoguesBuilder.SaveBarman())) return;
             if (!BuildPatron(FenceName, FenceModelPath, spawns.Find(s => s.name == TableSpawnName(FenceTable)),
                     BarDialoguesBuilder.SaveFence())) return;
+            if (!BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
+                    BarDialoguesBuilder.SaveTomas())) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);

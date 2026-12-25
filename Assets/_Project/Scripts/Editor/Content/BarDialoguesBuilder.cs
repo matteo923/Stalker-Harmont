@@ -12,6 +12,7 @@ namespace Harmont.Editor
     {
         public const string BarmanPath = QuestBuilderUtil.DialogueFolder + "/Dial_Barman.asset";
         public const string FencePath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence.asset";
+        public const string TomasPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas.asset";
 
         /// <summary>Accueil, nouvelles de la Zone et rumeur sur les Visiteurs ; chaque sujet ramène au comptoir.</summary>
         public static DialogueData SaveBarman() => QuestBuilderUtil.SaveDialogue(BarmanPath, dialogue =>
@@ -95,5 +96,41 @@ namespace Harmont.Editor
             QuestBuilderUtil.Choice("Contrat", "contrat"),
             QuestBuilderUtil.Choice("Rien. Je repars.", "depart"),
         };
+
+        /// <summary>
+        /// Présentation : sa fille Léna est malade et il n'a plus de quoi payer. Il attend, sans rien demander de
+        /// précis : la quête s'ajoute au Sprint 18.
+        /// </summary>
+        public static DialogueData SaveTomas() => QuestBuilderUtil.SaveDialogue(TomasPath, dialogue =>
+        {
+            dialogue.speakerName = "Tomas";
+            dialogue.lines = new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Pardon. Je t'ai pris pour quelqu'un d'autre. Tu viens de dehors ?",
+                    QuestBuilderUtil.Choice("Tu es qui ?", "presentation"),
+                    QuestBuilderUtil.Choice("Tu attends quelqu'un ?", "espoir"),
+                    QuestBuilderUtil.Choice("Laisse tomber.", "depart")),
+                QuestBuilderUtil.Line("presentation", "Tomas. J'habite à deux rues. Je ne viens pas boire. C'est pour ma fille, Léna. Elle est malade.",
+                    QuestBuilderUtil.Choice("Qu'est-ce qu'elle a ?", "maladie"),
+                    QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
+                QuestBuilderUtil.Line("espoir", "N'importe qui d'assez bon pour écouter. Moi, c'est Tomas. Ma fille est malade. Léna.",
+                    QuestBuilderUtil.Choice("Qu'est-ce qu'elle a ?", "maladie"),
+                    QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
+
+                QuestBuilderUtil.Line("maladie", "Une fièvre qui ne tombe pas. Elle tousse. Je compte les secondes entre deux quintes.",
+                    QuestBuilderUtil.Choice("Et les médicaments ?", "argent"),
+                    QuestBuilderUtil.Choice("Qui veille sur elle ?", "voisine")),
+                QuestBuilderUtil.Line("voisine", "La voisine, pour la nuit. Léna croit que je suis parti chercher du pain.",
+                    QuestBuilderUtil.Choice("Et les médicaments ?", "argent"),
+                    QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
+                QuestBuilderUtil.Line("argent", "J'ai vendu l'alliance, puis le poêle. Je n'ai plus de quoi payer.",
+                    QuestBuilderUtil.Choice("Rentre auprès d'elle.", "attente"),
+                    QuestBuilderUtil.Choice("Je suis désolé.", "depart")),
+                QuestBuilderUtil.Line("attente", "Les mains vides ? Non. J'attends. Quelqu'un finira bien par m'aider.",
+                    QuestBuilderUtil.Choice("Tiens bon.", "depart")),
+
+                QuestBuilderUtil.Line("depart", "Je ne bouge pas d'ici. Si tu repasses, je serai là."),
+            };
+        });
     }
 }

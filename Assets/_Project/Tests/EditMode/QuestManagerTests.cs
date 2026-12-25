@@ -261,5 +261,37 @@ namespace Harmont.Tests
             LogAssert.Expect(LogType.Warning, new Regex("argent ignoré \\(500\\)"));
             Assert.IsTrue(QuestManager.TryComplete(quest, "garder"));
         }
+
+        [Test]
+        public void MoneyReward_CreditsWallet_Once()
+        {
+            var wallet = inventory.gameObject.AddComponent<PlayerWallet>();
+            quest.endings[1].money = 500;
+            PlayAllSteps();
+
+            Assert.IsTrue(QuestManager.TryComplete(quest, "garder"));
+            Assert.IsFalse(QuestManager.TryComplete(quest, "garder"));
+            Assert.AreEqual(500, wallet.Balance);
+        }
+
+        [Test]
+        public void EndingWithCost_IsRefused_UntilWalletCanPay()
+        {
+            var wallet = inventory.gameObject.AddComponent<PlayerWallet>();
+            wallet.Add(100);
+            quest.endings[0].money = -150;
+            PlayAllSteps();
+
+            Assert.IsFalse(QuestManager.TryComplete(quest, "rendre"));
+            Assert.IsTrue(QuestManager.IsAwaitingEnding(quest));
+            Assert.AreEqual(100, wallet.Balance);
+            Assert.AreEqual(0, inventory.Count(item));
+            Assert.AreEqual(60f, moral.Score);
+
+            wallet.Add(100);
+            Assert.IsTrue(QuestManager.TryComplete(quest, "rendre"));
+            Assert.AreEqual(50, wallet.Balance);
+            Assert.AreEqual(2, inventory.Count(item));
+        }
     }
 }

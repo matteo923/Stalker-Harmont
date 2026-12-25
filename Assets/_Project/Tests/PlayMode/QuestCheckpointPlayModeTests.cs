@@ -15,6 +15,7 @@ namespace Harmont.Tests
     {
         readonly List<Object> _created = new List<Object>();
         InventoryManager _inventory;
+        PlayerWallet _wallet;
         CheckpointSystem _checkpoints;
         Checkpoint _checkpoint;
         ItemData _reward;
@@ -24,8 +25,9 @@ namespace Harmont.Tests
         {
             QuestManager.Clear();
             _reward = Create<ItemData>("Item_Reward");
-            var player = CreateObject("TestPlayer", typeof(PlayerHealth), typeof(InventoryManager));
+            var player = CreateObject("TestPlayer", typeof(PlayerHealth), typeof(InventoryManager), typeof(PlayerWallet));
             _inventory = player.GetComponent<InventoryManager>();
+            _wallet = player.GetComponent<PlayerWallet>();
             _inventory.Initialize(Create<InventoryConfig>("Inventory"));
             _checkpoints = CreateObject("TestSystems", typeof(GameStateController), typeof(CheckpointSystem))
                 .GetComponent<CheckpointSystem>();
@@ -73,7 +75,7 @@ namespace Harmont.Tests
             };
             quest.endings = new[]
             {
-                new QuestEnding { id = "fin", items = new[] { new QuestItemReward { item = _reward } } },
+                new QuestEnding { id = "fin", money = 500, items = new[] { new QuestItemReward { item = _reward } } },
             };
             return quest;
         }
@@ -95,6 +97,7 @@ namespace Harmont.Tests
             yield return null;
 
             Assert.AreEqual(0, _inventory.Count(_reward));
+            Assert.AreEqual(0, _wallet.Balance, "L'argent gagné après le point est repris.");
             Assert.AreEqual(QuestStatus.Active, QuestManager.GetStatus(quest));
             Assert.AreSame(quest.steps[1], QuestManager.GetCurrentStep(quest), "Étape du point de contrôle.");
             Assert.AreEqual(QuestStatus.NotStarted, QuestManager.GetStatus(later), "Quête prise après le point.");
@@ -102,6 +105,7 @@ namespace Harmont.Tests
             QuestManager.TryAdvance(quest, "deux");
             Assert.IsTrue(QuestManager.TryComplete(quest, "fin"));
             Assert.AreEqual(1, _inventory.Count(_reward));
+            Assert.AreEqual(500, _wallet.Balance);
 
             EventBus.Publish(new RetryRequested());
             yield return null;
@@ -124,6 +128,7 @@ namespace Harmont.Tests
             Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(quest));
             Assert.IsFalse(QuestManager.TryComplete(quest, "fin"));
             Assert.AreEqual(1, _inventory.Count(_reward));
+            Assert.AreEqual(500, _wallet.Balance);
         }
     }
 }

@@ -535,6 +535,7 @@ GameObject:
   - component: {fileID: 6292313745520296823}
   - component: {fileID: 5960268470813209055}
   - component: {fileID: 3815368301982976774}
+  - component: {fileID: 24204134978439780}
   - component: {fileID: 2423092563476524196}
   - component: {fileID: 7116864255979687530}
   - component: {fileID: 7956555297553530147}
@@ -766,6 +767,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.BoltPouch
   startCount: 20
   maxCount: 30
+--- !u!114 &24204134978439780
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf05ba0b815a8364db2c6cab9fe07f9f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.PlayerWallet
 --- !u!114 &2423092563476524196
 MonoBehaviour:
   m_ObjectHideFlags: 0

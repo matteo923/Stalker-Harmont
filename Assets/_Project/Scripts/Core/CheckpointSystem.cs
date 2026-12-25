@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Harmont.Core
 {
     /// <summary>
-    /// Points de contrôle : enregistre position, orientation, PV, boulons et inventaire du joueur, l'artefact porté
+    /// Points de contrôle : enregistre position, orientation, PV, boulons, inventaire et argent du joueur, l'artefact porté
     /// et les charges des répulsifs, ainsi que le contenu de chaque LootContainer et les artefacts déjà pris de chaque
     /// ArtifactSpawner de la scène, ainsi que le score et l'historique de la morale (MoralManager),
     /// les drapeaux de dialogue (DialogueFlags), l'avancement des quêtes (QuestManager) et les notes lues (NoteArchive)
@@ -32,11 +32,14 @@ namespace Harmont.Core
         [SerializeField] ArtifactEquip equip;
         [Tooltip("Cherché sur le joueur s'il est vide.")]
         [SerializeField] ArtifactRepulsor repulsor;
+        [Tooltip("Cherché sur le joueur s'il est vide.")]
+        [SerializeField] PlayerWallet wallet;
 
         Vector3 _position;
         Quaternion _rotation = Quaternion.identity;
         float _health;
         int _bolts;
+        int _money;
         InventorySnapshot _inventory;
         readonly Dictionary<LootContainer, InventorySnapshot> _containers = new();
         ArtifactData _worn;
@@ -124,6 +127,7 @@ namespace Harmont.Core
 
             health.Restore(_health);
             if (bolts != null) bolts.Restore(_bolts);
+            if (Wallet != null) Wallet.Restore(_money);
             if (PlayerInventory != null && _inventory != null) PlayerInventory.RestoreSnapshot(_inventory);
             foreach (var pair in _containers)
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);
@@ -159,6 +163,7 @@ namespace Harmont.Core
             _rotation = rotation;
             _health = health.Current;
             _bolts = bolts != null ? bolts.Count : 0;
+            _money = Wallet != null ? Wallet.Balance : 0;
             _inventory = PlayerInventory != null ? PlayerInventory.CaptureSnapshot() : null;
             _containers.Clear();
             foreach (var container in FindObjectsByType<LootContainer>(FindObjectsInactive.Include))
@@ -187,6 +192,8 @@ namespace Harmont.Core
 
         ArtifactEquip Equip => equip != null || health == null ? equip : equip = health.GetComponent<ArtifactEquip>();
         ArtifactRepulsor Repulsor => repulsor != null || health == null ? repulsor : repulsor = health.GetComponent<ArtifactRepulsor>();
+
+        PlayerWallet Wallet => wallet != null || health == null ? wallet : wallet = health.GetComponent<PlayerWallet>();
 
         void OnRetryRequested(RetryRequested _) => Restore();
     }

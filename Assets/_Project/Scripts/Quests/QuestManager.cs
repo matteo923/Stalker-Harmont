@@ -173,8 +173,8 @@ namespace Harmont.Quests
 
         /// <summary>
         /// Termine la quête par le choix <paramref name="endingId"/> et remet ses récompenses, une seule fois.
-        /// Faux s'il reste des étapes, si le choix n'existe pas, ou si les objets ne tiennent pas dans l'inventaire :
-        /// rien n'est alors remis et la quête reste à terminer.
+        /// Faux s'il reste des étapes, si le choix n'existe pas, si les objets ne tiennent pas dans l'inventaire
+        /// ou si le joueur ne peut pas payer : rien n'est alors remis et la quête reste à terminer.
         /// </summary>
         public static bool TryComplete(QuestData quest, string endingId)
         {
@@ -198,7 +198,7 @@ namespace Harmont.Quests
             Progress progress = Find(quest);
             // Avant les récompenses : elles lèvent des événements d'où l'on pourrait rappeler TryComplete.
             progress.status = QuestStatus.Completed;
-            if (ending != null && !TryGiveItems(ending.items))
+            if (ending != null && !(CanPay(ending) && TryGiveItems(ending.items)))
             {
                 progress.status = QuestStatus.Active;
                 return false;
@@ -213,8 +213,7 @@ namespace Harmont.Quests
         {
             if (rewards.Length == 0) return true;
             // Sur le joueur, pas le premier venu : les conteneurs ont aussi un InventoryManager.
-            var player = Object.FindAnyObjectByType<PlayerHealth>();
-            InventoryManager inventory = player != null ? player.GetComponent<InventoryManager>() : null;
+            InventoryManager inventory = FindOnPlayer<InventoryManager>();
             if (inventory == null) return false;
 
             InventorySnapshot before = inventory.CaptureSnapshot();
@@ -227,6 +226,20 @@ namespace Harmont.Quests
             return true;
         }
 
+        /// <summary>Vrai si le choix ne coûte rien ou si le solde suffit ; sans portefeuille, l'argent est ignoré.</summary>
+        static bool CanPay(QuestEnding ending)
+        {
+            if (ending.money >= 0) return true;
+            PlayerWallet wallet = FindOnPlayer<PlayerWallet>();
+            return wallet == null || wallet.CanAfford(-ending.money);
+        }
+
+        static T FindOnPlayer<T>() where T : Component
+        {
+            var player = Object.FindAnyObjectByType<PlayerHealth>();
+            return player != null ? player.GetComponent<T>() : null;
+        }
+
         static void GiveMoralAndMoney(QuestData quest, QuestEnding ending)
         {
             if (ending.moralDelta != 0f)
@@ -234,9 +247,12 @@ namespace Harmont.Quests
                 if (MoralManager.Instance != null) MoralManager.Instance.ModifyMoral(ending.moralDelta, ending.moralReason);
                 else Debug.LogWarning($"[QuestManager] {quest.name} : aucun MoralManager, morale ignorée.", quest);
             }
-            // Le joueur n'a pas encore de porte-monnaie : le montant reste lisible dans QuestCompleted.ending.
-            if (ending.money != 0)
-                Debug.LogWarning($"[QuestManager] {quest.name} : aucun porte-monnaie, argent ignoré ({ending.money}).", quest);
+            if (ending.money == 0) return;
+            PlayerWallet wallet = FindOnPlayer<PlayerWallet>();
+            if (wallet == null)
+                Debug.LogWarning($"[QuestManager] {quest.name} : aucun portefeuille, argent ignoré ({ending.money}).", quest);
+            else if (ending.money > 0) wallet.Add(ending.money);
+            else wallet.TrySpend(-ending.money); // solde vérifié par CanPay
         }
 
         static Progress Find(QuestData quest) =>

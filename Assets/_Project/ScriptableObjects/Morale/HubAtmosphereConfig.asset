@@ -24,4 +24,11 @@ MonoBehaviour:
   music: {fileID: 0}
   musicVolume: 0.35
   dullMusicPitch: 0.92
+  murmur: {fileID: 0}
+  murmurVolume: 0.35
+  glasses: {fileID: 0}
+  glassesVolume: 0.25
+  radio: {fileID: 0}
+  radioVolume: 0.3
+  ambienceRange: 14
   volumePriority: 20

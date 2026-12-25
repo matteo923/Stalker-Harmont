@@ -15,24 +15,34 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Atmosphère de Hub_BarBorscht selon la morale : inchangée au départ, terne et musique plus grave à 20,
-    /// chaleureuse à morale haute, transition progressive, musique en boucle sans claquement. L'étalonnage est relu dans la pile de volumes de la caméra.
+    /// chaleureuse à morale haute, transition progressive, musique et sons de la salle (murmures, verres, radio) en boucle
+    /// sans claquement, absents de la rue. L'étalonnage est relu dans la pile de volumes de la caméra.
     /// </summary>
     public sealed class HubAtmospherePlayModeTests
     {
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
+        const string StreetPath = "Assets/_Project/Scenes/Harmont_Street.unity";
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
 #if UNITY_EDITOR
-            AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(BarPath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-            while (!load.isDone) yield return null;
+            yield return Load(BarPath);
 #else
             Assert.Ignore("Chargement de scène par chemin réservé à l'éditeur.");
+            yield break;
 #endif
+        }
+
+#if UNITY_EDITOR
+        static IEnumerator Load(string path)
+        {
+            AsyncOperation load = EditorSceneManager.LoadSceneAsyncInPlayMode(path,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            while (!load.isDone) yield return null;
             yield return new WaitForSeconds(0.3f);
         }
+#endif
 
         [UnityTearDown]
         public IEnumerator TearDown()
@@ -93,13 +103,45 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator Music_PlaysInLoop_WithoutSeam()
         {
-            AudioSource music = Find().Music;
-            Assert.IsNotNull(music.clip, "Aucune musique dans le bar.");
-            Assert.IsTrue(music.isPlaying, "La musique ne joue pas.");
-            Assert.IsTrue(music.loop);
+            AssertLoops(Find().Music, 0.03f);
+            yield return null;
+        }
 
-            var samples = new float[music.clip.samples * music.clip.channels];
-            Assert.IsTrue(music.clip.GetData(samples, 0));
+        [UnityTest]
+        public IEnumerator RoomSounds_PlayInLoop_AndStopInStreet()
+        {
+            HubAtmosphereController atmosphere = Find();
+            AssertLoops(atmosphere.Murmur, 0.03f);
+            AssertLoops(atmosphere.Glasses, 0.01f); // tintements espacés : niveau moyen faible
+            AssertLoops(atmosphere.Radio, 0.03f);
+            Assert.AreNotEqual(atmosphere.Glasses.transform.position, atmosphere.Radio.transform.position);
+            foreach (AudioSource source in new[] { atmosphere.Glasses, atmosphere.Radio })
+            {
+                Assert.AreEqual(1f, source.spatialBlend, "Les verres et la radio doivent être situés dans la salle.");
+                Assert.Less(Vector3.Distance(source.transform.position, Camera.main.transform.position),
+                    source.maxDistance, $"{source.clip.name} inaudible depuis l'entrée.");
+            }
+
+            var barClips = new[] { atmosphere.Music.clip, atmosphere.Murmur.clip, atmosphere.Glasses.clip, atmosphere.Radio.clip };
+#if UNITY_EDITOR
+            yield return Load(StreetPath);
+#endif
+            Assert.IsNull(Object.FindAnyObjectByType<HubAtmosphereController>(), "Atmosphère du bar dans la rue.");
+            foreach (AudioSource source in Object.FindObjectsByType<AudioSource>())
+                if (source.isPlaying) CollectionAssert.DoesNotContain(barClips, source.clip, "Son du bar entendu dans la rue.");
+            yield return null;
+        }
+
+        static void AssertLoops(AudioSource source, float minLevel)
+        {
+            Assert.IsNotNull(source, "Source absente du bar.");
+            Assert.IsNotNull(source.clip, "Son absent du bar.");
+            string name = source.clip.name;
+            Assert.IsTrue(source.isPlaying, $"{name} ne joue pas.");
+            Assert.IsTrue(source.loop);
+
+            var samples = new float[source.clip.samples * source.clip.channels];
+            Assert.IsTrue(source.clip.GetData(samples, 0));
             float peak = 0f, step = 0f, sum = 0f;
             for (int i = 0; i < samples.Length; i++)
             {
@@ -107,10 +149,11 @@ namespace Harmont.Tests
                 sum += samples[i] * samples[i];
                 if (i > 0) step = Mathf.Max(step, Mathf.Abs(samples[i] - samples[i - 1]));
             }
-            Assert.That(peak, Is.InRange(0.2f, 1f), "Musique muette ou saturée.");
-            Assert.Greater(Mathf.Sqrt(sum / samples.Length), 0.03f, "Musique presque inaudible.");
-            Assert.LessOrEqual(Mathf.Abs(samples[0] - samples[^1]), step, "Claquement à la reprise de la boucle.");
-            yield return null;
+            float level = Mathf.Sqrt(sum / samples.Length);
+            TestContext.WriteLine($"{name} : crête {peak:F3}, niveau {level:F3}");
+            Assert.That(peak, Is.InRange(0.2f, 1f), $"{name} muet ou saturé.");
+            Assert.Greater(level, minLevel, $"{name} presque inaudible.");
+            Assert.LessOrEqual(Mathf.Abs(samples[0] - samples[^1]), step, $"{name} : claquement à la reprise de la boucle.");
         }
 
         static HubAtmosphereController Find()

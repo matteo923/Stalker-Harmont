@@ -28,7 +28,8 @@ namespace Harmont.Editor
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence), Tomas à la sienne
     /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
-    /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController). Réexécutable.
+    /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
+    /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -94,6 +95,8 @@ namespace Harmont.Editor
         const float BulbDiameter = 0.1f;
         const float CordDiameter = 0.015f;
 
+        const float SoundHeight = 1.2f;         // verres et radio, à hauteur de comptoir
+
         // Points d'apparition.
         public const string PlayerSpawnId = "Spawn_Player_Entrance";
         const string BarmanSpawnId = "Spawn_Barman";
@@ -152,7 +155,7 @@ namespace Harmont.Editor
             if (bar == null) return;
             BuildLights(bar, environment, layer);
             if (!BuildVolumes()) return;
-            BuildAtmosphere();
+            BuildAtmosphere(bar);
             BuildSafeZone();
 
             Physics.SyncTransforms();
@@ -425,7 +428,7 @@ namespace Harmont.Editor
 #endif
 
         /// <summary>Teinte et musique du bar selon la morale ; réglages créés s'ils sont absents.</summary>
-        static void BuildAtmosphere()
+        static void BuildAtmosphere(Transform bar)
         {
             var config = AssetDatabase.LoadAssetAtPath<HubAtmosphereConfig>(AtmosphereConfigPath);
             if (config == null)
@@ -433,8 +436,20 @@ namespace Harmont.Editor
                 config = ScriptableObject.CreateInstance<HubAtmosphereConfig>();
                 AssetDatabase.CreateAsset(config, AtmosphereConfigPath);
             }
-            var data = new SerializedObject(new GameObject("HubAtmosphere").AddComponent<HubAtmosphereController>());
+            EditorUtility.SetDirty(config); // écrit dans l'asset les réglages ajoutés depuis sa création
+            Transform atmosphere = new GameObject("HubAtmosphere").transform;
+            Transform AddPoint(string name, string part)
+            {
+                Transform point = new GameObject(name).transform;
+                point.SetParent(atmosphere, false);
+                Bounds bounds = PartBounds(bar, part);
+                point.position = new Vector3(bounds.center.x, SoundHeight, bounds.center.z);
+                return point;
+            }
+            var data = new SerializedObject(atmosphere.gameObject.AddComponent<HubAtmosphereController>());
             data.FindProperty("config").objectReferenceValue = config;
+            data.FindProperty("glassesPoint").objectReferenceValue = AddPoint("Sound_Glasses", CounterPart);
+            data.FindProperty("radioPoint").objectReferenceValue = AddPoint("Sound_Radio", ShelvesPart);
             data.ApplyModifiedPropertiesWithoutUndo();
         }
 

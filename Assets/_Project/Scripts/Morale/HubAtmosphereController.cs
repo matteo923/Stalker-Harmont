@@ -8,11 +8,16 @@ namespace Harmont.Morale
     /// <summary>
     /// Atmosphère du bar selon la morale : plus chaleureuse au-dessus de la morale de départ, plus terne en
     /// dessous, avec une musique un peu plus grave. Un Volume global dédié porte l'étalonnage ; son poids suit la
-    /// morale progressivement et reste nul à la morale de départ. Réglages : HubAtmosphereConfig.
+    /// morale progressivement et reste nul à la morale de départ. Joue aussi les sons de la salle : murmures partout,
+    /// verres au comptoir, radio derrière lui. Réglages : HubAtmosphereConfig.
     /// </summary>
     public sealed class HubAtmosphereController : MonoBehaviour
     {
         [SerializeField] HubAtmosphereConfig config;
+        [Tooltip("D'où viennent les verres ; vide : cet objet.")]
+        [SerializeField] Transform glassesPoint;
+        [Tooltip("D'où vient la radio ; vide : cet objet.")]
+        [SerializeField] Transform radioPoint;
 
         MoralManager _moral;
         VolumeProfile _profile;
@@ -29,6 +34,12 @@ namespace Harmont.Morale
         public float TargetLevel => ComputeTarget();
         /// <summary>Source de la musique du bar.</summary>
         public AudioSource Music => _music;
+        /// <summary>Murmures des clients, dans toute la salle.</summary>
+        public AudioSource Murmur { get; private set; }
+        /// <summary>Verres, au comptoir.</summary>
+        public AudioSource Glasses { get; private set; }
+        /// <summary>Radio, derrière le comptoir.</summary>
+        public AudioSource Radio { get; private set; }
 
         void Awake()
         {
@@ -39,7 +50,10 @@ namespace Harmont.Morale
                 return;
             }
             CreateVolume();
-            CreateMusic();
+            _music = CreateLoop(transform, config.music, PlaceholderSound.BarMusic, config.musicVolume, false);
+            Murmur = CreateLoop(transform, config.murmur, PlaceholderSound.BarMurmur, config.murmurVolume, false);
+            Glasses = CreateLoop(glassesPoint, config.glasses, PlaceholderSound.BarGlasses, config.glassesVolume, true);
+            Radio = CreateLoop(radioPoint, config.radio, PlaceholderSound.BarRadio, config.radioVolume, true);
         }
 
         // Le joueur entre dans une ambiance déjà établie : pas de transition à l'arrivée.
@@ -123,15 +137,21 @@ namespace Harmont.Morale
             _volume.sharedProfile = _profile;
         }
 
-        void CreateMusic()
+        // Boucle lancée aussitôt : le clip fourni, sinon le son provisoire.
+        AudioSource CreateLoop(Transform point, AudioClip clip, PlaceholderSound fallback, float volume, bool positioned)
         {
-            _music = gameObject.AddComponent<AudioSource>();
-            _music.playOnAwake = false;
-            _music.loop = true;
-            _music.spatialBlend = 0f;
-            _music.volume = config.musicVolume;
-            _music.clip = config.music != null ? config.music : PlaceholderAudio.Get(PlaceholderSound.BarMusic);
-            _music.Play();
+            var source = (point != null ? point.gameObject : gameObject).AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = true;
+            source.spatialBlend = positioned ? 1f : 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 1f;
+            source.maxDistance = config.ambienceRange;
+            source.dopplerLevel = 0f;
+            source.volume = volume;
+            source.clip = clip != null ? clip : PlaceholderAudio.Get(fallback);
+            source.Play();
+            return source;
         }
     }
 }

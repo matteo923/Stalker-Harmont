@@ -17,6 +17,7 @@ namespace Harmont.Tests
     {
         readonly List<Object> created = new List<Object>();
         InventoryManager inventory;
+        PlayerWallet wallet;
         GameObject player;
         GameObject content;
         InventoryUI ui;
@@ -31,6 +32,7 @@ namespace Harmont.Tests
             created.Add(config);
             player = new GameObject("Player");
             created.Add(player);
+            wallet = player.AddComponent<PlayerWallet>();
             inventory = player.AddComponent<InventoryManager>();
             inventory.Initialize(config);
 
@@ -43,6 +45,8 @@ namespace Harmont.Tests
             grid.transform.SetParent(content.transform, false);
             var weight = new GameObject("Weight", typeof(RectTransform)).AddComponent<Text>();
             weight.transform.SetParent(content.transform, false);
+            var money = new GameObject("Money", typeof(RectTransform)).AddComponent<Text>();
+            money.transform.SetParent(content.transform, false);
             var details = new GameObject("Details", typeof(RectTransform)).AddComponent<Text>();
             details.transform.SetParent(content.transform, false);
 
@@ -50,6 +54,7 @@ namespace Harmont.Tests
             var so = new SerializedObject(ui);
             so.FindProperty("content").objectReferenceValue = content;
             so.FindProperty("grid").objectReferenceValue = grid.transform;
+            so.FindProperty("moneyLabel").objectReferenceValue = money;
             so.FindProperty("weightLabel").objectReferenceValue = weight;
             so.FindProperty("detailsLabel").objectReferenceValue = details;
             so.FindProperty("inventory").objectReferenceValue = inventory;
@@ -111,6 +116,40 @@ namespace Harmont.Tests
             inventory.Remove(bandage, 3);
             yield return null;
             Assert.AreEqual(1, ui.DisplayedStackCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Money_FollowsEveryBalanceChange()
+        {
+            yield return null;
+            Assert.AreEqual("Argent : 0", ui.MoneyText);
+            wallet.Add(250);
+            Assert.AreEqual("Argent : 250", ui.MoneyText, "sans attendre la frame suivante");
+            Assert.IsTrue(wallet.TrySpend(70));
+            Assert.AreEqual("Argent : 180", ui.MoneyText);
+            Assert.IsFalse(wallet.TrySpend(1000));
+            Assert.AreEqual("Argent : 180", ui.MoneyText, "une dépense refusée ne change rien");
+            wallet.Restore(40);
+            Assert.AreEqual("Argent : 40", ui.MoneyText, "reprise à un point de contrôle");
+
+            // Un changement pendant que le panneau est désactivé est relu à la réactivation.
+            ui.gameObject.SetActive(false);
+            wallet.Add(int.MaxValue);
+            ui.gameObject.SetActive(true);
+            Assert.AreEqual($"Argent : {int.MaxValue}", ui.MoneyText);
+
+            // Autre porteur : son solde, puis plus rien sans portefeuille.
+            var other = new GameObject("Other");
+            created.Add(other);
+            other.AddComponent<PlayerWallet>().Add(7);
+            var otherInventory = other.AddComponent<InventoryManager>();
+            otherInventory.Initialize(created[0] as InventoryConfig);
+            ui.SetInventory(otherInventory);
+            Assert.AreEqual("Argent : 7", ui.MoneyText);
+            wallet.Restore(1);
+            Assert.AreEqual("Argent : 7", ui.MoneyText, "l'ancien portefeuille n'est plus suivi");
+            ui.SetInventory(null);
+            Assert.AreEqual(string.Empty, ui.MoneyText);
         }
 
         GameObject Cell(int slot) =>

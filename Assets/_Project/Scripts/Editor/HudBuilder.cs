@@ -101,6 +101,15 @@ namespace Harmont.Editor
         const string InventoryTitle = "Inventaire";
         const string InventoryHint = "Tab / Échap — Fermer";
 
+        // Solde (inventaire et boutique), style PS1 du compteur de munitions : gros chiffres ambrés à contour dur.
+        const int MoneyFontSize = 30;
+        const int MoneyMinFontSize = 14;
+        static readonly Color MoneyColor = new Color(1f, 0.78f, 0.3f, 1f);
+        static readonly Vector2 MoneyOutline = new Vector2(2f, -2f);
+        // Place gardée sur la même ligne pour le titre à gauche et le poids à droite.
+        const float MoneyTitleWidth = 200f;
+        const float MoneyWeightWidth = 255f;
+
         const string TransferPanelName = "TransferPanel";
         static readonly Vector2 TransferWindowSize = new Vector2(1100f, 680f);
         const float TransferColumnGap = 40f;
@@ -682,6 +691,9 @@ namespace Harmont.Editor
             Text weight = CreateInventoryText("Weight", window.transform, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
             AnchorTop((RectTransform)weight.transform, InventoryPadding, InventoryTitleHeight);
 
+            Text money = CreateMoneyText(window.transform);
+            AnchorColumnTop((RectTransform)money.transform, 0f, 1f, InventoryPadding + MoneyTitleWidth, InventoryPadding + MoneyWeightWidth);
+
             var gridGo = new GameObject("Grid", typeof(RectTransform));
             gridGo.transform.SetParent(window.transform, false);
             var gridRect = (RectTransform)gridGo.transform;
@@ -718,6 +730,7 @@ namespace Harmont.Editor
             var so = new SerializedObject(ui);
             so.FindProperty("content").objectReferenceValue = content;
             so.FindProperty("grid").objectReferenceValue = gridRect;
+            so.FindProperty("moneyLabel").objectReferenceValue = money;
             so.FindProperty("weightLabel").objectReferenceValue = weight;
             so.FindProperty("detailsLabel").objectReferenceValue = details;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -822,8 +835,8 @@ namespace Harmont.Editor
             Button buyTab = CreateShopButton("BuyTab", window, ShopBuyLabel, new Vector2(InventoryPadding, tabsY), ShopTabSize);
             Button sellTab = CreateShopButton("SellTab", window, ShopSellLabel, new Vector2(InventoryPadding + ShopTabSize.x + PdaTabSpacing, tabsY), ShopTabSize);
 
-            Text money = CreateInventoryText("Money", window, InventoryTextFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
-            AnchorColumnTop((RectTransform)money.transform, 0.5f, 1f, halfGap, InventoryPadding);
+            Text money = CreateMoneyText(window);
+            AnchorColumnTop((RectTransform)money.transform, 0.5f, 1f, halfGap, InventoryPadding + MoneyWeightWidth);
             Text weight = CreateInventoryText("Weight", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
             AnchorColumnTop((RectTransform)weight.transform, 0.5f, 1f, halfGap, InventoryPadding);
 
@@ -1006,6 +1019,20 @@ namespace Harmont.Editor
         {
             Text text = CreateNoteText(name, parent, fontSize, style, alignment);
             text.color = Color.white;
+            return text;
+        }
+
+        /// <summary>Solde du joueur ; un montant très long rétrécit au lieu d'être coupé.</summary>
+        static Text CreateMoneyText(Transform parent)
+        {
+            Text text = CreateInventoryText("Money", parent, MoneyFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            text.color = MoneyColor;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = MoneyMinFontSize;
+            text.resizeTextMaxSize = MoneyFontSize;
+            var outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = MoneyOutline;
             return text;
         }
 

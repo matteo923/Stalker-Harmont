@@ -169,6 +169,40 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Money_ExactAndFullyVisible_InShopAndInventory()
+        {
+            var inventoryUI = _ui.transform.root.GetComponentInChildren<InventoryUI>(true);
+            inventoryUI.SetInventory(_inventory);
+            Assert.IsTrue(_ui.Open(_shop, _player));
+            foreach (int balance in new[] { 0, 99999, int.MaxValue })
+            {
+                _wallet.Restore(balance);
+                Assert.AreEqual($"Argent : {balance}", _ui.MoneyText, "sans attendre la frame suivante");
+                yield return null;
+                AssertMoneyVisible(_ui, balance);
+            }
+            _ui.Close();
+            _gameState.SetState(GameState.Inventory);
+            Assert.IsTrue(inventoryUI.IsOpen);
+            foreach (int balance in new[] { int.MaxValue, 99999, 0 })
+            {
+                _wallet.Restore(balance);
+                Assert.AreEqual($"Argent : {balance}", inventoryUI.MoneyText);
+                yield return null;
+                AssertMoneyVisible(inventoryUI, balance);
+            }
+        }
+
+        static void AssertMoneyVisible(Component ui, int balance)
+        {
+            Canvas.ForceUpdateCanvases();
+            var label = ui.transform.Find("Content/Window/Money").GetComponent<UnityEngine.UI.Text>();
+            TextGenerator shown = label.cachedTextGenerator;
+            Assert.GreaterOrEqual(shown.characterCountVisible, label.text.Length, $"{ui.name} : solde {balance} coupé");
+            if (balance <= 99999) Assert.AreEqual(1, shown.lineCount, $"{ui.name} : solde {balance} sur une ligne");
+        }
+
+        [UnityTest]
         public IEnumerator Gamepad_BuysThenSells_EverythingUpdates()
         {
             Assert.IsTrue(_inventory.TryAdd(_artifact, 1));

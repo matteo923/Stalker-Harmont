@@ -31,7 +31,7 @@ namespace Harmont.UI
     /// <summary>
     /// Fenêtre d'inventaire : l'action Inventory l'ouvre (état Inventory) et la referme, Échap aussi (GameStateController).
     /// Grille de cases construite à l'exécution d'après l'InventoryManager du joueur, icônes et quantités par pile
-    /// (un objet de 2 cases couvre deux cases), poids actuel/maximal et détail de la case survolée (souris)
+    /// (un objet de 2 cases couvre deux cases), solde du <see cref="PlayerWallet"/>, poids actuel/maximal et détail de la case survolée (souris)
     /// ou sélectionnée (manette, navigation de la map UI). Rafraîchie à chaque <see cref="InventoryManager.OnChanged"/>.
     /// Déplacement d'un objet vers des cases libres : glisser-déposer à la souris, ou valider (Submit / clic) sur l'objet
     /// puis sur la case de destination ; refusé avec un message si la place manque, l'objet reste alors où il était.
@@ -44,6 +44,8 @@ namespace Harmont.UI
         [SerializeField] GameObject content;
         [Tooltip("Conteneur de la grille (pivot en haut à gauche) : cases et icônes y sont créées à l'exécution.")]
         [SerializeField] RectTransform grid;
+        [Tooltip("Solde du joueur ; vide si le porteur de l'inventaire n'a pas de PlayerWallet.")]
+        [SerializeField] Text moneyLabel;
         [SerializeField] Text weightLabel;
         [SerializeField] Text detailsLabel;
         [Tooltip("Cherché sur le joueur, puis dans la scène, s'il est vide.")]
@@ -64,6 +66,7 @@ namespace Harmont.UI
         [SerializeField] Color itemBackgroundColor = new Color(0.3f, 0.28f, 0.22f, 0.9f);
         [SerializeField] Color overweightColor = new Color(0.9f, 0.3f, 0.25f, 1f);
         [SerializeField] int amountFontSize = 22;
+        [SerializeField] string moneyFormat = "Argent : {0}";
         [Tooltip("Fond de l'objet en cours de déplacement.")]
         [SerializeField] Color movingItemColor = new Color(0.6f, 0.5f, 0.2f, 0.7f);
         [Tooltip("Durée d'affichage du refus de déplacement (s, temps réel).")]
@@ -118,6 +121,7 @@ namespace Harmont.UI
         GameObject _lastSelected;
         Color _weightColor;
         bool _subscribed;
+        PlayerWallet _wallet;
 
         InventoryStack _moving;       // pile en cours de déplacement (souris ou manette)
         int _grabOffset;              // case saisie dans la pile (0 ou 1 pour un objet de 2 cases)
@@ -136,6 +140,7 @@ namespace Harmont.UI
         public bool IsOpen => content != null && content.activeSelf;
         /// <summary>Nombre de piles affichées dans la grille.</summary>
         public int DisplayedStackCount => _itemViews.Count;
+        public string MoneyText => moneyLabel != null ? moneyLabel.text : string.Empty;
         public string WeightText => weightLabel != null ? weightLabel.text : string.Empty;
         public InventoryManager Inventory => inventory;
         /// <summary>Vrai entre le choix d'un objet à déplacer et le choix de sa destination.</summary>
@@ -196,12 +201,24 @@ namespace Harmont.UI
             if (target == null || _subscribed) return;
             target.OnChanged += Refresh;
             _subscribed = true;
+            if (target.TryGetComponent(out _wallet)) _wallet.Changed += OnMoneyChanged;
+            ShowMoney();
         }
 
         void Unbind()
         {
             if (inventory != null && _subscribed) inventory.OnChanged -= Refresh;
             _subscribed = false;
+            if (_wallet != null) _wallet.Changed -= OnMoneyChanged;
+            _wallet = null;
+            ShowMoney();
+        }
+
+        void OnMoneyChanged(int _) => ShowMoney();
+
+        void ShowMoney()
+        {
+            if (moneyLabel != null) moneyLabel.text = _wallet != null ? string.Format(moneyFormat, _wallet.Balance) : string.Empty;
         }
 
         void OnInventoryPressed()

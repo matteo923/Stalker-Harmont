@@ -200,7 +200,7 @@ namespace Harmont.UI
             _pouch = customer.GetComponent<BoltPouch>();
             _equip = customer.GetComponentInChildren<ArtifactEquip>();
             _shop.Changed += MarkDirty;
-            _wallet.Changed += OnCountChanged;
+            _wallet.Changed += OnMoneyChanged;
             _inventory.OnChanged += MarkDirty;
             if (_pouch != null) _pouch.Changed += OnCountChanged;
 
@@ -227,7 +227,7 @@ namespace Harmont.UI
         void Hide()
         {
             if (_shop != null) _shop.Changed -= MarkDirty;
-            if (_wallet != null) _wallet.Changed -= OnCountChanged;
+            if (_wallet != null) _wallet.Changed -= OnMoneyChanged;
             if (_inventory != null) _inventory.OnChanged -= MarkDirty;
             if (_pouch != null) _pouch.Changed -= OnCountChanged;
             _shop = null;
@@ -247,6 +247,15 @@ namespace Harmont.UI
 
         void MarkDirty() => _dirty = true;
         void OnCountChanged(int _) => _dirty = true;
+
+        // Le solde affiché n'attend pas le rafraîchissement de fin de frame.
+        void OnMoneyChanged(int _)
+        {
+            ShowMoney();
+            _dirty = true;
+        }
+
+        void ShowMoney() => moneyLabel.text = string.Format(moneyFormat, _wallet.Balance);
 
         void Update()
         {
@@ -404,7 +413,7 @@ namespace Harmont.UI
             while (Quantity > 1 && Check(_entries[_index], Quantity) != ShopResult.Success) Quantity--;
 
             BuildRows();
-            moneyLabel.text = string.Format(moneyFormat, _wallet.Balance);
+            ShowMoney();
             weightLabel.text = string.Format(weightFormat, _inventory.TotalWeightKg, _inventory.MaxWeightKg);
             ShowEntry();
             if (!IsConfirming && !onTab) SelectCurrent();

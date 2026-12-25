@@ -7,6 +7,7 @@ using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.Save;
+using Harmont.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -73,6 +74,9 @@ namespace Harmont.Tests
             yield return Approach(radio);
             string idle = radio.Prompt;
             Assert.IsNotEmpty(idle);
+            yield return null;
+            string shown = Object.FindAnyObjectByType<InteractionPrompt>().GetComponent<UnityEngine.UI.Text>().text;
+            Assert.AreEqual($"F — {idle}", shown, "Touche affichée.");
             var manager = Player.GetComponent<SaveManager>();
             var wallet = Player.GetComponent<PlayerWallet>();
             Vector3 position = Player.transform.position;

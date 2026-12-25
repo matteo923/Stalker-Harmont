@@ -7212,7 +7212,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.UI.InteractionPrompt
   interactor: {fileID: 0}
-  format: "E \u2014 {0}"
+  promptFormat: "{0} \u2014 {1}"
 --- !u!1 &7911843560867351528
 GameObject:
   m_ObjectHideFlags: 0

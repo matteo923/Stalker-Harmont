@@ -1230,7 +1230,7 @@ namespace Harmont.Editor
             go.AddComponent<CombatHUD>();
         }
 
-        /// <summary>Texte « E — &lt;Prompt&gt; » sous le centre de l'écran, masqué hors cible.</summary>
+        /// <summary>Texte « F — &lt;Prompt&gt; » sous le centre de l'écran, masqué hors cible.</summary>
         static void BuildInteractionPrompt(Transform parent)
         {
             var go = new GameObject(PromptName, typeof(RectTransform));

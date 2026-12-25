@@ -19,7 +19,7 @@ namespace Harmont.Anomalies
     /// Le boulon est rendu (gravité, composant) s'il est recyclé par le pool ou si l'anomalie se désactive.
     /// Piège : le joueur (<see cref="PlayerMotor"/>) qui entre est immobilisé (vitesse ×0) et subit
     /// <see cref="trapDamagePerSecond"/> (5 PV/s, Web) ; la prise publie NoiseEmitted (<see cref="trapNoiseRadius"/>, 12 m)
-    /// et affiche « E — Se dégager ». <see cref="pressesToFree"/> (8) appuis sur Interact le libèrent, avec
+    /// et affiche « F — Se dégager » (touche d'Interact). <see cref="pressesToFree"/> (8) appuis sur Interact le libèrent, avec
     /// <see cref="immunityDuration"/> (2 s) d'immunité pour sortir ; resté dedans au-delà, il est repris.
     /// </summary>
     public sealed class AngelHairAnomaly : AnomalyBase
@@ -82,8 +82,8 @@ namespace Harmont.Anomalies
         [SerializeField, Min(0f)] float trapNoiseRadius = 12f;
         [Tooltip("Action affichée pendant la prise.")]
         [SerializeField] string trapPrompt = "Se dégager";
-        [Tooltip("Format du texte ; {0} = action.")]
-        [SerializeField] string trapPromptFormat = "E — {0}";
+        [Tooltip("Format du texte ; {0} = touche d'Interact, {1} = action.")]
+        [SerializeField] string trapKeyFormat = "{0} — {1}";
 
         const string TrapModifierId = "AngelHairTrap";
 
@@ -426,7 +426,7 @@ namespace Harmont.Anomalies
                 normal = { textColor = Color.white }
             };
             var rect = new Rect(0f, Screen.height * 0.62f, Screen.width, 40f);
-            GUI.Label(rect, string.Format(trapPromptFormat, trapPrompt), _promptStyle);
+            GUI.Label(rect, string.Format(trapKeyFormat, InputKeys.Keyboard(InputKeys.Interact), trapPrompt), _promptStyle);
         }
 
         Vector3 ClosestFilamentPoint(Vector3 position)

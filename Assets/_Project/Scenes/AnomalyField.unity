@@ -1626,7 +1626,7 @@ MonoBehaviour:
   immunityDuration: 2
   trapNoiseRadius: 12
   trapPrompt: "Se d\xE9gager"
-  trapPromptFormat: "E \u2014 {0}"
+  trapKeyFormat: "{0} \u2014 {1}"
 --- !u!65 &537410122
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -3716,7 +3716,7 @@ MonoBehaviour:
   immunityDuration: 2
   trapNoiseRadius: 12
   trapPrompt: "Se d\xE9gager"
-  trapPromptFormat: "E \u2014 {0}"
+  trapKeyFormat: "{0} \u2014 {1}"
 --- !u!65 &1158718797
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -4399,11 +4399,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Core.CheckpointSystem
   health: {fileID: 1770300759}
-  bolts: {fileID: 1770300758}
   gameState: {fileID: 1388157358}
-  inventory: {fileID: 0}
-  equip: {fileID: 0}
-  repulsor: {fileID: 0}
 --- !u!114 &1388157358
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5103,7 +5099,7 @@ MonoBehaviour:
   immunityDuration: 2
   trapNoiseRadius: 12
   trapPrompt: "Se d\xE9gager"
-  trapPromptFormat: "E \u2014 {0}"
+  trapKeyFormat: "{0} \u2014 {1}"
 --- !u!65 &1497573500
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -5566,17 +5562,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 17040f4abf673594c84cc4af4d92a7ac, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Player.PlayerInputReader
---- !u!114 &1770300758 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 3815368301982976774, guid: 3fbed9c210a152c438970edd10150f9b, type: 3}
-  m_PrefabInstance: {fileID: 1770300755}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1770300760}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a2026f1cd4833e740bec58f2053e3271, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.BoltPouch
 --- !u!114 &1770300759 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 2423092563476524196, guid: 3fbed9c210a152c438970edd10150f9b, type: 3}

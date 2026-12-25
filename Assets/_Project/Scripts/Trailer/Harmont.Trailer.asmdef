@@ -1,0 +1,17 @@
+{
+    "name": "Harmont.Trailer",
+    "rootNamespace": "Harmont.Trailer",
+    "references": [
+        "Harmont.Runtime",
+        "Unity.Timeline"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

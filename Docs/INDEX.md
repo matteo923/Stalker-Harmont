@@ -7,6 +7,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `CLAUDE.md` — règles du projet pour Claude Code
 - `.claude/settings.json` — permissions (lectures interdites : Library, Temp, Builds)
 - `Docs/INDEX.md` — cet index
+- `Docs/trailer_plan.md` — plan du trailer : 6 plans (P01 à P06), départs et durées, 30 s au total
 - `Docs/textures_preview.png` — planche des textures générées, chacune répétée 3 × 3 (gen_textures.py)
 - `Docs/kit_walls_preview.png` — planche du kit de murs : les 4 pièces en ombrage ambiant seul et une pièce 4 × 4 m assemblée et texturée (gen_kit_walls.py)
 - `Docs/kit_ground_preview.png` — planche du kit de sol : les 5 pièces en ombrage ambiant seul et une rue de 4 m assemblée et texturée (gen_kit_ground.py)
@@ -43,10 +44,13 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 
 ## Assets/_Project/
 Dossiers : Art/{Models/{Kit,Props,Facades,Artifacts},Textures,Materials,Animations,VFX}, Audio, Prefabs, Scenes, ScriptableObjects,
-Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Places,Quests,Editor},
+Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitors,UI,Save,Audio,Places,Quests,Trailer,Editor},
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
+- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline), jamais référencé par le jeu ni par les tests
+- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Unity.Timeline, Unity.Recorder)
+- `Scripts/Trailer/AssemblyInfo.cs`, `Scripts/Trailer/Editor/AssemblyInfo.cs` — titres des deux assemblies du trailer (Unity ne compile pas une assembly sans script)
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)

@@ -1,0 +1,20 @@
+{
+    "name": "Harmont.Trailer.Editor",
+    "rootNamespace": "Harmont.Trailer.Editor",
+    "references": [
+        "Harmont.Trailer",
+        "Harmont.Runtime",
+        "Unity.Timeline",
+        "Unity.Recorder",
+        "Unity.Recorder.Editor"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

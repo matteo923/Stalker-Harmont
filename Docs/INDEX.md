@@ -53,9 +53,17 @@ Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitor
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
-- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline), jamais référencé par le jeu ni par les tests
-- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Unity.Timeline, Unity.Recorder)
+- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, RP Core), jamais référencé par le jeu ni par les tests
+- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Unity.Timeline, Unity.Cinemachine, RP Core/Universal, Unity.Recorder)
 - `Scripts/Trailer/AssemblyInfo.cs`, `Scripts/Trailer/Editor/AssemblyInfo.cs` — titres des deux assemblies du trailer (Unity ne compile pas une assembly sans script)
+- `Scripts/Trailer/TrailerSettings.cs` — ScriptableObject du trailer : noms des types dont l'objet est désactivé dans un décor (joueur, HUD, IA, directeurs), 30 FPS, format 2,39:1
+- `Scripts/Trailer/TrailerShotLoader.cs` — démarre un plan : décor chargé en additif, types listés désactivés avant leurs Start (DontDestroyOnLoad compris), puis PlayableDirector ; noir pendant le chargement et après la fin
+- `Scripts/Trailer/TrailerLetterbox.cs` — bandes noires : caméra de fond noire (Volume sans brouillard sur son layer) et Camera.rect du plan au format de TrailerSettings
+- `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes ; contenu du plan dans BuildContent
+- `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
+- `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
+- `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
+- `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)
 - `Scripts/Editor/InputSetupBuilder.cs` — menu Tools/Harmont/Setup Input : déclare HarmontControls comme actions project-wide de l'Input System (réexécutable)

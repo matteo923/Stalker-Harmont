@@ -3,7 +3,8 @@
     "rootNamespace": "Harmont.Trailer",
     "references": [
         "Harmont.Runtime",
-        "Unity.Timeline"
+        "Unity.Timeline",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

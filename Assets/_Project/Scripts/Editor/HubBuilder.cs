@@ -30,7 +30,8 @@ namespace Harmont.Editor
     /// Dial_Barman), le Receleur à sa table (Dial_Fence, ShopManager sur Shop_Fence), Tomas à la sienne
     /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
-    /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Réexécutable.
+    /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
+    /// (SaveRadio.prefab) sauvegarde la partie. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -97,6 +98,8 @@ namespace Harmont.Editor
         const float CordDiameter = 0.015f;
 
         const float SoundHeight = 1.2f;         // verres et radio, à hauteur de comptoir
+
+        const float SaveRadioOffset = 1.15f;    // du milieu du comptoir vers le passage : ni devant le barman, ni devant le client
 
         // Points d'apparition.
         public const string PlayerSpawnId = "Spawn_Player_Entrance";
@@ -176,6 +179,7 @@ namespace Harmont.Editor
             if (!BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
                     BarDialoguesBuilder.SaveTomas())) return;
             if (!BuildClients(spawns)) return;
+            if (!BuildSaveRadio(bar)) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
@@ -565,6 +569,21 @@ namespace Harmont.Editor
                 if (client == null) return false;
                 client.AddComponent<BarPatronNPC>().Setup(dialogues.high, dialogues.medium, dialogues.low);
             }
+            return true;
+        }
+
+        /// <summary>Poste radio de sauvegarde posé sur le comptoir, façade vers la salle.</summary>
+        static bool BuildSaveRadio(Transform bar)
+        {
+            GameObject prefab = SaveRadioBuilder.Build();
+            if (prefab == null) return false; // erreur déjà signalée
+            Bounds counter = PartBounds(bar, CounterPart);
+            float roomSide = Mathf.Sign(PartBounds(bar, DoorPart).center.z - counter.center.z);
+            float openSide = Mathf.Sign(-counter.center.x);
+            var radio = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            radio.transform.SetPositionAndRotation(
+                new Vector3(counter.center.x + openSide * SaveRadioOffset, counter.max.y, counter.center.z),
+                Quaternion.LookRotation(Vector3.forward * roomSide));
             return true;
         }
 

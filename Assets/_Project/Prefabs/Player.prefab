@@ -536,6 +536,7 @@ GameObject:
   - component: {fileID: 5960268470813209055}
   - component: {fileID: 3815368301982976774}
   - component: {fileID: 24204134978439780}
+  - component: {fileID: 3886135076137055639}
   - component: {fileID: 2423092563476524196}
   - component: {fileID: 7116864255979687530}
   - component: {fileID: 7956555297553530147}
@@ -780,6 +781,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.PlayerWallet
   economy: {fileID: 11400000, guid: 31da7b6d1f02139418afe527a1dcca54, type: 2}
+--- !u!114 &3886135076137055639
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e47f1d6558b3b5b499a3f27ebdd1e80c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Save.SaveManager
+  items: {fileID: 11400000, guid: 9698cdda0cf641544aa2b551e6baa1de, type: 2}
+  quests:
+  - {fileID: 11400000, guid: ae49e978fcdf06c4bbfb51a7e755efd1, type: 2}
+  notes:
+  - {fileID: 11400000, guid: 7da3e7f39259f9849b2b8b0327459b8f, type: 2}
+  fadeDuration: 0.5
+  fadeColor: {r: 0, g: 0, b: 0, a: 1}
 --- !u!114 &2423092563476524196
 MonoBehaviour:
   m_ObjectHideFlags: 0

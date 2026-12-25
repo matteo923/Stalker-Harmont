@@ -2,6 +2,8 @@ using System.Linq;
 using Harmont.Combat;
 using Harmont.Items;
 using Harmont.Player;
+using Harmont.Quests;
+using Harmont.Save;
 using Unity.Cinemachine;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -24,6 +26,7 @@ namespace Harmont.Editor
         const string MotorConfigPath = ConfigFolder + "/PlayerMotorConfig.asset";
         const string CameraConfigPath = ConfigFolder + "/CameraConfig.asset";
         const string ItemsConfigFolder = "Assets/_Project/ScriptableObjects/Items";
+        const string ItemDatabasePath = ItemsConfigFolder + "/ItemDatabase.asset";
         const string FlashlightConfigPath = ItemsConfigFolder + "/FlashlightConfig.asset";
         const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
         const string ModelName = "Model";
@@ -215,6 +218,12 @@ namespace Harmont.Editor
             // Portefeuille : argent de départ d'EconomyConfig, puis récompenses de quête et ventes.
             var wallet = root.AddComponent<PlayerWallet>();
             SetReferences(wallet, ("economy", ShopsBuilder.LoadOrCreateEconomy()));
+
+            // Sauvegarde : catalogues qui retrouvent objets, quêtes et notes par identifiant.
+            var save = root.AddComponent<SaveManager>();
+            SetReferences(save, ("items", AssetDatabase.LoadAssetAtPath<ItemDatabase>(ItemDatabasePath)));
+            SetCatalog<QuestData>(save, "quests");
+            SetCatalog<NoteData>(save, "notes");
 
             // Points de vie (100, sans régénération).
             // PlayerAnimator la suit : la reprise après la mort remet le personnage debout.
@@ -648,6 +657,19 @@ namespace Harmont.Editor
                 }
                 prop.objectReferenceValue = value;
             }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Remplit un tableau de tous les assets de ce type du projet, triés par chemin.</summary>
+        static void SetCatalog<T>(Object target, string field) where T : ScriptableObject
+        {
+            string[] paths = AssetDatabase.FindAssets($"t:{typeof(T).Name}", new[] { "Assets/_Project" })
+                .Select(AssetDatabase.GUIDToAssetPath).OrderBy(path => path, System.StringComparer.Ordinal).ToArray();
+            var so = new SerializedObject(target);
+            SerializedProperty array = so.FindProperty(field);
+            array.arraySize = paths.Length;
+            for (int i = 0; i < paths.Length; i++)
+                array.GetArrayElementAtIndex(i).objectReferenceValue = AssetDatabase.LoadAssetAtPath<T>(paths[i]);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

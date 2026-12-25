@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using Harmont.Items;
 using Harmont.Player;
@@ -15,7 +16,8 @@ namespace Harmont.Core
     /// dans <see cref="SceneManager.sceneLoaded"/>, avant les Start : le <see cref="CheckpointSystem"/> enregistre
     /// donc l'état transmis. Aucun contrôle (maps Player et UI) du début du fondu sortant à la fin du fondu entrant ;
     /// le <see cref="GameStateController"/> les rend ensuite. Si le joueur meurt pendant le fondu sortant, le passage
-    /// est abandonné. La scène quittée est mémorisée et la scène retrouvée rétablie par <see cref="WorldState"/>. L'objet (DontDestroyOnLoad) est créé par <see cref="Load"/> et détruit à la fin.
+    /// est abandonné. La scène quittée est mémorisée et la scène retrouvée rétablie par <see cref="WorldState"/>.
+    /// <see cref="LoadSave"/> charge une sauvegarde par le même fondu, mais avec un joueur et un monde neufs. L'objet (DontDestroyOnLoad) est créé par <see cref="Load"/> et détruit à la fin.
     /// </summary>
     [NoAutoStaticsCleanup] // _active réinitialisé à la main par ResetStatics
     public sealed class SceneTransitionManager : MonoBehaviour
@@ -48,6 +50,8 @@ namespace Harmont.Core
         Color _color;
         float _alpha;
         bool _arrived;
+        Action _restoreWorld; // non nul : chargement d'une sauvegarde
+        Action<PlayerHealth> _restorePlayer;
 
         /// <summary>
         /// Lance le passage du joueur vers une scène du build (nom ou chemin). <paramref name="spawnId"/> vide :
@@ -56,7 +60,33 @@ namespace Harmont.Core
         /// </summary>
         public static bool Load(PlayerHealth player, string scene, string spawnId, float fadeDuration, Color fadeColor)
         {
-            if (IsTransitioning || player == null || player.IsDead) return false;
+            if (player == null || player.IsDead || !TryCreate(scene, fadeDuration, fadeColor, out SceneTransitionManager manager))
+                return false;
+            manager._spawnId = spawnId;
+            manager.StartCoroutine(manager.Run(player, scene));
+            return true;
+        }
+
+        /// <summary>
+        /// Charge la scène d'une sauvegarde, même joueur mort ou absent. Sous le voile, la scène en cours est éteinte et les
+        /// objets conservés sont détruits (<see cref="PersistentRoot.Clear"/>) : rien de la partie en cours ne subsiste.
+        /// <paramref name="restoreWorld"/> remplit alors le <see cref="WorldState"/> ; <paramref name="restorePlayer"/>
+        /// reçoit le joueur de la nouvelle scène, entre ses Awake et ses Start.
+        /// </summary>
+        internal static bool LoadSave(string scene, float fadeDuration, Color fadeColor, Action restoreWorld,
+            Action<PlayerHealth> restorePlayer)
+        {
+            if (!TryCreate(scene, fadeDuration, fadeColor, out SceneTransitionManager manager)) return false;
+            manager._restoreWorld = restoreWorld;
+            manager._restorePlayer = restorePlayer;
+            manager.StartCoroutine(manager.Run(null, scene));
+            return true;
+        }
+
+        static bool TryCreate(string scene, float fadeDuration, Color fadeColor, out SceneTransitionManager manager)
+        {
+            manager = null;
+            if (IsTransitioning) return false;
             if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))
             {
                 Debug.LogError($"[Harmont] SceneTransitionManager : scène « {scene} » absente de la liste des scènes du build.");
@@ -65,13 +95,11 @@ namespace Harmont.Core
 
             var go = new GameObject(nameof(SceneTransitionManager));
             DontDestroyOnLoad(go);
-            var manager = go.AddComponent<SceneTransitionManager>();
-            manager._spawnId = spawnId;
+            manager = go.AddComponent<SceneTransitionManager>();
             manager._fadeDuration = fadeDuration;
             manager._color = fadeColor;
             _active = manager;
             DisableControls();
-            manager.StartCoroutine(manager.Run(player, scene));
             return true;
         }
 
@@ -89,10 +117,15 @@ namespace Harmont.Core
             yield return Fade(0f, 1f);
 
             // Mort (ou joueur détruit) pendant le fondu : on reste ici, l'écran de mort prend la suite.
-            if (player != null && !player.IsDead)
+            bool loadingSave = _restoreWorld != null;
+            if (loadingSave || (player != null && !player.IsDead))
             {
-                _state = Capture(player);
-                WorldState.Capture(SceneManager.GetActiveScene());
+                if (loadingSave) LeaveGame();
+                else
+                {
+                    _state = Capture(player);
+                    WorldState.Capture(SceneManager.GetActiveScene());
+                }
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 AsyncOperation load = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 while (load != null && !load.isDone) yield return null;
@@ -102,6 +135,14 @@ namespace Harmont.Core
 
             yield return Fade(1f, 0f);
             End();
+        }
+
+        /// <summary>Abandonne la partie en cours ; la scène est éteinte d'abord, pour ne pas tourner sans joueur jusqu'à son déchargement.</summary>
+        void LeaveGame()
+        {
+            foreach (GameObject root in SceneManager.GetActiveScene().GetRootGameObjects()) root.SetActive(false);
+            PersistentRoot.Clear();
+            _restoreWorld();
         }
 
         IEnumerator Fade(float from, float to)
@@ -156,6 +197,11 @@ namespace Harmont.Core
                 return;
             }
 
+            if (_restorePlayer != null)
+            {
+                _restorePlayer(player);
+                return;
+            }
             if (!kept) ApplyState(player);
 
             SpawnPoint spawn = SpawnPoint.Find(scene, _spawnId);

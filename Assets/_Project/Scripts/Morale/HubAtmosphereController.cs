@@ -87,8 +87,8 @@ namespace Harmont.Morale
             _music.pitch = Mathf.Lerp(1f, config.dullMusicPitch, -_level);
         }
 
-        // Par le mélangeur de canaux : DamageFeedback impose en permanence ColorAdjustments.saturation, à une priorité
-        // supérieure. Les deux désaturations se cumulent ainsi. Coefficients : luminance Rec. 709.
+        // Par le mélangeur de canaux, et non ColorAdjustments.saturation : une surcharge remplacerait celle du bar et
+        // serait remplacée par celle des PV bas (DamageFeedback). Ici, elles se cumulent. Coefficients : luminance Rec. 709.
         void ApplySaturation(float saturation)
         {
             float red = 21.26f * (1f - saturation);

@@ -30,7 +30,7 @@ namespace Harmont.Editor
         const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
         const string TargetScenePath = SceneFolder + "/AnomalyField.unity";
         const string TargetSceneName = "AnomalyField";
-        const string ArrivalSpawnId = "Street_North";
+        public const string ArrivalSpawnId = "Street_North";
         public const string BarSpawnId = "Street_Bar";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string KitFolder = "Assets/_Project/Art/Models/Kit";

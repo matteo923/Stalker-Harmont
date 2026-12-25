@@ -22,7 +22,7 @@ namespace Harmont.Editor
         const string BuildsFolder = "Builds";
         const string BuildPrefix = "Harmont";
         const string DevSuffix = "_Dev";
-        const string DefaultSprint = "S14";
+        const string DefaultSprint = "S15";
         const string SprintArgument = "-sprint";
         const string DevelopmentArgument = "-development";
         const string StartSceneArgument = "-startScene";

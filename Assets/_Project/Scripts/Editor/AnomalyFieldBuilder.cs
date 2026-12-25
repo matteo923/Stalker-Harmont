@@ -18,10 +18,11 @@ namespace Harmont.Editor
     /// Construit Scenes/AnomalyField.unity : champ de 40 × 40 m clos, coupé par trois murets dont chaque brèche
     /// est gardée par des anomalies (4 gravités, 3 gelées, 3 cheveux d'ange). Un chemin sûr (SafePath) de 1,5 m
     /// en zigzag relie le point de contrôle du départ à la sortie (LevelExit : temps, boulons utilisés, PV) ;
-    /// il est vérifié au lancement avec AnomalyRegistry.IsDangerous. Réutilise les briques de TestRoomBuilder.
+    /// il est vérifié au lancement avec AnomalyRegistry.IsDangerous. Près du départ, zone de retour de test vers
+    /// Harmont_Street (SceneExit). Réutilise les briques de TestRoomBuilder.
     /// Habillage : matériaux rétro M_* (terre, tôle, brique) aux UV en mètres, Volume de nuit, brouillard léger
     /// (Volume_Harmont_FieldFog) qui laisse lire les indices, quelques objets et deux lampadaires ; un contrôle
-    /// refuse tout objet sur le chemin, sur la sortie ou près d'une anomalie (indice masqué).
+    /// refuse tout objet sur le chemin, sur la sortie, sur le retour ou près d'une anomalie (indice masqué).
     /// Réexécutable : écrase la scène ; configs, matériaux et profil créés si absents.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -89,6 +90,9 @@ namespace Harmont.Editor
         static readonly Vector3 StartCheckpointPosition = new(0f, 0f, -16f);
         static readonly Vector3 ExitPosition = new(12f, 0f, 17.5f);
         static readonly Vector3 ExitSize = new(3f, 2.5f, 2f);
+        // Retour de test vers la rue : contre le mur sud, à l'écart de l'arrivée du joueur et des anomalies.
+        static readonly Vector3 StreetReturnPosition = new(6f, 0f, -18.75f);
+        static readonly Vector3 StreetReturnSize = new(3f, 2.5f, 1.5f);
         const float ExitMarkHeight = 0.02f;
         const float ExitPostWidth = 0.15f;
 
@@ -191,6 +195,7 @@ namespace Harmont.Editor
             BuildAnomalies(jellyShader);
             BuildSafePath();
             BuildExit();
+            BuildStreetReturn();
             if (!BuildArtifactSpawner(environmentLayer)) return;
             BuildDressing(environment.transform, environmentLayer, lampPrefab);
             if (!BuildVolumes()) return;
@@ -435,24 +440,41 @@ namespace Harmont.Editor
             return result;
         }
 
-        /// <summary>Sortie : trigger LevelExit, dalle verte au sol et deux poteaux.</summary>
+        /// <summary>Sortie du champ : LevelExit.</summary>
         static void BuildExit()
         {
-            var go = new GameObject("Exit") { layer = IgnoreRaycastLayer };
-            go.transform.position = ExitPosition;
+            CreateExitZone("Exit", ExitPosition, ExitSize).AddComponent<LevelExit>();
+        }
+
+        /// <summary>Retour de test : zone SceneExit vers le passage nord de Harmont_Street, marquée comme la sortie.</summary>
+        static void BuildStreetReturn()
+        {
+            var exit = CreateExitZone("SceneExit_Street", StreetReturnPosition, StreetReturnSize).AddComponent<SceneExit>();
+            var so = new SerializedObject(exit);
+            so.FindProperty("targetScene").stringValue = HarmontStreetBuilder.SceneName;
+            so.FindProperty("targetSpawnId").stringValue = HarmontStreetBuilder.ArrivalSpawnId;
+            so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Zone trigger posée au sol, avec sa dalle verte et ses deux poteaux.</summary>
+        static GameObject CreateExitZone(string name, Vector3 position, Vector3 size)
+        {
+            var go = new GameObject(name) { layer = IgnoreRaycastLayer };
+            go.transform.position = position;
             var box = go.AddComponent<BoxCollider>();
             box.isTrigger = true;
-            box.size = ExitSize;
-            box.center = Vector3.up * (ExitSize.y * 0.5f);
-            go.AddComponent<LevelExit>();
+            box.size = size;
+            box.center = Vector3.up * (size.y * 0.5f);
 
             Material material = TestRoomBuilder.LoadOrCreateMaterial(ExitMaterialPath, ExitColor, emissive: true);
             CreateVisual("Mark", go.transform, new Vector3(0f, ExitMarkHeight * 0.5f, 0f),
-                new Vector3(ExitSize.x, ExitMarkHeight, ExitSize.z), material, keepCollider: false);
-            float postX = ExitSize.x * 0.5f + ExitPostWidth;
-            var post = new Vector3(ExitPostWidth, ExitSize.y, ExitPostWidth);
-            CreateVisual("Post_W", go.transform, new Vector3(-postX, ExitSize.y * 0.5f, 0f), post, material, keepCollider: true);
-            CreateVisual("Post_E", go.transform, new Vector3(postX, ExitSize.y * 0.5f, 0f), post, material, keepCollider: true);
+                new Vector3(size.x, ExitMarkHeight, size.z), material, keepCollider: false);
+            float postX = size.x * 0.5f + ExitPostWidth;
+            var post = new Vector3(ExitPostWidth, size.y, ExitPostWidth);
+            CreateVisual("Post_W", go.transform, new Vector3(-postX, size.y * 0.5f, 0f), post, material, keepCollider: true);
+            CreateVisual("Post_E", go.transform, new Vector3(postX, size.y * 0.5f, 0f), post, material, keepCollider: true);
+            return go;
         }
 
         static void CreateVisual(string name, Transform parent, Vector3 localPosition, Vector3 size, Material material, bool keepCollider)
@@ -552,7 +574,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>
-        /// Aucun objet ne gêne le chemin sûr ni la sortie (colliders), ni ne masque un indice d'anomalie
+        /// Aucun objet ne gêne le chemin sûr, la sortie ni le retour vers la rue (colliders), ni ne masque un indice d'anomalie
         /// (rendu à moins de AnomalyClearance d'un volume d'anomalie).
         /// </summary>
         static bool CheckClearance(Transform environment)
@@ -561,6 +583,7 @@ namespace Harmont.Editor
             bool ok = true;
             float pathRadius = SafePathWidth * 0.5f + PathClearance;
             var exit = new Bounds(ExitPosition + Vector3.up * (ExitSize.y * 0.5f), ExitSize);
+            var streetReturn = new Bounds(StreetReturnPosition + Vector3.up * (StreetReturnSize.y * 0.5f), StreetReturnSize);
             var anomalies = new List<Bounds>();
             foreach (var anomaly in Object.FindObjectsByType<AnomalyBase>())
             {
@@ -577,8 +600,8 @@ namespace Harmont.Editor
                     {
                         if (collider.isTrigger) continue;
                         Bounds b = collider.bounds;
-                        if (!b.Intersects(exit) && DistanceToPath(b) >= pathRadius) continue;
-                        Debug.LogError($"[Harmont] Build Field : {item.name} gêne le chemin sûr ou la sortie.");
+                        if (!b.Intersects(exit) && !b.Intersects(streetReturn) && DistanceToPath(b) >= pathRadius) continue;
+                        Debug.LogError($"[Harmont] Build Field : {item.name} gêne le chemin sûr, la sortie ou le retour vers la rue.");
                         ok = false;
                         break;
                     }

@@ -204,6 +204,7 @@ namespace Harmont.Tests
             Assert.IsNotNull(moral, "MoralManager absent.");
 
             var item = ScriptableObject.CreateInstance<ItemData>();
+            JsonUtility.FromJsonOverwrite("{\"id\":\"test_persistence\"}", item); // sans id, un objet n'est pas enregistré
             var quest = ScriptableObject.CreateInstance<QuestData>();
             quest.id = "test_persistence";
             quest.title = "Test";

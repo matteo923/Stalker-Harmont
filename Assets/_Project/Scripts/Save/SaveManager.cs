@@ -60,8 +60,7 @@ namespace Harmont.Save
                 return false;
             }
 
-            var data = new SaveData();
-            foreach (ISaveable system in Systems(player)) system.SaveTo(data);
+            SaveData data = Capture(player);
             WorldState.Saveable.SaveTo(data);
             try
             {
@@ -104,15 +103,26 @@ namespace Harmont.Save
             // Le composant sera détruit avant l'arrivée : seuls ses catalogues servent encore.
             return SceneTransitionManager.LoadSave(data.scene, fadeDuration, fadeColor,
                 () => WorldState.Saveable.LoadFrom(data, this),
-                player =>
-                {
-                    List<ISaveable> systems = Systems(player);
-                    var ranks = new SortedSet<int>();
-                    foreach (ISaveable system in systems) ranks.Add(system.LoadOrder);
-                    foreach (int rank in ranks)
-                        foreach (ISaveable system in systems)
-                            if (system.LoadOrder == rank) system.LoadFrom(data, this);
-                });
+                player => Apply(data, player, this));
+        }
+
+        /// <summary>Relève la partie en cours, sauf le <see cref="WorldState"/> ; aussi utilisé par le CheckpointSystem.</summary>
+        internal static SaveData Capture(PlayerHealth player)
+        {
+            var data = new SaveData();
+            foreach (ISaveable system in Systems(player)) system.SaveTo(data);
+            return data;
+        }
+
+        /// <summary>Rend l'état relevé par <see cref="Capture"/>, dans l'ordre des <see cref="ISaveable.LoadOrder"/>.</summary>
+        internal static void Apply(SaveData data, PlayerHealth player, ISaveAssets assets)
+        {
+            List<ISaveable> systems = Systems(player);
+            var ranks = new SortedSet<int>();
+            foreach (ISaveable system in systems) ranks.Add(system.LoadOrder);
+            foreach (int rank in ranks)
+                foreach (ISaveable system in systems)
+                    if (system.LoadOrder == rank) system.LoadFrom(data, assets);
         }
 
         ItemData ISaveAssets.FindItem(string id) => items != null ? items.Get(id) : null;

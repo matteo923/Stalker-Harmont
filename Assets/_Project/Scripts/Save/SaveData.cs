@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Morale;
 using Harmont.Quests;
 using UnityEngine;
 
@@ -114,6 +115,9 @@ namespace Harmont.Save
     {
         public float score;
         public SavedMoralChange[] history = Array.Empty<SavedMoralChange>();
+
+        internal MoralSnapshot ToSnapshot() =>
+            new(score, Array.ConvertAll(history, change => new MoralChange(change.reason, change.delta)));
     }
 
     [Serializable]

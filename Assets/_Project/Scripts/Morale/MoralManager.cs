@@ -146,8 +146,7 @@ namespace Harmont.Morale
             history = history.ConvertAll(c => new SavedMoralChange { reason = c.reason, delta = c.delta }).ToArray(),
         };
 
-        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => RestoreSnapshot(new MoralSnapshot(data.moral.score,
-            Array.ConvertAll(data.moral.history, c => new MoralChange(c.reason, c.delta))));
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => RestoreSnapshot(data.moral.ToSnapshot());
 
         MoralState ComputeState(float score)
         {

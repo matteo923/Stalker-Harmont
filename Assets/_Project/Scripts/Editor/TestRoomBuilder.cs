@@ -294,7 +294,6 @@ namespace Harmont.Editor
             var checkpoints = root.AddComponent<CheckpointSystem>();
             var checkpointsSo = new SerializedObject(checkpoints);
             checkpointsSo.FindProperty("health").objectReferenceValue = player.GetComponent<PlayerHealth>();
-            checkpointsSo.FindProperty("bolts").objectReferenceValue = player.GetComponentInChildren<BoltPouch>();
             checkpointsSo.FindProperty("gameState").objectReferenceValue = controller;
             checkpointsSo.ApplyModifiedPropertiesWithoutUndo();
             return checkpoints;

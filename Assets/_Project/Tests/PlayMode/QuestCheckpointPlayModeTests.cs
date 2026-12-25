@@ -25,6 +25,7 @@ namespace Harmont.Tests
         {
             QuestManager.Clear();
             _reward = Create<ItemData>("Item_Reward");
+            JsonUtility.FromJsonOverwrite("{\"id\":\"reward\"}", _reward); // sans id, un objet n'est pas enregistré
             var player = CreateObject("TestPlayer", typeof(PlayerHealth), typeof(InventoryManager), typeof(PlayerWallet));
             _inventory = player.GetComponent<InventoryManager>();
             _wallet = player.GetComponent<PlayerWallet>();

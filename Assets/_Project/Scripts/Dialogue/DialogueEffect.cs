@@ -7,9 +7,9 @@ using UnityEngine;
 
 namespace Harmont.Dialogue
 {
-    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag, StartQuest, ResolveQuest }
+    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag, StartQuest, ResolveQuest, OpenShop }
 
-    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé, quête démarrée ou résolue.</summary>
+    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé, quête démarrée ou résolue, boutique du PNJ ouverte.</summary>
     [Serializable]
     public sealed class DialogueEffect
     {
@@ -91,6 +91,17 @@ namespace Harmont.Dialogue
             foreach (DialogueEffect effect in effects)
                 if (effect.type == DialogueEffectType.StartQuest) QuestManager.TryStart(effect.quest);
             return true;
+        }
+
+        /// <summary>
+        /// Vrai si un effet ouvre la boutique du PNJ. <see cref="DialogueManager"/> s'en charge une fois le dialogue
+        /// refermé, à chaque passage : <see cref="TryApplyAll"/> l'ignore.
+        /// </summary>
+        public static bool OpensShop(IReadOnlyList<DialogueEffect> effects)
+        {
+            foreach (DialogueEffect effect in effects)
+                if (effect.type == DialogueEffectType.OpenShop) return true;
+            return false;
         }
 
         /// <summary>Vrai si plusieurs effets résolvent une quête : la première ne pourrait être annulée si la suivante échouait.</summary>

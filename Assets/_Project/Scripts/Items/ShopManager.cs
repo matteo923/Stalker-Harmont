@@ -19,6 +19,20 @@ namespace Harmont.Items
         NotOwned
     }
 
+    /// <summary>Demande d'ouverture de la fenêtre d'une boutique ; ignorée hors de l'état Playing.</summary>
+    public readonly struct ShopRequested
+    {
+        public readonly ShopManager shop;
+        /// <summary>Client : le joueur.</summary>
+        public readonly GameObject customer;
+
+        public ShopRequested(ShopManager shop, GameObject customer)
+        {
+            this.shop = shop;
+            this.customer = customer;
+        }
+    }
+
     /// <summary>
     /// Logique d'une boutique, sans UI : vend les articles de <see cref="ShopData"/> dans la limite du stock et
     /// rachète les artefacts. Le client est le joueur, qui porte <see cref="PlayerWallet"/>,

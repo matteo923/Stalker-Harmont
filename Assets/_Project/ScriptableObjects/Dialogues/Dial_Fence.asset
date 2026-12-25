@@ -23,9 +23,17 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
     - text: Commercer
-      nextLineId: commerce
+      nextLineId: 
       conditions: []
-      effects: []
+      effects:
+      - type: 6
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
       repeatEffects: 0
     - text: Contrat
       nextLineId: contrat
@@ -46,9 +54,17 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
     - text: Commercer
-      nextLineId: commerce
+      nextLineId: 
       conditions: []
-      effects: []
+      effects:
+      - type: 6
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
       repeatEffects: 0
     - text: Contrat
       nextLineId: contrat
@@ -82,19 +98,6 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
     - text: Compris. Je repars.
-      nextLineId: depart
-      conditions: []
-      effects: []
-      repeatEffects: 0
-  - id: commerce
-    text: Pas ce soir. Ma marchandise est encore dehors. Garde tes trouvailles et repasse.
-    choices:
-    - text: Autre chose.
-      nextLineId: table
-      conditions: []
-      effects: []
-      repeatEffects: 0
-    - text: Je repasserai.
       nextLineId: depart
       conditions: []
       effects: []

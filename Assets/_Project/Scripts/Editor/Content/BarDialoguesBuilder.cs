@@ -60,8 +60,8 @@ namespace Harmont.Editor
         };
 
         /// <summary>
-        /// Présentation et deux services. Réponses provisoires : « commerce » en attendant le troc (Sprint 16),
-        /// « contrat » en attendant les contrats (Sprint 17).
+        /// Présentation et deux services : « Commercer » ouvre sa boutique, « Contrat » a une réponse provisoire
+        /// en attendant les contrats (Sprint 17).
         /// </summary>
         public static DialogueData SaveFence() => QuestBuilderUtil.SaveDialogue(FencePath, dialogue =>
         {
@@ -78,9 +78,6 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Choice("Autre chose.", "table"),
                     QuestBuilderUtil.Choice("Compris. Je repars.", "depart")),
 
-                QuestBuilderUtil.Line("commerce", "Pas ce soir. Ma marchandise est encore dehors. Garde tes trouvailles et repasse.",
-                    QuestBuilderUtil.Choice("Autre chose.", "table"),
-                    QuestBuilderUtil.Choice("Je repasserai.", "depart")),
                 QuestBuilderUtil.Line("contrat", "Rien pour toi aujourd'hui. Reste en vie, j'aurai bientôt du travail.",
                     QuestBuilderUtil.Choice("Autre chose.", "table"),
                     QuestBuilderUtil.Choice("Je repasserai.", "depart")),
@@ -92,7 +89,7 @@ namespace Harmont.Editor
         static DialogueChoice[] FenceTopics() => new[]
         {
             QuestBuilderUtil.Choice("Tu es qui ?", "presentation"),
-            QuestBuilderUtil.Choice("Commercer", "commerce"),
+            QuestBuilderUtil.Choice("Commercer", null, QuestBuilderUtil.OpenShop()),
             QuestBuilderUtil.Choice("Contrat", "contrat"),
             QuestBuilderUtil.Choice("Rien. Je repars.", "depart"),
         };

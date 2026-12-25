@@ -11,7 +11,8 @@ namespace Harmont.UI
     public enum ShopTab { Buy, Sell }
 
     /// <summary>
-    /// Fenêtre de boutique d'un <see cref="ShopManager"/>, ouverte par <see cref="Open"/> (état Shop, jeu non figé).
+    /// Fenêtre de boutique d'un <see cref="ShopManager"/>, ouverte par <see cref="Open"/> ou
+    /// <see cref="ShopRequested"/> (état Shop, jeu non figé).
     /// Onglet Acheter : articles, stock et prix ; onglet Vendre : artefacts du joueur que la boutique reprend.
     /// La fiche de droite montre la ligne courante, la quantité et le total. Un artefact, acheté ou vendu,
     /// demande une confirmation. Suit le stock, l'argent, l'inventaire et les boulons tant qu'elle est ouverte.
@@ -166,13 +167,20 @@ namespace Harmont.UI
             content.SetActive(false);
         }
 
-        void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+        void OnEnable()
+        {
+            EventBus.Subscribe<ShopRequested>(OnShopRequested);
+            EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+        }
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<ShopRequested>(OnShopRequested);
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             Hide();
         }
+
+        void OnShopRequested(ShopRequested evt) => Open(evt.shop, evt.customer);
 
         /// <summary>
         /// Ouvre la fenêtre sur l'onglet Acheter ; faux hors de l'état Playing, ou si le client n'a pas de

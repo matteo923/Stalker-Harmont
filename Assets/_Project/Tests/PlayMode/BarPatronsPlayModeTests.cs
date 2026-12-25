@@ -2,11 +2,13 @@ using System.Collections;
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Dialogue;
+using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.UI;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
@@ -73,17 +75,62 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator Fence_TalksAtHisTable_TradeAndContractAnswer()
+        public IEnumerator Fence_TalksAtHisTable_TradeOpensShop_ClosingReturnsToGame()
         {
             yield return TalkThrough("Receleur", "Dial_Fence", AisleDistance, 0f, 5, 12);
 
             DialogueData dialogue = FindNpc("Receleur").SelectDialogue(Object.FindAnyObjectByType<PlayerHealth>().gameObject);
-            foreach (string option in new[] { "Commercer", "Contrat" })
+            DialogueChoice contract = System.Array.Find(dialogue.FirstLine.choices, c => c.text == "Contrat");
+            Assert.IsNotNull(contract, "Option « Contrat » absente de l'accueil.");
+            Assert.IsNotEmpty(dialogue.GetLine(contract.nextLineId)?.text, "Option « Contrat » sans réponse.");
+
+            // Au clavier, deux fois de suite : la boutique se rouvre à chaque passage.
+            DialogueNPC npc = FindNpc("Receleur");
+            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
+            var manager = Object.FindAnyObjectByType<DialogueManager>();
+            var shopUI = Object.FindAnyObjectByType<ShopUI>();
+            var gameState = Object.FindAnyObjectByType<GameStateController>();
+            int trade = System.Array.FindIndex(dialogue.FirstLine.choices, c => c.text == "Commercer");
+            Assert.GreaterOrEqual(trade, 0, "Option « Commercer » absente de l'accueil.");
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
             {
-                DialogueChoice choice = System.Array.Find(dialogue.FirstLine.choices, c => c.text == option);
-                Assert.IsNotNull(choice, $"Option « {option} » absente de l'accueil.");
-                Assert.IsNotEmpty(dialogue.GetLine(choice.nextLineId)?.text, $"Option « {option} » sans réponse.");
+                for (int visit = 0; visit < 2; visit++)
+                {
+                    npc.Interact(player);
+                    yield return null;
+                    manager.Advance();
+                    EventSystem.current.SetSelectedGameObject(manager.Choices[trade].gameObject);
+                    yield return Press(keyboard, Key.Enter);
+                    Assert.IsFalse(manager.IsOpen, "Le dialogue doit se refermer.");
+                    Assert.IsTrue(shopUI.IsOpen, "« Commercer » n'ouvre pas la boutique.");
+                    Assert.AreSame(npc.GetComponent<ShopManager>(), shopUI.Shop);
+                    Assert.AreEqual(GameState.Shop, gameState.Current);
+                    Assert.Greater(shopUI.Rows.Count, 0, "Rien en vente.");
+                    Assert.IsEmpty(shopUI.MessageText, "L'appui sur « Commercer » ne doit rien acheter.");
+
+                    yield return Press(keyboard, Key.Escape);
+                    Assert.IsFalse(shopUI.IsOpen, "Échap doit fermer la boutique.");
+                    Assert.IsFalse(manager.IsOpen, "Le dialogue ne doit pas se rouvrir.");
+                    Assert.AreEqual(GameState.Playing, gameState.Current);
+                    Assert.IsTrue(InputSystem.actions.FindActionMap("Player").enabled, "Contrôles non rendus.");
+                    Assert.AreEqual(1f, Time.timeScale);
+                }
             }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        static IEnumerator Press(Keyboard keyboard, Key key)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            yield return null;
         }
 
         [UnityTest]
@@ -205,7 +252,13 @@ namespace Harmont.Tests
                     if (line.choices.Length == 0) manager.Advance();
                     else manager.Choose(i);
                     if (line.choices.Length == 0 || line.choices[i].EndsDialogue)
+                    {
                         Assert.IsFalse(manager.IsOpen, $"« {line.id} » doit finir le dialogue.");
+                        bool opensShop = line.choices.Length > 0 && DialogueEffect.OpensShop(line.choices[i].effects);
+                        var shopUI = Object.FindAnyObjectByType<ShopUI>();
+                        Assert.AreEqual(opensShop, shopUI.IsOpen, $"Boutique, à « {line.id} », choix {i}.");
+                        if (opensShop) shopUI.Close();
+                    }
                     else
                     {
                         Assert.AreEqual(line.choices[i].nextLineId, manager.CurrentLine.id);

@@ -46,6 +46,7 @@ namespace Harmont.Dialogue
     /// S'ouvre par <see cref="Open"/> ou <see cref="DialogueRequested"/> ; état Dialogue tout du long (joueur figé, monde actif).
     /// Valider (Entrée, bouton sud) ou cliquer complète le texte, prend le choix sélectionné ou termine ; Échap interrompt.
     /// Un choix dont une condition n'est pas remplie est masqué ; ses effets s'appliquent quand il est pris.
+    /// L'effet OpenShop referme le dialogue puis publie <see cref="ShopRequested"/> pour la boutique du PNJ.
     /// </summary>
     public sealed class DialogueManager : MonoBehaviour
     {
@@ -166,6 +167,13 @@ namespace Harmont.Dialogue
                 hintLabel.text = inventoryFullHint;
                 return;
             }
+            if (DialogueEffect.OpensShop(choice.effects))
+            {
+                ShopManager shop = Shop; // le PNJ est oublié à la fermeture
+                Close(true);
+                EventBus.Publish(new ShopRequested(shop, PlayerInventory.gameObject));
+                return;
+            }
             if (choice.EndsDialogue)
             {
                 Close(true);
@@ -194,8 +202,13 @@ namespace Harmont.Dialogue
             }
         }
 
+        /// <summary>Boutique portée par le PNJ à qui le joueur parle, ou null.</summary>
+        ShopManager Shop => _npc != null ? _npc.GetComponent<ShopManager>() : null;
+
         bool IsAvailable(DialogueChoice choice)
         {
+            // Sans boutique à ouvrir, le choix ne mènerait à rien.
+            if (DialogueEffect.OpensShop(choice.effects) && (Shop == null || PlayerInventory == null)) return false;
             foreach (DialogueCondition condition in choice.conditions)
                 if (!condition.IsMet(MoralManager.Instance, PlayerInventory)) return false;
             return !HasPendingEffects(choice) || DialogueEffect.CanApply(choice.effects, PlayerInventory);

@@ -52,7 +52,8 @@ namespace Harmont.Dialogue
 
         /// <summary>
         /// Défauts, un message chacun : choix vers une réplique absente, id de réplique vide ou en double,
-        /// condition ou effet incomplet (objet, drapeau, quête), plusieurs quêtes résolues par un même choix.
+        /// condition ou effet incomplet (objet, drapeau, quête), plusieurs quêtes résolues par un même choix,
+        /// boutique ouverte par un choix qui ne finit pas le dialogue.
         /// </summary>
         public List<string> FindBrokenLinks()
         {
@@ -75,6 +76,8 @@ namespace Harmont.Dialogue
                     foreach (var effect in choice.effects)
                         if (effect.FindProblem() is string problem) problems.Add($"{where} : {problem}");
                     if (DialogueEffect.HasSeveralResolutions(choice.effects)) problems.Add($"{where} : plusieurs quêtes résolues");
+                    if (DialogueEffect.OpensShop(choice.effects) && !choice.EndsDialogue)
+                        problems.Add($"{where} : ouvrir la boutique doit finir le dialogue");
                 }
             return problems;
         }

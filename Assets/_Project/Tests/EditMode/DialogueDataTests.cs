@@ -56,6 +56,20 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void OpeningShop_MustEndDialogue()
+        {
+            var effects = new[] { new DialogueEffect { type = DialogueEffectType.OpenShop } };
+            dialogue.lines[0].choices[1].effects = effects;
+            CollectionAssert.IsEmpty(dialogue.FindBrokenLinks());
+
+            dialogue.lines[0].choices[0].effects = effects;
+            var problems = dialogue.FindBrokenLinks();
+
+            Assert.AreEqual(1, problems.Count);
+            StringAssert.Contains("boutique", problems[0]);
+        }
+
+        [Test]
         public void EmptyOrDuplicateLineId_IsReported()
         {
             dialogue.lines = new[] { Line("accueil", "Salut."), Line("accueil", "Encore toi."), Line("", "Hm.") };

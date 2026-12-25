@@ -102,6 +102,9 @@ namespace Harmont.Editor
         public static DialogueEffect ResolveQuest(QuestData quest, string endingId) =>
             new DialogueEffect { type = DialogueEffectType.ResolveQuest, quest = quest, questEndingId = endingId };
 
+        /// <summary>Ouvre la boutique (ShopManager) du PNJ ; le choix doit finir le dialogue.</summary>
+        public static DialogueEffect OpenShop() => new DialogueEffect { type = DialogueEffectType.OpenShop };
+
         public static DialogueEffect RemoveItem(ItemData item, int amount = 1) =>
             new DialogueEffect { type = DialogueEffectType.RemoveItem, item = item, amount = amount };
 

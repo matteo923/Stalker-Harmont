@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace Harmont.Trailer.Editor
 {
     /// <summary>
-    /// Menus du trailer. Build All : crée TrailerSettings s'il manque, puis reconstruit tous les plans (classes dérivées de
+    /// Menus du trailer. Build All : crée TrailerSettings s'il manque, reconstruit TrailerStalker.prefab, puis tous les plans (classes dérivées de
     /// <see cref="TrailerShotBuilder"/>, par ShotId). Play Shot : lance en Play le plan ouvert, sinon celui sélectionné
     /// dans le Project, sinon le premier.
     /// </summary>
@@ -29,6 +29,8 @@ namespace Harmont.Trailer.Editor
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             CheckTypeNames(LoadOrCreateSettings());
+
+            if (!TrailerStalkerBuilder.Build()) return;
 
             int built = 0;
             List<TrailerShotBuilder> shots = FindShots();

@@ -429,7 +429,7 @@ namespace Harmont.Player
         }
 
         /// <summary>Cadence k pour la vitesse <paramref name="speed"/> (position dans le blend tree = speed / k).</summary>
-        internal static float Cadence(float speed, float walk, float run, float minCadence, float maxCadence)
+        public static float Cadence(float speed, float walk, float run, float minCadence, float maxCadence)
         {
             maxCadence = Mathf.Clamp(maxCadence, 1f, run / walk);
             if (speed <= minCadence * walk)
@@ -443,7 +443,7 @@ namespace Harmont.Player
         }
 
         /// <summary>Vitesse naturelle dans la direction locale <paramref name="dir"/> (ellipse par quadrant).</summary>
-        internal static float Natural(Vector4 speeds, Vector2 dir)
+        public static float Natural(Vector4 speeds, Vector2 dir)
         {
             float rx = dir.x >= 0f ? speeds.x : speeds.y;
             float ry = dir.y >= 0f ? speeds.z : speeds.w;

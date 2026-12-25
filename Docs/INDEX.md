@@ -54,13 +54,15 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
 - `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, RP Core), jamais référencé par le jeu ni par les tests
-- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Unity.Timeline, Unity.Cinemachine, RP Core/Universal, Unity.Recorder)
+- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Harmont.Editor, Unity.Timeline, Unity.Cinemachine, RP Core/Universal, Unity.Recorder)
 - `Scripts/Trailer/AssemblyInfo.cs`, `Scripts/Trailer/Editor/AssemblyInfo.cs` — titres des deux assemblies du trailer (Unity ne compile pas une assembly sans script)
 - `Scripts/Trailer/TrailerSettings.cs` — ScriptableObject du trailer : noms des types dont l'objet est désactivé dans un décor (joueur, HUD, IA, directeurs), 30 FPS, format 2,39:1
 - `Scripts/Trailer/TrailerShotLoader.cs` — démarre un plan : décor chargé en additif, types listés désactivés avant leurs Start (DontDestroyOnLoad compris), puis PlayableDirector ; noir pendant le chargement et après la fin
 - `Scripts/Trailer/TrailerLetterbox.cs` — bandes noires : caméra de fond noire (Volume sans brouillard sur son layer) et Camera.rect du plan au format de TrailerSettings
+- `Scripts/Trailer/TrailerPuppet.cs` — marionnette d'un plan : suit des points (monde) à vitesse réglée dès l'activation de l'objet, tournée vers sa direction, ralentit aux virages et à l'arrivée ; AC_Player à la foulée du joueur (MoveX/MoveY amortis 0,1 s) ; bottes ramenées au niveau du sol et pas d'arrêt en IK (pied d'appui verrouillé) ; lampe à la main si lampOn
 - `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes ; contenu du plan dans BuildContent
-- `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
+- `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
+- `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
@@ -304,6 +306,7 @@ Tests/{EditMode,PlayMode}.
 - `Prefabs/SaveRadio.prefab` — vieux poste radio de sauvegarde : SaveTerminalInteractable, AudioSource 3D, BoxCollider, layer Interactable, façade vers +Z ; posé sur le comptoir du bar (généré par Build Save Radio)
 - `Prefabs/Visitor_Entity.prefab` — nuage du Visiteur : ParticleSystem de poussières luminescentes + VisitorVisualController, NavMeshAgent (désactivé), VisitorAI, VisitorWorldTrigger, VisitorAudioPresence (généré par Build Visitor Entity)
 - `Prefabs/NPC_Stalker.prefab` — PNJ Stalker : NavMeshAgent, NPCLocomotion, NPCHealth, NPCPerception, Ragdoll, BloodEffects, NPCDeath, LootContainer et LootableCorpse, MoralWitness, NPCBarks, HostileStalkerAI (ronde à remplir dans la scène), CapsuleCollider du corps, Model (SK_Stalker_NPC, AC_Player, HeadHitbox, Eyes et Voice sous l’os Head, AK-74 sous la main droite) (généré par Build NPC Stalker)
+- `Prefabs/Trailer/TrailerStalker.prefab` — Stalker du trailer : TrailerPuppet, Model (SK_Stalker, AC_Player), Flashlight sous la main droite (inactive sauf lampOn) et LampAim, sans moteur, entrée ni collider (généré par Build All du trailer)
 - `Prefabs/NPC_Stalker_Friendly.prefab` — Stalker amical blessé qui demande de l'aide, variante de NPC_Stalker (générée par Build Friendly Stalker)
 - `Prefabs/NPC_Stalker_Desperate.prefab` — Stalker désespéré qui braque le joueur pour une conserve, variante de NPC_Stalker (générée par Build Friendly Stalker)
 - `Prefabs/Artifacts/Artifact_{Goutte,Braise,Noeud}.prefab` — artefacts au sol : WorldItem, ArtifactPickup, AudioSource, SphereCollider, Model, Glow (générés par Build Artifact Prefabs)

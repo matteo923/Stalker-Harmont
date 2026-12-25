@@ -4,6 +4,7 @@
     "references": [
         "Harmont.Trailer",
         "Harmont.Runtime",
+        "Harmont.Editor",
         "Unity.Timeline",
         "Unity.Cinemachine",
         "Unity.RenderPipelines.Core.Runtime",

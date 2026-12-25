@@ -13,7 +13,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), PDA (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), fenêtre de boutique (masquée), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), PDA (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -111,6 +111,17 @@ namespace Harmont.Editor
         const string TakeAllLabel = "Tout prendre";
         const string CloseLabel = "Fermer";
         const string TransferHint = "Valider une ligne la fait passer de l'autre côté  ·  E / Échap — Fermer";
+
+        const string ShopPanelName = "ShopPanel";
+        static readonly Vector2 ShopWindowSize = new Vector2(1200f, 720f);
+        static readonly Vector2 ShopTabSize = new Vector2(200f, 50f);
+        static readonly Vector2 ShopStepSize = new Vector2(56f, 56f);
+        static readonly Vector2 ShopConfirmSize = new Vector2(640f, 260f);
+        const string ShopBuyLabel = "Acheter";
+        const string ShopSellLabel = "Vendre";
+        const string ShopConfirmLabel = "Confirmer";
+        const string ShopCancelLabel = "Annuler";
+        const string ShopHint = "Gauche / Droite — Quantité ou onglet    Entrée / A — Valider    Échap / B — Fermer";
 
         const string DialoguePanelName = "DialoguePanel";
         static readonly Color DialogueBoxColor = new Color(0.05f, 0.05f, 0.04f, 1f);
@@ -212,6 +223,7 @@ namespace Harmont.Editor
             BuildSubtitles(root.transform);
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
+            BuildShopPanel(root.transform);
             BuildNotePanel(root.transform);
             BuildDialoguePanel(root.transform);
             BuildPda(root.transform);
@@ -788,6 +800,148 @@ namespace Harmont.Editor
             so.FindProperty("takeAllButton").objectReferenceValue = takeAll;
             so.FindProperty("closeButton").objectReferenceValue = close;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Fenêtre de boutique masquée, pilotée par ShopUI : onglets Acheter et Vendre, argent et poids en haut, liste
+        /// défilante à gauche (lignes créées à l'exécution), fiche et quantité à droite, confirmation par-dessus.
+        /// </summary>
+        static void BuildShopPanel(Transform parent)
+        {
+            var go = new GameObject(ShopPanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            Image overlay = CreatePdaImage("Content", go.transform, NoteOverlayColor, 0f);
+            overlay.raycastTarget = true;
+            GameObject content = overlay.gameObject;
+            Transform window = CreateShopWindow("Window", content.transform, ShopWindowSize);
+
+            float halfGap = TransferColumnGap * 0.5f;
+            float tabsY = ShopWindowSize.y - InventoryPadding - ShopTabSize.y;
+            Button buyTab = CreateShopButton("BuyTab", window, ShopBuyLabel, new Vector2(InventoryPadding, tabsY), ShopTabSize);
+            Button sellTab = CreateShopButton("SellTab", window, ShopSellLabel, new Vector2(InventoryPadding + ShopTabSize.x + PdaTabSpacing, tabsY), ShopTabSize);
+
+            Text money = CreateInventoryText("Money", window, InventoryTextFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            AnchorColumnTop((RectTransform)money.transform, 0.5f, 1f, halfGap, InventoryPadding);
+            Text weight = CreateInventoryText("Weight", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
+            AnchorColumnTop((RectTransform)weight.transform, 0.5f, 1f, halfGap, InventoryPadding);
+
+            float top = InventoryPadding * 1.5f + ShopTabSize.y;
+            float buttonsY = InventoryPadding + InventoryHintHeight;
+            float bottom = buttonsY + TransferButtonsHeight + InventoryPadding * 0.5f;
+
+            var viewport = new GameObject("List", typeof(RectTransform), typeof(RectMask2D));
+            viewport.transform.SetParent(window, false);
+            var viewportRect = (RectTransform)viewport.transform;
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = new Vector2(0.5f, 1f);
+            viewportRect.offsetMin = new Vector2(InventoryPadding, bottom);
+            viewportRect.offsetMax = new Vector2(-halfGap, -top);
+            var list = new GameObject("Rows", typeof(RectTransform));
+            list.transform.SetParent(viewport.transform, false);
+            var listRect = (RectTransform)list.transform;
+            listRect.anchorMin = Vector2.up;
+            listRect.anchorMax = Vector2.one;
+            listRect.pivot = new Vector2(0.5f, 1f);
+            listRect.sizeDelta = Vector2.zero;
+            AddVerticalLayout(list, 4f);
+            list.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Text details = CreateInventoryText("Details", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
+            details.supportRichText = true;
+            details.resizeTextForBestFit = true; // une longue description rétrécit au lieu d'être coupée
+            details.resizeTextMinSize = InventoryDetailsMinFontSize;
+            details.resizeTextMaxSize = InventoryTextFontSize;
+            var detailsRect = (RectTransform)details.transform;
+            detailsRect.anchorMin = new Vector2(0.5f, 0f);
+            detailsRect.anchorMax = Vector2.one;
+            detailsRect.offsetMin = new Vector2(halfGap, bottom + ShopStepSize.y + InventoryPadding * 0.5f);
+            detailsRect.offsetMax = new Vector2(-InventoryPadding, -top);
+
+            float right = ShopWindowSize.x * 0.5f + halfGap;
+            float rightEnd = ShopWindowSize.x - InventoryPadding;
+            Button less = CreateShopButton("LessButton", window, "-", new Vector2(right, bottom), ShopStepSize);
+            Button more = CreateShopButton("MoreButton", window, "+", new Vector2(rightEnd - ShopStepSize.x, bottom), ShopStepSize);
+            Text quantity = CreateInventoryText("Quantity", window, InventoryTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
+            PlaceFromBottomLeft((RectTransform)quantity.transform, new Vector2(right + ShopStepSize.x, bottom),
+                new Vector2(rightEnd - right - ShopStepSize.x * 2f, ShopStepSize.y));
+
+            Button trade = CreateShopButton("TradeButton", window, ShopBuyLabel, new Vector2(right, buttonsY), TransferButtonSize);
+            Button close = CreateShopButton("CloseButton", window, CloseLabel, new Vector2(rightEnd - TransferButtonSize.x, buttonsY), TransferButtonSize);
+
+            Text message = CreateInventoryText("Message", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
+            message.supportRichText = true;
+            PlaceFromBottomLeft((RectTransform)message.transform, new Vector2(InventoryPadding, buttonsY),
+                new Vector2(ShopWindowSize.x * 0.5f - InventoryPadding - halfGap, TransferButtonsHeight));
+
+            Text hint = CreateInventoryText("Hint", window, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = ShopHint;
+            PlaceFromBottomLeft((RectTransform)hint.transform, new Vector2(InventoryPadding, InventoryPadding * 0.5f),
+                new Vector2(ShopWindowSize.x - InventoryPadding * 2f, InventoryHintHeight));
+
+            // Confirmation : son voile intercepte les clics destinés à la fenêtre.
+            Image confirmOverlay = CreatePdaImage("Confirm", content.transform, NoteOverlayColor, 0f);
+            confirmOverlay.raycastTarget = true;
+            Transform confirm = CreateShopWindow("Window", confirmOverlay.transform, ShopConfirmSize);
+            Text question = CreateInventoryText("Question", confirm, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
+            PlaceFromBottomLeft((RectTransform)question.transform, new Vector2(InventoryPadding, InventoryPadding * 1.5f + TransferButtonsHeight),
+                new Vector2(ShopConfirmSize.x - InventoryPadding * 2f, ShopConfirmSize.y - InventoryPadding * 2.5f - TransferButtonsHeight));
+            Button yes = CreateShopButton("YesButton", confirm, ShopConfirmLabel, new Vector2(InventoryPadding, InventoryPadding), TransferButtonSize);
+            Button no = CreateShopButton("NoButton", confirm, ShopCancelLabel,
+                new Vector2(ShopConfirmSize.x - InventoryPadding - TransferButtonSize.x, InventoryPadding), TransferButtonSize);
+
+            confirmOverlay.gameObject.SetActive(false);
+            content.SetActive(false);
+
+            var ui = go.AddComponent<ShopUI>();
+            var so = new SerializedObject(ui);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("buyTab").objectReferenceValue = buyTab;
+            so.FindProperty("sellTab").objectReferenceValue = sellTab;
+            so.FindProperty("moneyLabel").objectReferenceValue = money;
+            so.FindProperty("weightLabel").objectReferenceValue = weight;
+            so.FindProperty("listViewport").objectReferenceValue = viewportRect;
+            so.FindProperty("list").objectReferenceValue = listRect;
+            so.FindProperty("detailsLabel").objectReferenceValue = details;
+            so.FindProperty("quantityLabel").objectReferenceValue = quantity;
+            so.FindProperty("lessButton").objectReferenceValue = less;
+            so.FindProperty("moreButton").objectReferenceValue = more;
+            so.FindProperty("tradeButton").objectReferenceValue = trade;
+            so.FindProperty("closeButton").objectReferenceValue = close;
+            so.FindProperty("messageLabel").objectReferenceValue = message;
+            so.FindProperty("confirmPanel").objectReferenceValue = confirmOverlay.gameObject;
+            so.FindProperty("confirmLabel").objectReferenceValue = question;
+            so.FindProperty("confirmYesButton").objectReferenceValue = yes;
+            so.FindProperty("confirmNoButton").objectReferenceValue = no;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Fond de fenêtre opaque, centré.</summary>
+        static Transform CreateShopWindow(string name, Transform parent, Vector2 size)
+        {
+            Color color = InventoryWindowColor;
+            color.a = 1f; // la confirmation ne laisse pas voir la fiche derrière
+            Image image = CreatePdaImage(name, parent, color, 0f);
+            var rect = (RectTransform)image.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = size;
+            return rect;
+        }
+
+        static Button CreateShopButton(string name, Transform parent, string label, Vector2 bottomLeft, Vector2 size)
+        {
+            Button button = CreateTransferButton(name, parent, label, bottomLeft);
+            ((RectTransform)button.transform).sizeDelta = size;
+            return button;
+        }
+
+        static void PlaceFromBottomLeft(RectTransform rect, Vector2 bottomLeft, Vector2 size)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+            rect.anchoredPosition = bottomLeft;
+            rect.sizeDelta = size;
         }
 
         /// <summary>Bande de titre en haut d'une colonne (ancres horizontales <paramref name="xMin"/>–<paramref name="xMax"/>).</summary>

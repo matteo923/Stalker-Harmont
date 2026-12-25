@@ -10,9 +10,10 @@ using UnityEngine.Rendering.Universal;
 namespace Harmont.UI
 {
     /// <summary>
-    /// Retour des dégâts : Volume global dédié créé à l'exécution (vignette rouge à chaque DamageTaken,
+    /// Retour des dégâts : deux Volumes globaux dédiés créés à l'exécution (vignette rouge à chaque DamageTaken,
     /// cumulée puis estompée), puis sous le seuil de PV désaturation, vignette permanente et battement de coeur
     /// en boucle, croissants jusqu'à 0 PV. Tout disparaît quand les PV remontent (soin, reprise au point de contrôle).
+    /// Le poids de chaque Volume suit son effet : nul sans dégâts ni PV bas, l'étalonnage de la scène reste intact.
     /// Chaque coup déclenche aussi une secousse CinemachineImpulse (écouteurs ajoutés aux CinemachineCamera)
     /// et une courte vibration manette, coupées net en pause, hors jeu et à la mort.
     /// Active le post-traitement de la caméra principale. Intensité globale : FeedbackConfig.intensity.
@@ -24,8 +25,8 @@ namespace Harmont.UI
         [SerializeField] PlayerHealth health;
 
         GameObject _volumeGo;
-        VolumeProfile _profile;
-        Volume _volume;
+        Volume _vignetteVolume;
+        Volume _colorVolume;
         Vignette _vignette;
         ColorAdjustments _color;
         AudioSource _heartbeat;
@@ -66,7 +67,6 @@ namespace Harmont.UI
             EventBus.Subscribe<DamageTaken>(OnDamageTaken);
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<PlayerDied>(OnPlayerDied);
-            if (_volume != null) _volume.weight = 1f;
             if (health != null)
             {
                 health.Changed += OnHealthChanged;
@@ -81,14 +81,16 @@ namespace Harmont.UI
             EventBus.Unsubscribe<PlayerDied>(OnPlayerDied);
             StopShakeAndRumble();
             if (health != null) health.Changed -= OnHealthChanged;
-            if (_volume != null) _volume.weight = 0f;
+            if (_vignetteVolume != null) _vignetteVolume.weight = 0f;
+            if (_colorVolume != null) _colorVolume.weight = 0f;
             if (_heartbeat != null) _heartbeat.Stop();
         }
 
         void OnDestroy()
         {
+            if (_vignetteVolume != null) Destroy(_vignetteVolume.sharedProfile);
+            if (_colorVolume != null) Destroy(_colorVolume.sharedProfile);
             if (_volumeGo != null) Destroy(_volumeGo);
-            if (_profile != null) Destroy(_profile);
         }
 
         void OnDamageTaken(DamageTaken e)
@@ -169,10 +171,16 @@ namespace Harmont.UI
         void Apply()
         {
             float k = config.intensity;
-            _vignette.intensity.value = Mathf.Clamp01((_hit * config.hitVignette + _low * config.lowHealthVignette) * k);
+            // Valeurs de plein effet, dosées par le poids : la vignette de la scène s'efface à mesure que celle-ci monte.
+            float vignette = Mathf.Max(_hit, _low);
+            if (vignette > 0f)
+                _vignette.intensity.value =
+                    Mathf.Clamp01((_hit * config.hitVignette + _low * config.lowHealthVignette) / vignette);
+            _vignetteVolume.weight = vignette * k;
             _vignette.color.value = config.vignetteColor;
             _vignette.smoothness.value = config.vignetteSmoothness;
-            _color.saturation.value = config.lowHealthSaturation * _low * k;
+            _color.saturation.value = config.lowHealthSaturation;
+            _colorVolume.weight = _low * k;
 
             // Battement muet à la mort : l'écran de mort prend le relais.
             bool dead = health != null && health.IsDead;
@@ -187,26 +195,27 @@ namespace Harmont.UI
         {
             _volumeGo = new GameObject("DamageFeedbackVolume");
             _volumeGo.transform.SetParent(transform, false);
-            _profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            _profile.name = "DamageFeedbackProfile";
 
-            _vignette = _profile.Add<Vignette>(true);
-            _vignette.intensity.value = 0f;
-            _vignette.color.value = config.vignetteColor;
-            _vignette.smoothness.value = config.vignetteSmoothness;
-            _vignette.center.value = new Vector2(0.5f, 0.5f);
+            _vignetteVolume = AddVolume("DamageFeedbackVignette");
+            _vignette = _vignetteVolume.sharedProfile.Add<Vignette>(true);
             _vignette.rounded.overrideState = false;
             _vignette.center.overrideState = false;
 
-            _color = _profile.Add<ColorAdjustments>(false);
+            _colorVolume = AddVolume("DamageFeedbackColor");
+            _color = _colorVolume.sharedProfile.Add<ColorAdjustments>(false);
             _color.saturation.overrideState = true;
-            _color.saturation.value = 0f;
+        }
 
-            _volume = _volumeGo.AddComponent<Volume>();
-            _volume.isGlobal = true;
-            _volume.priority = config.volumePriority;
-            _volume.weight = 1f;
-            _volume.sharedProfile = _profile;
+        Volume AddVolume(string profileName)
+        {
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = profileName;
+            var volume = _volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = config.volumePriority;
+            volume.weight = 0f;
+            volume.sharedProfile = profile;
+            return volume;
         }
 
         void CreateHeartbeat()

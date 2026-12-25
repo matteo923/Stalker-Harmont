@@ -1,6 +1,7 @@
 using System;
 using Harmont.Core;
 using Harmont.Player;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -17,7 +18,7 @@ namespace Harmont.Items
     /// quand il quitte l'inventaire (jeté, transféré). Composant désactivé : effets suspendus.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class ArtifactEquip : MonoBehaviour
+    public sealed class ArtifactEquip : MonoBehaviour, ISaveable
     {
         const string SpeedModifierId = "ArtifactWorn";
 
@@ -81,6 +82,18 @@ namespace Harmont.Items
 
         /// <summary>Retire <paramref name="artifact"/> s'il est porté, sinon le porte.</summary>
         public bool Toggle(ArtifactData artifact) => IsWorn(artifact) ? Unequip() : Equip(artifact);
+
+        int ISaveable.LoadOrder => 1; // l'artefact doit déjà être dans l'inventaire
+
+        void ISaveable.SaveTo(SaveData data) => data.worn = _worn != null ? _worn.Id : "";
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets)
+        {
+            Unequip();
+            if (string.IsNullOrEmpty(data.worn)) return;
+            if (!Equip(assets.FindItem(data.worn) as ArtifactData))
+                Debug.LogWarning($"[Save] Artefact porté « {data.worn} » inconnu ou absent de l'inventaire : ignoré.", this);
+        }
 
         void OnEnable()
         {

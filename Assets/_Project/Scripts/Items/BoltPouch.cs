@@ -1,4 +1,5 @@
 using System;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -7,7 +8,7 @@ namespace Harmont.Items
     /// Sacoche de boulons du joueur : stock borné entre 0 et <see cref="Max"/>, départ à <see cref="startCount"/>.
     /// <see cref="Changed"/> est levé (nouveau total) uniquement quand le total change.
     /// </summary>
-    public class BoltPouch : MonoBehaviour
+    public class BoltPouch : MonoBehaviour, ISaveable
     {
         [SerializeField, Min(0)] int startCount = 20;
         [SerializeField, Min(1)] int maxCount = 30;
@@ -57,6 +58,10 @@ namespace Harmont.Items
             value = Mathf.Clamp(value, 0, maxCount);
             if (value != count) SetCount(value);
         }
+
+        void ISaveable.SaveTo(SaveData data) => data.bolts = Count;
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => Restore(data.bolts);
 
         void SetCount(int value)
         {

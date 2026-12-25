@@ -4,6 +4,7 @@ using Harmont.Core;
 using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
+using Harmont.Save;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -119,6 +120,32 @@ namespace Harmont.Quests
             s_quests.Clear();
             foreach (QuestSnapshot.Entry entry in snapshot.entries)
                 s_quests.Add(entry.quest.id, new Progress { quest = entry.quest, status = entry.status, step = entry.step });
+        }
+
+        /// <summary>Accès de la sauvegarde à l'avancement des quêtes.</summary>
+        public static ISaveable Saveable { get; } = new Adapter();
+
+        sealed class Adapter : ISaveable
+        {
+            public void SaveTo(SaveData data)
+            {
+                var quests = new List<SavedQuest>(s_quests.Count);
+                foreach (Progress progress in s_quests.Values)
+                    quests.Add(new SavedQuest { id = progress.quest.id, status = progress.status, step = progress.step });
+                data.quests = quests.ToArray();
+            }
+
+            public void LoadFrom(SaveData data, ISaveAssets assets)
+            {
+                var entries = new List<QuestSnapshot.Entry>(data.quests.Length);
+                foreach (SavedQuest saved in data.quests)
+                {
+                    QuestData quest = assets.FindQuest(saved.id);
+                    if (quest != null) entries.Add(new QuestSnapshot.Entry(quest, saved.status, saved.step));
+                    else Debug.LogWarning($"[Save] Quête « {saved.id} » inconnue : ignorée.");
+                }
+                RestoreSnapshot(new QuestSnapshot(entries));
+            }
         }
 
         /// <summary>Remplit <paramref name="results"/> des quêtes déjà démarrées, même terminées ou échouées, de la plus ancienne à la plus récente.</summary>

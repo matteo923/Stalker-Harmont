@@ -4,16 +4,19 @@ using Harmont.AI;
 using Harmont.Anomalies;
 using Harmont.Combat;
 using Harmont.Core;
+using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.Save;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 #if UNITY_EDITOR
+using UnityEditor;
 using UnityEditor.SceneManagement;
 #endif
 
@@ -28,6 +31,7 @@ namespace Harmont.Tests
         const string SceneAPath = "Assets/_Project/Scenes/SceneExit_A.unity";
         const string SceneBPath = "Assets/_Project/Scenes/SceneExit_B.unity";
         const string FieldPath = "Assets/_Project/Scenes/AnomalyField.unity";
+        const string HubPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
         const float Timeout = 15f;
 
         [UnityTearDown]
@@ -163,6 +167,83 @@ namespace Harmont.Tests
             Assert.AreEqual(2, Items().Length);
             Assert.IsFalse(Npc().IsDead);
         }
+
+#if UNITY_EDITOR
+        /// <summary>Sauvegarde du vrai joueur et de quatre scènes : même JSON une fois relue, et chaque scène retrouvée.</summary>
+        [UnityTest]
+        public IEnumerator SaveData_JsonRoundTrip_IsIdentical_AndGivesTheWorldBack()
+        {
+            yield return Open(SceneAPath);
+            Assert.AreEqual(PickupResult.PickedUp, Items()[0].TryPickup(Player.GetComponent<InventoryManager>()));
+            Object.FindAnyObjectByType<Door>().Interact(Player.gameObject);
+            Npc().TakeDamage(new DamageInfo(1000f, DamageType.Physical));
+
+            yield return Travel(FieldPath);
+            ArtifactPickup artifact = Object.FindAnyObjectByType<ArtifactSpawner>().Spawned.First(a => a != null);
+            Assert.AreEqual(PickupResult.PickedUp,
+                artifact.GetComponent<WorldItem>().TryPickup(Player.GetComponent<InventoryManager>()));
+            yield return null; // l'artefact pris est détruit en fin d'image
+            string[] artifacts = Artifacts();
+
+            yield return Travel(HubPath);
+            var shop = Object.FindAnyObjectByType<ShopManager>();
+            Player.GetComponent<PlayerWallet>().Add(100000);
+            Assert.IsTrue(Enumerable.Range(0, shop.Data.Offers.Count)
+                .Any(i => shop.Buy(Player.gameObject, i, 1) == ShopResult.Success), "Aucun achat possible.");
+            int[] stock = shop.CaptureStock();
+
+            yield return Travel(SceneBPath);
+            string json = SaveAll();
+            SaveData data = SaveData.FromJson(json);
+            Assert.AreEqual(json, data.ToJson());
+            Assert.AreEqual(SceneBPath, data.scene);
+            Assert.IsTrue(data.world.Any(w => w.corpses.Length > 0), "Cadavre absent.");
+            Assert.IsTrue(data.world.Any(w => w.doors.Length > 0), "Porte absente.");
+            Assert.IsTrue(data.world.Any(w => w.artifacts.Length > 0), "Artefacts absents.");
+            Assert.IsTrue(data.world.Any(w => w.shops.Length > 0), "Boutique absente.");
+
+            WorldState.Clear();
+            Player.Restore(1f);
+            Player.GetComponent<InventoryManager>().RestoreSnapshot(null);
+            Player.GetComponent<PlayerWallet>().Restore(0);
+            Player.transform.position += Vector3.up;
+            Assert.AreNotEqual(json, SaveAll());
+            var assets = new ProjectAssets();
+            foreach (ISaveable system in Systems().OrderBy(s => s.LoadOrder)) system.LoadFrom(data, assets);
+            Assert.AreEqual(json, SaveAll());
+
+            yield return Travel(SceneAPath);
+            Assert.AreEqual(1, Items().Length, "Objet ramassé réapparu.");
+            Assert.IsTrue(Object.FindAnyObjectByType<Door>().IsOpen, "Porte refermée.");
+            Assert.IsTrue(Npc().IsDead, "PNJ ressuscité.");
+            yield return Travel(FieldPath);
+            CollectionAssert.AreEquivalent(artifacts, Artifacts(), "Artefacts.");
+            yield return Travel(HubPath);
+            CollectionAssert.AreEqual(stock, Object.FindAnyObjectByType<ShopManager>().CaptureStock(), "Stock.");
+        }
+
+        static ISaveable[] Systems() => Player.GetComponentsInChildren<ISaveable>(true).Concat(new[]
+        {
+            MoralManager.Instance, QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable, WorldState.Saveable,
+        }).ToArray();
+
+        static string SaveAll()
+        {
+            var data = new SaveData();
+            foreach (ISaveable system in Systems()) system.SaveTo(data);
+            return data.ToJson();
+        }
+
+        sealed class ProjectAssets : ISaveAssets
+        {
+            readonly ItemDatabase _items =
+                AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Project/ScriptableObjects/Items/ItemDatabase.asset");
+
+            public ItemData FindItem(string id) => _items.Get(id);
+            public QuestData FindQuest(string id) => null; // aucune quête dans ce test
+            public NoteData FindNote(string assetName) => null;
+        }
+#endif
 
         static PlayerHealth Player => Object.FindAnyObjectByType<PlayerHealth>();
         static WorldItem[] Items() => Object.FindObjectsByType<WorldItem>().OrderBy(i => i.transform.position.z).ToArray();

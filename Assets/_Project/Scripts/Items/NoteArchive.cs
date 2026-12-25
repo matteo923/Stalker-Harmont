@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Harmont.Save;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -34,6 +36,25 @@ namespace Harmont.Items
         {
             s_notes.Clear();
             s_notes.AddRange(snapshot);
+        }
+
+        /// <summary>Accès de la sauvegarde aux notes lues.</summary>
+        public static ISaveable Saveable { get; } = new Adapter();
+
+        sealed class Adapter : ISaveable
+        {
+            public void SaveTo(SaveData data) => data.notes = Array.ConvertAll(CaptureSnapshot(), n => n.name);
+
+            public void LoadFrom(SaveData data, ISaveAssets assets)
+            {
+                Clear();
+                foreach (string id in data.notes)
+                {
+                    NoteData note = assets.FindNote(id);
+                    if (note != null) Add(note);
+                    else Debug.LogWarning($"[Save] Note « {id} » inconnue : ignorée.");
+                }
+            }
         }
     }
 }

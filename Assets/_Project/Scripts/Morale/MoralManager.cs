@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Harmont.Save;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -37,7 +38,7 @@ namespace Harmont.Morale
     /// l'affichage passe par <see cref="State"/> ou <see cref="OnMoralChanged"/>.
     /// </summary>
     [NoAutoStaticsCleanup] // s_instance réinitialisé à la main par ResetStatics
-    public sealed class MoralManager : MonoBehaviour
+    public sealed class MoralManager : MonoBehaviour, ISaveable
     {
         [SerializeField] MoralConfig config;
 
@@ -138,6 +139,15 @@ namespace Harmont.Morale
             if (!Mathf.Approximately(previous, moralScore))
                 OnMoralChanged?.Invoke(moralScore, State);
         }
+
+        void ISaveable.SaveTo(SaveData data) => data.moral = new SavedMoral
+        {
+            score = moralScore,
+            history = history.ConvertAll(c => new SavedMoralChange { reason = c.reason, delta = c.delta }).ToArray(),
+        };
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => RestoreSnapshot(new MoralSnapshot(data.moral.score,
+            Array.ConvertAll(data.moral.history, c => new MoralChange(c.reason, c.delta))));
 
         MoralState ComputeState(float score)
         {

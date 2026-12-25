@@ -1,5 +1,6 @@
 using System;
 using Harmont.Core;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Player
@@ -10,7 +11,7 @@ namespace Harmont.Player
     /// Mort : les dégâts et soins sont ignorés. Une résistance par type de dégâts (<see cref="SetResistance"/>,
     /// 0 à 1) retire sa part de chaque coup de ce type.
     /// </summary>
-    public sealed class PlayerHealth : MonoBehaviour, IDamageable
+    public sealed class PlayerHealth : MonoBehaviour, IDamageable, ISaveable
     {
         [SerializeField, Min(1f)] float maxHealth = 100f;
 
@@ -66,6 +67,10 @@ namespace Harmont.Player
             EnsureInitialized();
             SetCurrent(Mathf.Clamp(value, 0f, maxHealth));
         }
+
+        void ISaveable.SaveTo(SaveData data) => data.health = Current;
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => Restore(data.health);
 
         void EnsureInitialized()
         {

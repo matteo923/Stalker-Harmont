@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Player;
+using Harmont.Save;
 using Harmont.UI;
 using UnityEngine;
 
@@ -15,7 +16,7 @@ namespace Harmont.Items
     /// l'artefact reste dans l'inventaire (vendable) mais ne s'utilise plus. Les charges sont suivies par artefact.
     /// L'action UseArtifact (X ; LB) décharge l'artefact porté (<see cref="ArtifactEquip"/>).
     /// </summary>
-    public sealed class ArtifactRepulsor : MonoBehaviour, IItemUseHandler
+    public sealed class ArtifactRepulsor : MonoBehaviour, IItemUseHandler, ISaveable
     {
         [SerializeField, Tooltip("Hauteur du centre de la décharge et du flash au-dessus du pivot, en m.")]
         float originHeight = 1.2f;
@@ -87,6 +88,24 @@ namespace Harmont.Items
                 foreach (var pair in used)
                     if (pair.Key != null && pair.Value > 0) _used[pair.Key] = pair.Value;
             ChargesRestored?.Invoke();
+        }
+
+        void ISaveable.SaveTo(SaveData data)
+        {
+            var charges = new List<SavedCharges>(_used.Count);
+            foreach (var pair in _used) charges.Add(new SavedCharges { artifact = pair.Key.Id, used = pair.Value });
+            data.charges = charges.ToArray();
+        }
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets)
+        {
+            var used = new Dictionary<ArtifactData, int>();
+            foreach (SavedCharges saved in data.charges)
+            {
+                if (assets.FindItem(saved.artifact) is ArtifactData artifact) used[artifact] = saved.used;
+                else Debug.LogWarning($"[Save] Artefact « {saved.artifact} » inconnu : charges ignorées.", this);
+            }
+            RestoreCharges(used);
         }
 
         public bool CanUse(ItemData item) =>

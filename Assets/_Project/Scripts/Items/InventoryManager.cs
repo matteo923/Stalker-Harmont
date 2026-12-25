@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -47,7 +48,7 @@ namespace Harmont.Items
     /// contiguës sur une même rangée, piles bornées par <see cref="ItemData.MaxStack"/>, poids plafonné.
     /// <see cref="TryAdd"/>, <see cref="Remove"/> et <see cref="TryMove"/> sont tout-ou-rien ; <see cref="OnChanged"/> est levé après chaque modification.
     /// </summary>
-    public class InventoryManager : MonoBehaviour
+    public class InventoryManager : MonoBehaviour, ISaveable
     {
         const float WeightEpsilon = 1e-4f;
 
@@ -254,6 +255,12 @@ namespace Harmont.Items
             }
             OnChanged?.Invoke();
         }
+
+        // Inventaire du joueur ; celui d'un conteneur passe par le WorldState.
+        void ISaveable.SaveTo(SaveData data) => data.inventory = SavedStack.From(CaptureSnapshot());
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) =>
+            RestoreSnapshot(SavedStack.ToSnapshot(data.inventory, assets));
 
         /// <summary>
         /// Cherche les cases de départ des nouvelles piles nécessaires après remplissage des piles existantes.

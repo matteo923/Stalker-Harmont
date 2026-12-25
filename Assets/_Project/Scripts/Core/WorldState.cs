@@ -1,10 +1,14 @@
+using System;
 using System.Collections.Generic;
 using Harmont.AI;
 using Harmont.Anomalies;
+using Harmont.Combat;
 using Harmont.Items;
+using Harmont.Save;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace Harmont.Core
 {
@@ -103,6 +107,127 @@ namespace Harmont.Core
             if (!identity.gameObject.activeInHierarchy) return; // porte et PNJ pas encore éveillés
             if (state.door.HasValue && identity.TryGetComponent(out Door door)) door.RestoreState(state.door.Value);
             if (state.corpse != null && identity.TryGetComponent(out NPCDeath death)) death.RestoreCorpse(state.corpse);
+        }
+
+        /// <summary>
+        /// Accès de la sauvegarde à la mémoire du monde et à la scène en cours, relevée à cet instant. À relire avant de
+        /// charger la scène sauvegardée : <see cref="Restore"/> lui rend ensuite son état, comme à un retour du joueur.
+        /// </summary>
+        public static ISaveable Saveable { get; } = new Adapter();
+
+        sealed class Adapter : ISaveable
+        {
+            public void SaveTo(SaveData data)
+            {
+                Scene current = SceneManager.GetActiveScene();
+                Capture(current);
+                data.scene = current.path;
+                var world = new List<SavedScene>(Scenes.Count);
+                foreach (var pair in Scenes) world.Add(ToSaved(pair.Key, pair.Value));
+                data.world = world.ToArray();
+            }
+
+            public void LoadFrom(SaveData data, ISaveAssets assets)
+            {
+                Clear();
+                foreach (SavedScene saved in data.world) Scenes[saved.path] = FromSaved(saved, assets);
+            }
+        }
+
+        static SavedScene ToSaved(string path, SceneRecord record)
+        {
+            var containers = new List<SavedContainer>();
+            var doors = new List<SavedDoor>();
+            var corpses = new List<SavedCorpse>();
+            var artifacts = new List<SavedArtifacts>();
+            var shops = new List<SavedShop>();
+            // Triés : le même monde donne toujours le même texte.
+            foreach (var pair in new SortedDictionary<string, ObjectRecord>(record.objects, StringComparer.Ordinal))
+            {
+                string id = pair.Key;
+                ObjectRecord state = pair.Value;
+                if (state.contents != null) containers.Add(new SavedContainer { id = id, stacks = SavedStack.From(state.contents) });
+                if (state.door is { } door)
+                    doors.Add(new SavedDoor { id = id, open = door.open, locked = door.locked, angle = door.angle });
+                if (state.corpse != null) corpses.Add(ToSaved(id, state.corpse));
+                if (state.artifacts != null)
+                    artifacts.Add(new SavedArtifacts { id = id, seed = state.artifacts.seed, taken = state.artifacts.taken });
+                if (state.shopStock != null) shops.Add(new SavedShop { id = id, stock = state.shopStock });
+            }
+            return new SavedScene
+            {
+                path = path,
+                seen = Sorted(record.seen),
+                taken = Sorted(record.taken),
+                containers = containers.ToArray(),
+                doors = doors.ToArray(),
+                corpses = corpses.ToArray(),
+                artifacts = artifacts.ToArray(),
+                shops = shops.ToArray(),
+            };
+        }
+
+        static SavedCorpse ToSaved(string id, CorpseState corpse)
+        {
+            Pose weapon = corpse.weapon ?? Pose.identity;
+            return new SavedCorpse
+            {
+                id = id,
+                position = corpse.position,
+                rotation = corpse.rotation,
+                faction = corpse.faction,
+                penalized = corpse.penalized,
+                bonePositions = corpse.pose.positions,
+                boneRotations = corpse.pose.rotations,
+                settled = corpse.pose.settled,
+                hasWeapon = corpse.weapon.HasValue,
+                weaponPosition = weapon.position,
+                weaponRotation = weapon.rotation,
+            };
+        }
+
+        static SceneRecord FromSaved(SavedScene saved, ISaveAssets assets)
+        {
+            var record = new SceneRecord();
+            record.seen.UnionWith(saved.seen);
+            record.taken.UnionWith(saved.taken);
+            foreach (SavedContainer container in saved.containers)
+                ObjectOf(container.id).contents = SavedStack.ToSnapshot(container.stacks, assets);
+            foreach (SavedDoor door in saved.doors)
+                ObjectOf(door.id).door = new DoorState(door.open, door.locked, door.angle);
+            foreach (SavedCorpse corpse in saved.corpses)
+                ObjectOf(corpse.id).corpse = new CorpseState
+                {
+                    position = corpse.position,
+                    rotation = corpse.rotation,
+                    faction = corpse.faction,
+                    penalized = corpse.penalized,
+                    pose = new RagdollPose
+                    {
+                        positions = corpse.bonePositions,
+                        rotations = corpse.boneRotations,
+                        settled = corpse.settled,
+                    },
+                    weapon = corpse.hasWeapon ? new Pose(corpse.weaponPosition, corpse.weaponRotation) : null,
+                };
+            foreach (SavedArtifacts spawner in saved.artifacts)
+                ObjectOf(spawner.id).artifacts = new ArtifactSpawnerState { seed = spawner.seed, taken = spawner.taken };
+            foreach (SavedShop shop in saved.shops) ObjectOf(shop.id).shopStock = shop.stock;
+            return record;
+
+            ObjectRecord ObjectOf(string id)
+            {
+                if (!record.objects.TryGetValue(id, out ObjectRecord state)) record.objects[id] = state = new ObjectRecord();
+                return state;
+            }
+        }
+
+        static string[] Sorted(HashSet<string> ids)
+        {
+            var sorted = new string[ids.Count];
+            ids.CopyTo(sorted);
+            Array.Sort(sorted, StringComparer.Ordinal);
+            return sorted;
         }
 
         static SceneRecord RecordOf(Scene scene)

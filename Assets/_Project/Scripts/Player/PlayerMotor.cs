@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Items;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Player
@@ -22,7 +23,7 @@ namespace Harmont.Player
     /// icône discrète ; au poids maximal, course impossible. Réévalué à chaque changement de l'inventaire.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMotor : MonoBehaviour
+    public sealed class PlayerMotor : MonoBehaviour, ISaveable
     {
         [SerializeField] PlayerInputReader input;
         [SerializeField] PlayerMotorConfig config;
@@ -110,6 +111,14 @@ namespace Harmont.Player
             if (inventory != null && isActiveAndEnabled) inventory.OnChanged += RefreshLoad;
             RefreshLoad();
         }
+
+        void ISaveable.SaveTo(SaveData data)
+        {
+            data.position = transform.position;
+            data.rotation = transform.rotation;
+        }
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => SpawnPoint.Place(transform, data.position, data.rotation);
 
         /// <summary>Surcharge (modificateur de vitesse + icône) et blocage de la course d'après le poids porté.</summary>
         void RefreshLoad()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Harmont.Save;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -39,6 +40,15 @@ namespace Harmont.Dialogue
         {
             s_flags.Clear();
             s_flags.UnionWith(snapshot);
+        }
+
+        /// <summary>Accès de la sauvegarde aux drapeaux.</summary>
+        public static ISaveable Saveable { get; } = new Adapter();
+
+        sealed class Adapter : ISaveable
+        {
+            public void SaveTo(SaveData data) => data.flags = CaptureSnapshot();
+            public void LoadFrom(SaveData data, ISaveAssets assets) => RestoreSnapshot(data.flags);
         }
     }
 }

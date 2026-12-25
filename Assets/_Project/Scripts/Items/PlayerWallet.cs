@@ -1,4 +1,5 @@
 using System;
+using Harmont.Save;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -8,7 +9,7 @@ namespace Harmont.Items
     /// <see cref="Changed"/> est levé (nouveau solde) uniquement quand le solde change.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class PlayerWallet : MonoBehaviour
+    public sealed class PlayerWallet : MonoBehaviour, ISaveable
     {
         [SerializeField, Tooltip("Argent de départ ; vide = aucun.")]
         EconomyConfig economy;
@@ -43,6 +44,10 @@ namespace Harmont.Items
 
         /// <summary>Fixe le solde (au moins 0) : reprise à un point de contrôle.</summary>
         public void Restore(int balance) => SetBalance(Mathf.Max(0, balance));
+
+        void ISaveable.SaveTo(SaveData data) => data.money = Balance;
+
+        void ISaveable.LoadFrom(SaveData data, ISaveAssets assets) => Restore(data.money);
 
         void SetBalance(int value)
         {

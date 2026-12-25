@@ -82,18 +82,24 @@ namespace Harmont.Save
         }
 
         /// <summary>Lit un emplacement sans le charger ; faux s'il est vide, ou illisible (signalé en erreur).</summary>
-        public bool TryRead(int slot, out SaveData data)
+        public bool TryRead(int slot, out SaveData data) => TryRead(slot, out data, out _);
+
+        /// <summary>Comme <see cref="TryRead(int, out SaveData)"/>, avec la raison d'un refus.</summary>
+        public bool TryRead(int slot, out SaveData data, out SaveProblem problem)
         {
             data = null;
+            problem = SaveProblem.Missing;
             string path = PathOf(slot);
             if (!File.Exists(path)) return false;
             try
             {
                 data = SaveData.FromJson(File.ReadAllText(path));
+                problem = SaveProblem.None;
                 return true;
             }
-            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is SaveFormatException or IOException or UnauthorizedAccessException)
             {
+                problem = e is SaveFormatException refused ? refused.Problem : SaveProblem.Inaccessible;
                 Debug.LogError($"[Save] Lecture de {path} impossible : {e.Message}", this);
                 return false;
             }

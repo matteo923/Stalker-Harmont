@@ -81,7 +81,7 @@ namespace Harmont.Tests
         [Test]
         public void Json_RoundTrip_IsIdentical_Empty()
         {
-            string json = new SaveData().ToJson();
+            string json = new SaveData { scene = "Assets/A.unity" }.ToJson();
             Assert.AreEqual(json, SaveData.FromJson(json).ToJson());
         }
 
@@ -90,7 +90,7 @@ namespace Harmont.Tests
         [TestCase("{}")]
         [TestCase("{\"version\":999}")]
         public void FromJson_RefusesUnreadableOrUnknownVersion(string json) =>
-            Assert.Throws<FormatException>(() => SaveData.FromJson(json));
+            Assert.Throws<SaveFormatException>(() => SaveData.FromJson(json));
 
         [Test]
         public void Systems_RoundTrip_IntoFreshOnes_IsIdentical()
@@ -162,7 +162,7 @@ namespace Harmont.Tests
 
         static string SaveAll(GameObject player, MoralManager moral)
         {
-            var data = new SaveData();
+            var data = new SaveData { scene = "Assets/A.unity" }; // relevée par le WorldState, absent ici
             foreach (ISaveable system in Systems(player, moral)) system.SaveTo(data);
             return data.ToJson();
         }

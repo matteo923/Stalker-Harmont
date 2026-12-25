@@ -72,6 +72,10 @@ namespace Harmont.UI
         [SerializeField] string unknownDateText = "Date inconnue";
         [SerializeField] string emptyText = "Vide";
         [SerializeField] string unreadableText = "Sauvegarde illisible";
+        [SerializeField] string incompleteText = "Sauvegarde incomplète";
+        [SerializeField] string tooOldText = "Sauvegarde d'une version trop ancienne";
+        [SerializeField] string tooRecentText = "Sauvegarde d'une version plus récente";
+        [SerializeField] string inaccessibleText = "Fichier inaccessible";
         [SerializeField] string confirmOverwriteFormat = "Écraser la sauvegarde de l'emplacement {0} ?";
         [SerializeField] string confirmLoadFormat = "Charger l'emplacement {0} ?\nLa partie en cours sera perdue.";
         [SerializeField] string savedFormat = "Partie sauvegardée (emplacement {0})";
@@ -238,8 +242,8 @@ namespace Harmont.UI
 
         void ShowSlot(int slot)
         {
-            bool readable = _manager.TryRead(slot, out SaveData data);
-            string details = readable ? Describe(data) : _manager.HasSave(slot) ? unreadableText : emptyText;
+            bool readable = _manager.TryRead(slot, out SaveData data, out SaveProblem problem);
+            string details = readable ? Describe(data) : Describe(problem);
             rows[slot].label.text = string.Format(slotFormat, slot + 1, details);
             rows[slot].loadButton.interactable = readable;
             rows[slot].loadButton.GetComponentInChildren<Text>().color = readable ? Color.white : dimTextColor;
@@ -255,11 +259,23 @@ namespace Harmont.UI
                 string.Format(durationFormat, (int)played.TotalHours, played.Minutes));
         }
 
+        string Describe(SaveProblem problem) => problem switch
+        {
+            SaveProblem.Missing => emptyText,
+            SaveProblem.Incomplete => incompleteText,
+            SaveProblem.TooOld => tooOldText,
+            SaveProblem.TooRecent => tooRecentText,
+            SaveProblem.Inaccessible => inaccessibleText,
+            _ => unreadableText,
+        };
+
         string PlaceOf(string scene)
         {
             foreach (ScenePlace entry in places)
                 if (entry.scene == scene && entry.place != null) return entry.place.DisplayName;
-            return System.IO.Path.GetFileNameWithoutExtension(scene);
+            // Sans System.IO.Path, qui refuse certains caractères : un fichier abîmé peut contenir n'importe quoi.
+            string file = scene.Substring(scene.LastIndexOf('/') + 1);
+            return file.EndsWith(".unity", StringComparison.Ordinal) ? file.Substring(0, file.Length - ".unity".Length) : file;
         }
 
         /// <summary>Navigation en grille ; un Charger indisponible est sauté au profit du Sauvegarder de sa ligne.</summary>

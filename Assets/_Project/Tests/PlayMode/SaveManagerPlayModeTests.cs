@@ -183,6 +183,31 @@ namespace Harmont.Tests
             Assert.AreSame(player, Player);
         }
 
+        /// <summary>Champs secondaires absents, pose de cadavre comprise : la partie se charge quand même.</summary>
+        [UnityTest]
+        public IEnumerator Load_WithoutSecondaryFields_StillWorks()
+        {
+            Npc().TakeDamage(new DamageInfo(1000f, DamageType.Physical));
+            Player.GetComponent<PlayerWallet>().Restore(50);
+            yield return null;
+            Assert.IsTrue(Manager().Save(0));
+            string json = File.ReadAllText(PathOf(0));
+            string poor = json;
+            foreach (string field in new[] { "inventory", "quests", "notes", "flags", "seen", "bonePositions", "boneRotations" })
+            {
+                string before = poor;
+                poor = Regex.Replace(poor, $"\"{field}\":\\[[^\\]]*\\],", "");
+                Assert.AreNotEqual(before, poor, field);
+            }
+            File.WriteAllText(PathOf(0), poor);
+
+            Assert.IsTrue(Manager().Load(0));
+            yield return WaitForLoad();
+            Assert.IsTrue(Npc().IsDead);
+            Assert.AreEqual(50, Player.GetComponent<PlayerWallet>().Balance);
+            Assert.AreEqual(0, Player.GetComponent<InventoryManager>().Stacks.Count);
+        }
+
 #if UNITY_EDITOR
         /// <summary>Quête et note absentes du catalogue du joueur seraient perdues au chargement.</summary>
         [Test]

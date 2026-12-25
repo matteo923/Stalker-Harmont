@@ -11,7 +11,8 @@ namespace Harmont.Save
     /// <summary>
     /// Contenu d'une sauvegarde, écrit en JSON par JsonUtility : champs publics, ni dictionnaire ni valeur nulle
     /// (liste vide ou texte vide à la place). Les assets y figurent par identifiant (<see cref="ISaveAssets"/>).
-    /// Tout changement incompatible de ces champs augmente <see cref="CurrentVersion"/>.
+    /// Tout changement incompatible de ces champs augmente <see cref="CurrentVersion"/> et ajoute
+    /// une conversion à <see cref="SaveMigrator"/>.
     /// </summary>
     [Serializable]
     public sealed class SaveData
@@ -45,23 +46,9 @@ namespace Harmont.Save
 
         public string ToJson(bool prettyPrint = false) => JsonUtility.ToJson(this, prettyPrint);
 
-        /// <summary>Relit une sauvegarde.</summary>
-        /// <exception cref="FormatException">Texte illisible, sans version, ou écrit par une version plus récente du jeu.</exception>
-        public static SaveData FromJson(string json)
-        {
-            var data = new SaveData { version = 0 }; // reste à 0 si le texte n'en donne pas
-            try
-            {
-                JsonUtility.FromJsonOverwrite(json, data);
-            }
-            catch (ArgumentException e)
-            {
-                throw new FormatException("Sauvegarde illisible.", e);
-            }
-            if (data.version < 1 || data.version > CurrentVersion)
-                throw new FormatException($"Version de sauvegarde non prise en charge : {data.version} (actuelle : {CurrentVersion}).");
-            return data;
-        }
+        /// <summary>Relit une sauvegarde, convertie et réparée au besoin par <see cref="SaveMigrator"/>.</summary>
+        /// <exception cref="SaveFormatException">Sauvegarde impossible à charger.</exception>
+        public static SaveData FromJson(string json) => SaveMigrator.Read(json);
     }
 
     /// <summary>Pile d'un inventaire (joueur ou conteneur).</summary>

@@ -216,6 +216,49 @@ namespace Harmont.Tests
             Assert.AreEqual(GameState.Playing, State.Current);
         }
 
+        /// <summary>Trois fichiers cassés : chaque emplacement dit pourquoi, aucun ne se charge, la partie continue.</summary>
+        [UnityTest]
+        public IEnumerator BrokenFiles_AreExplained_AndNeverLoaded()
+        {
+            var manager = Player.GetComponent<SaveManager>();
+            Assert.IsTrue(manager.Save(0));
+            string json = File.ReadAllText(Path.Combine(_folder, "save_1.json"));
+            string withoutHealth = Regex.Replace(json, "\"health\":[^,]*,", "");
+            string old = json.Replace("\"version\":1,", "\"version\":0,");
+            Assert.AreNotEqual(json, withoutHealth);
+            Assert.AreNotEqual(json, old);
+            File.WriteAllText(Path.Combine(_folder, "save_1.json"), json.Substring(0, json.Length / 2));
+            File.WriteAllText(Path.Combine(_folder, "save_2.json"), withoutHealth);
+            File.WriteAllText(Path.Combine(_folder, "save_3.json"), old);
+
+            PlayerHealth player = Player;
+            SaveSlotUI ui = Window();
+            ExpectReadErrors();
+            Radio().Interact(player.gameObject);
+            yield return null;
+            StringAssert.Contains("illisible", ui.SlotText(0));
+            StringAssert.Contains("incomplète", ui.SlotText(1));
+            StringAssert.Contains("trop ancienne", ui.SlotText(2));
+
+            ExpectReadErrors();
+            for (int slot = 0; slot < SaveManager.SlotCount; slot++)
+            {
+                Assert.IsFalse(ui.LoadButton(slot).interactable, $"Emplacement {slot} chargeable.");
+                Assert.IsFalse(manager.Load(slot), $"Emplacement {slot} chargé.");
+            }
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning);
+            ui.Close();
+            yield return null;
+            Assert.AreSame(player, Player);
+            Assert.AreEqual(GameState.Playing, State.Current);
+
+            static void ExpectReadErrors()
+            {
+                for (int slot = 0; slot < SaveManager.SlotCount; slot++)
+                    LogAssert.Expect(LogType.Error, new Regex(@"^\[Save\] Lecture de "));
+            }
+        }
+
         static GameStateController State => Object.FindAnyObjectByType<GameStateController>();
 
         static SaveSlotUI Window()

@@ -307,7 +307,9 @@ namespace Harmont.Combat
 
         void SetPose(Vector3[] positions, Quaternion[] rotations)
         {
-            for (int i = 0; i < skeleton.Length; i++)
+            // Une pose relue d'une sauvegarde peut être plus courte que le squelette : les autres os ne bougent pas.
+            int count = Mathf.Min(skeleton.Length, positions.Length, rotations.Length);
+            for (int i = 0; i < count; i++)
                 skeleton[i].SetLocalPositionAndRotation(positions[i], rotations[i]);
         }
 

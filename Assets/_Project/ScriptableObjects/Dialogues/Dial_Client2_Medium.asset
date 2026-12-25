@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Client2_Medium
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Ouvrier au casque
+  lines:
+  - id: accueil
+    text: Dix heures debout, et le casque me gratte. Tu bois quelque chose ?
+    choices:
+    - text: "Tu travailles o\xF9 ?"
+      nextLineId: travail
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Non, merci.
+      nextLineId: 
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: travail
+    text: "L\xE0 o\xF9 \xE7a s'\xE9croule. Il y a de quoi faire."
+    choices: []

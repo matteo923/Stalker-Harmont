@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Client3_High
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: "Femme \xE0 l'\xE9charpe"
+  lines:
+  - id: accueil
+    text: "Tu as une t\xEAte honn\xEAte. Je sors souvent, tu sais. Je vois des choses."
+    choices:
+    - text: Les Vautours ?
+      nextLineId: vautours
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: "Des bless\xE9s ?"
+      nextLineId: blesses
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je te laisse.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: vautours
+    text: "\xC9teins ta lampe avant les ruelles. Allum\xE9e, ils te rep\xE8rent aussit\xF4t. Dans le noir, tu as le temps de passer."
+    choices:
+    - text: "Et les bless\xE9s ?"
+      nextLineId: blesses
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: "C'est not\xE9."
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: blesses
+    text: Il y en a qui demandent de l'aide. Une conserve ou une trousse leur suffit. Ils n'oublient pas de remercier.
+    choices:
+    - text: Et les Vautours ?
+      nextLineId: vautours
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: "C'est not\xE9."
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: Va. Et si on te demande, je ne t'ai rien dit.
+    choices: []

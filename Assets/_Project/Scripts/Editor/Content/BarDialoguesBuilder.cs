@@ -132,5 +132,128 @@ namespace Harmont.Editor
                 QuestBuilderUtil.Line("depart", "Je ne bouge pas d'ici. Si tu repasses, je serai là."),
             };
         });
+
+        /// <summary>Dialogues d'un client selon la morale du joueur (<see cref="BarPatronNPC"/>).</summary>
+        public readonly struct PatronDialogues
+        {
+            public readonly DialogueData high, medium, low;
+
+            public PatronDialogues(DialogueData high, DialogueData medium, DialogueData low)
+            {
+                this.high = high;
+                this.medium = medium;
+                this.low = low;
+            }
+
+            public bool IsComplete => high != null && medium != null && low != null;
+        }
+
+        /// <summary>
+        /// Les trois clients (SK_Civil_Client1 à 3). Morale haute : rumeurs utiles, vraies en jeu ; moyenne : banalités ;
+        /// basse : méfiance, ou silence hostile (l'ouvrier).
+        /// </summary>
+        public static PatronDialogues[] SaveClients() => new[] { SaveClient1(), SaveClient2(), SaveClient3() };
+
+        /// <summary>Vieux barbu à chapka : les Visiteurs.</summary>
+        static PatronDialogues SaveClient1() => SavePatron("Client1", "Vieil habitué",
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Assieds-toi. On m'a parlé de toi, en bien. C'est rare. Tu veux un conseil de vieux ?",
+                    QuestBuilderUtil.Choice("Sur les Visiteurs ?", "silence"),
+                    QuestBuilderUtil.Choice("Comment les repousser ?", "eclat"),
+                    QuestBuilderUtil.Choice("Une autre fois.", "depart")),
+                QuestBuilderUtil.Line("silence", "Écoute la rue. Quand les bruits s'éteignent sans raison, il y en a un tout près. Ne cours pas vers le silence.",
+                    QuestBuilderUtil.Choice("Et s'il approche ?", "eclat"),
+                    QuestBuilderUtil.Choice("Merci, l'ancien.", "depart")),
+                QuestBuilderUtil.Line("eclat", "Un Éclat. Ça se ramasse près des cheveux d'ange. Trois fois, il les repousse. Compte bien.",
+                    QuestBuilderUtil.Choice("À quoi je les reconnais ?", "silence"),
+                    QuestBuilderUtil.Choice("Merci, l'ancien.", "depart")),
+                QuestBuilderUtil.Line("depart", "Reviens entier. J'aime bien les visages connus."),
+            },
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Il fait froid. Il faisait déjà froid hier.",
+                    QuestBuilderUtil.Choice("Et demain ?", "demain"),
+                    QuestBuilderUtil.Choice("Bonne soirée.", null)),
+                QuestBuilderUtil.Line("demain", "Froid. On s'y fait. On se fait à tout."),
+            },
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Je sais ce qu'on raconte sur toi. Cette chaise est prise.",
+                    QuestBuilderUtil.Choice("Il n'y a personne.", "personne"),
+                    QuestBuilderUtil.Choice("Je m'en vais.", null)),
+                QuestBuilderUtil.Line("personne", "Elle est prise quand même."),
+            });
+
+        /// <summary>Ouvrier au casque jaune : les anomalies.</summary>
+        static PatronDialogues SaveClient2() => SavePatron("Client2", "Ouvrier au casque",
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Hé, c'est toi qui aides les gens, dehors ? Alors écoute, ça peut te servir.",
+                    QuestBuilderUtil.Choice("Le champ ?", "gravier"),
+                    QuestBuilderUtil.Choice("La gelée ?", "gelee"),
+                    QuestBuilderUtil.Choice("Pas maintenant.", "depart")),
+                QuestBuilderUtil.Line("gravier", "Regarde le sol. Du gravier aplati en rond, bien net : n'y mets pas le pied. Ça t'écrase en un rien de temps.",
+                    QuestBuilderUtil.Choice("Et la gelée ?", "gelee"),
+                    QuestBuilderUtil.Choice("Et les artefacts ?", "artefacts"),
+                    QuestBuilderUtil.Choice("Je retiens.", "depart")),
+                QuestBuilderUtil.Line("gelee", "Elle brûle encore quand tu en es sorti. Garde un bandage à portée : ça arrête tout de suite.",
+                    QuestBuilderUtil.Choice("Et le champ ?", "gravier"),
+                    QuestBuilderUtil.Choice("Et les artefacts ?", "artefacts"),
+                    QuestBuilderUtil.Choice("Je retiens.", "depart")),
+                QuestBuilderUtil.Line("artefacts", "Au bord des anomalies, jamais au milieu. Si tu dois entrer pour l'attraper, tu t'y prends mal.",
+                    QuestBuilderUtil.Choice("Je retiens.", "depart")),
+                QuestBuilderUtil.Line("depart", "Fais attention à toi. Des comme toi, on n'en a pas de rechange."),
+            },
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Dix heures debout, et le casque me gratte. Tu bois quelque chose ?",
+                    QuestBuilderUtil.Choice("Tu travailles où ?", "travail"),
+                    QuestBuilderUtil.Choice("Non, merci.", null)),
+                QuestBuilderUtil.Line("travail", "Là où ça s'écroule. Il y a de quoi faire."),
+            },
+            new[] { QuestBuilderUtil.Line("accueil", "...") });
+
+        /// <summary>Femme à l'écharpe turquoise : les Vautours et les blessés.</summary>
+        static PatronDialogues SaveClient3() => SavePatron("Client3", "Femme à l'écharpe",
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Tu as une tête honnête. Je sors souvent, tu sais. Je vois des choses.",
+                    QuestBuilderUtil.Choice("Les Vautours ?", "vautours"),
+                    QuestBuilderUtil.Choice("Des blessés ?", "blesses"),
+                    QuestBuilderUtil.Choice("Je te laisse.", "depart")),
+                QuestBuilderUtil.Line("vautours", "Éteins ta lampe avant les ruelles. Allumée, ils te repèrent aussitôt. Dans le noir, tu as le temps de passer.",
+                    QuestBuilderUtil.Choice("Et les blessés ?", "blesses"),
+                    QuestBuilderUtil.Choice("C'est noté.", "depart")),
+                QuestBuilderUtil.Line("blesses", "Il y en a qui demandent de l'aide. Une conserve ou une trousse leur suffit. Ils n'oublient pas de remercier.",
+                    QuestBuilderUtil.Choice("Et les Vautours ?", "vautours"),
+                    QuestBuilderUtil.Choice("C'est noté.", "depart")),
+                QuestBuilderUtil.Line("depart", "Va. Et si on te demande, je ne t'ai rien dit."),
+            },
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Jolie écharpe, hein ? Elle vient d'avant.",
+                    QuestBuilderUtil.Choice("Avant quoi ?", "avant"),
+                    QuestBuilderUtil.Choice("Très jolie.", null)),
+                QuestBuilderUtil.Line("avant", "Avant. Tout le monde ici dit « avant ». Personne ne finit la phrase."),
+            },
+            new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Garde tes mains où je peux les voir.",
+                    QuestBuilderUtil.Choice("Je veux juste parler.", "parler"),
+                    QuestBuilderUtil.Choice("Je m'en vais.", null)),
+                QuestBuilderUtil.Line("parler", "Les autres aussi voulaient parler. Recule."),
+            });
+
+        static PatronDialogues SavePatron(string id, string speakerName, DialogueLine[] high, DialogueLine[] medium, DialogueLine[] low)
+        {
+            DialogueData Save(string moral, DialogueLine[] lines) =>
+                QuestBuilderUtil.SaveDialogue($"{QuestBuilderUtil.DialogueFolder}/Dial_{id}_{moral}.asset", dialogue =>
+                {
+                    dialogue.speakerName = speakerName;
+                    dialogue.lines = lines;
+                });
+            return new PatronDialogues(Save("High", high), Save("Medium", medium), Save("Low", low));
+        }
     }
 }

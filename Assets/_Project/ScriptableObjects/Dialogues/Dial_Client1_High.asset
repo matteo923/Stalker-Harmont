@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Client1_High
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: "Vieil habitu\xE9"
+  lines:
+  - id: accueil
+    text: "Assieds-toi. On m'a parl\xE9 de toi, en bien. C'est rare. Tu veux un conseil de vieux ?"
+    choices:
+    - text: Sur les Visiteurs ?
+      nextLineId: silence
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Comment les repousser ?
+      nextLineId: eclat
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Une autre fois.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: silence
+    text: "\xC9coute la rue. Quand les bruits s'\xE9teignent sans raison, il y en a un tout pr\xE8s. Ne cours pas vers le silence."
+    choices:
+    - text: Et s'il approche ?
+      nextLineId: eclat
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Merci, l'ancien.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: eclat
+    text: "Un \xC9clat. \xC7a se ramasse pr\xE8s des cheveux d'ange. Trois fois, il les repousse. Compte bien."
+    choices:
+    - text: "\xC0 quoi je les reconnais ?"
+      nextLineId: silence
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Merci, l'ancien.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: Reviens entier. J'aime bien les visages connus.
+    choices: []

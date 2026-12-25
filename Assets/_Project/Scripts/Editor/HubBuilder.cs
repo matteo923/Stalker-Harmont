@@ -26,7 +26,8 @@ namespace Harmont.Editor
     /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence), Tomas à la sienne
-    /// (Dial_Tomas). Réexécutable.
+    /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
+    /// (BarPatronNPC). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -54,6 +55,9 @@ namespace Harmont.Editor
         const string TomasName = "Tomas";
         const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
         const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
+        const string ClientModelFormat = "Assets/_Project/Art/Models/Characters/SK_Civil_Client{0}.fbx";
+        const string CounterPatronSpawnId = "Spawn_Patron_Counter";
+        static readonly string[] ClientSpawns = { TableSpawnName(1), CounterPatronSpawnId, TableSpawnName(4) };
 
         // Objets du modèle (gen_bar.py).
         const string RoomPart = "SM_Bar_Interior";
@@ -160,6 +164,7 @@ namespace Harmont.Editor
                     BarDialoguesBuilder.SaveFence())) return;
             if (!BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
                     BarDialoguesBuilder.SaveTomas())) return;
+            if (!BuildClients(spawns)) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
@@ -465,7 +470,7 @@ namespace Harmont.Editor
             float openSide = Mathf.Sign(-counter.center.x);
             var atCounter = new Vector3(counter.center.x + openSide * (counter.extents.x - 0.7f), 0f,
                 counter.center.z + roomSide * CounterPatronOffset);
-            Add("Spawn_Patron_Counter", atCounter, atCounter - Vector3.forward * roomSide);
+            Add(CounterPatronSpawnId, atCounter, atCounter - Vector3.forward * roomSide);
 
             for (int i = 1; i <= TableCount; i++)
             {
@@ -475,8 +480,8 @@ namespace Harmont.Editor
             return spawns;
         }
 
-        /// <summary>Habitué debout à son point d'apparition, au repos (AC_Player), qui ouvre son dialogue.</summary>
-        static bool BuildPatron(string name, string modelPath, Transform spawn, DialogueData dialogue)
+        /// <summary>Habitué debout à son point d'apparition, au repos (AC_Player), qui ouvre son dialogue ; null si incomplet.</summary>
+        static GameObject BuildPatron(string name, string modelPath, Transform spawn, DialogueData dialogue)
         {
             int layer = LayerMask.NameToLayer(NpcLayer);
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
@@ -486,7 +491,7 @@ namespace Harmont.Editor
             {
                 Debug.LogError(LogPrefix + $"{name} : layer {NpcLayer} (Setup Project), {modelPath} (gen_stalker.py), "
                     + $"{AnimatorBuilder.ControllerPath} (Build Animator) ou dialogue manquant.");
-                return false;
+                return null;
             }
 
             var root = new GameObject(name);
@@ -506,6 +511,23 @@ namespace Harmont.Editor
             animator.applyRootMotion = false;
 
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+            return root;
+        }
+
+        /// <summary>Client1 à Client3, chacun avec un dialogue par état moral (BarPatronNPC).</summary>
+        static bool BuildClients(List<Transform> spawns)
+        {
+            BarDialoguesBuilder.PatronDialogues[] clients = BarDialoguesBuilder.SaveClients();
+            for (int i = 0; i < clients.Length; i++)
+            {
+                BarDialoguesBuilder.PatronDialogues dialogues = clients[i];
+                if (!dialogues.IsComplete) return false; // erreur déjà signalée par SaveDialogue
+                string spawnName = ClientSpawns[i];
+                GameObject client = BuildPatron($"Client{i + 1}", string.Format(ClientModelFormat, i + 1),
+                    spawns.Find(s => s.name == spawnName), dialogues.medium);
+                if (client == null) return false;
+                client.AddComponent<BarPatronNPC>().Setup(dialogues.high, dialogues.medium, dialogues.low);
+            }
             return true;
         }
 

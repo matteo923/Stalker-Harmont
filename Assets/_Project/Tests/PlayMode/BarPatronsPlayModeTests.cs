@@ -4,11 +4,14 @@ using Harmont.Core;
 using Harmont.Dialogue;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
 #endif
@@ -17,8 +20,9 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Habitués de Hub_BarBorscht : le Barman, visé par-dessus le comptoir, ouvre Dial_Barman ; le Receleur et
-    /// Tomas, abordés depuis l'allée, ouvrent Dial_Fence et Dial_Tomas. Chaque choix de chaque réplique est pris dans la fenêtre et mène à sa
-    /// réplique ou à la fin, sans impasse.
+    /// Tomas, abordés depuis l'allée, ouvrent Dial_Fence et Dial_Tomas. Les trois clients
+    /// répondent selon la morale, réglée au curseur de l'overlay F1. Chaque choix de chaque réplique est pris dans
+    /// la fenêtre et mène à sa réplique ou à la fin, sans impasse.
     /// </summary>
     public sealed class BarPatronsPlayModeTests
     {
@@ -26,6 +30,8 @@ namespace Harmont.Tests
         const float CounterDistance = 1.8f; // du Barman au joueur accoudé côté salle
         const float BetweenStools = -0.2f; // le tabouret voisin empêche de se tenir juste en face
         const float AisleDistance = -1.5f; // les attablés font face à leur table : le joueur arrive dans son dos
+        const float CounterPatronDistance = -0.9f; // client du comptoir : abordé de biais, un attablé est juste derrière lui
+        const float CounterPatronSide = 0.8f;
         const int AimSteps = 4;
 
         [UnitySetUp]
@@ -95,6 +101,37 @@ namespace Harmont.Tests
             Assert.IsTrue(System.Array.Exists(dialogue.lines, l => l.text.Contains("Léna")), "Léna n'est jamais nommée.");
         }
 
+        [UnityTest]
+        public IEnumerator Client_AnswersFollowMoral_SetInF1Overlay([Values("Client1", "Client2", "Client3")] string client)
+        {
+            DialogueNPC npc = FindNpc(client);
+            bool atCounter = client == "Client2";
+            yield return Approach(npc, atCounter ? CounterPatronDistance : AisleDistance, atCounter ? CounterPatronSide : 0f);
+
+            var overlay = Object.FindAnyObjectByType<DebugOverlay>();
+            Assert.IsNotNull(overlay, "Overlay de debug absent du HUD.");
+            var slider = overlay.GetComponentInChildren<Slider>(true);
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F1));
+                yield return null;
+                yield return null;
+                Assert.IsTrue(slider.gameObject.activeInHierarchy, "F1 n'ouvre pas le curseur de morale.");
+
+                slider.value = slider.maxValue;
+                yield return PlayEveryChoice(npc, $"Dial_{client}_High", 3, 6);
+                slider.value = 50f;
+                yield return PlayEveryChoice(npc, $"Dial_{client}_Medium", 2, 3);
+                slider.value = slider.minValue;
+                yield return PlayEveryChoice(npc, $"Dial_{client}_Low", 1, 3);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
         static DialogueNPC FindNpc(string name)
         {
             var go = GameObject.Find(name);
@@ -102,14 +139,17 @@ namespace Harmont.Tests
             return go.GetComponent<DialogueNPC>();
         }
 
-        /// <summary>
-        /// Place le joueur à <paramref name="distance"/> devant le PNJ (négatif : derrière), le vise, puis prend
-        /// chaque choix de chaque réplique.
-        /// </summary>
         static IEnumerator TalkThrough(string npcName, string dialogueName, float distance, float side, int minLines, int maxLines)
         {
-            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
             DialogueNPC npc = FindNpc(npcName);
+            yield return Approach(npc, distance, side);
+            yield return PlayEveryChoice(npc, dialogueName, minLines, maxLines);
+        }
+
+        /// <summary>Place le joueur à <paramref name="distance"/> devant le PNJ (négatif : derrière) et le vise.</summary>
+        static IEnumerator Approach(DialogueNPC npc, float distance, float side)
+        {
+            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
             Transform body = npc.transform;
             var controller = player.GetComponent<CharacterController>();
             controller.enabled = false;
@@ -130,9 +170,14 @@ namespace Harmont.Tests
             }
             Vector3 drift = player.transform.position - position;
             drift.y = 0f;
-            Assert.Less(drift.magnitude, 0.1f, $"Le joueur doit tenir devant {npcName}.");
-            Assert.AreSame(npc, player.GetComponent<PlayerInteractor>().Current, $"{npcName} non visé.");
+            Assert.Less(drift.magnitude, 0.1f, $"Le joueur doit tenir devant {npc.name}.");
+            Assert.AreSame(npc, player.GetComponent<PlayerInteractor>().Current, $"{npc.name} non visé.");
+        }
 
+        /// <summary>Le PNJ ouvre ce dialogue ; chaque choix de chaque réplique y est pris.</summary>
+        static IEnumerator PlayEveryChoice(DialogueNPC npc, string dialogueName, int minLines, int maxLines)
+        {
+            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
             var manager = Object.FindAnyObjectByType<DialogueManager>();
             DialogueData dialogue = npc.SelectDialogue(player);
             Assert.AreEqual(dialogueName, dialogue.name);

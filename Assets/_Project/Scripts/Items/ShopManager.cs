@@ -31,7 +31,7 @@ namespace Harmont.Items
 
         int[] _stock;
 
-        /// <summary>Levé après chaque achat ou vente réussi.</summary>
+        /// <summary>Levé après chaque achat ou vente réussi, et quand le stock est restauré.</summary>
         public event Action Changed;
 
         public ShopData Data => data;
@@ -110,6 +110,22 @@ namespace Harmont.Items
             customer.GetComponent<PlayerWallet>().Add((int)Math.Min(gain, int.MaxValue));
             Changed?.Invoke();
             return ShopResult.Success;
+        }
+
+        /// <summary>Copie du stock restant, article par article (point de contrôle, WorldState).</summary>
+        public int[] CaptureStock()
+        {
+            EnsureStock();
+            return (int[])_stock.Clone();
+        }
+
+        /// <summary>Rétablit un stock relevé par <see cref="CaptureStock"/> ; un article ajouté depuis garde le sien.</summary>
+        public void RestoreStock(int[] stock)
+        {
+            if (stock == null) return;
+            EnsureStock();
+            Array.Copy(stock, _stock, Math.Min(stock.Length, _stock.Length));
+            Changed?.Invoke();
         }
 
         void EnsureStock()

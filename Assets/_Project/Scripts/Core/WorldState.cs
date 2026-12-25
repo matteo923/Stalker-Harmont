@@ -9,7 +9,8 @@ using UnityEngine.SceneManagement;
 namespace Harmont.Core
 {
     /// <summary>
-    /// Mémoire du monde, par scène : objets ramassés, contenu des conteneurs, portes, PNJ morts et artefacts pris.
+    /// Mémoire du monde, par scène : objets ramassés, contenu des conteneurs, portes, PNJ morts, artefacts pris
+    /// et stock des boutiques.
     /// Le <see cref="SceneTransitionManager"/> relève la scène quittée (<see cref="Capture"/>) et rétablit la scène
     /// retrouvée (<see cref="Restore"/>). L'état est lu sur les objets au moment du départ : une reprise au point de
     /// contrôle, qui rend un artefact ou un contenu, est donc prise en compte. Seuls comptent les objets qui portent un
@@ -32,6 +33,7 @@ namespace Harmont.Core
             public DoorState? door;
             public CorpseState corpse;
             public ArtifactSpawnerState artifacts;
+            public int[] shopStock;
         }
 
         static readonly Dictionary<string, SceneRecord> Scenes = new();
@@ -86,6 +88,7 @@ namespace Harmont.Core
             if (identity.TryGetComponent(out Door door)) state.door = door.CaptureState();
             if (identity.TryGetComponent(out NPCDeath death)) state.corpse = death.CaptureCorpse();
             if (identity.TryGetComponent(out ArtifactSpawner spawner)) state.artifacts = spawner.CaptureState();
+            if (identity.TryGetComponent(out ShopManager shop)) state.shopStock = shop.CaptureStock();
             return state;
         }
 
@@ -96,6 +99,7 @@ namespace Harmont.Core
                 container.Inventory.RestoreSnapshot(state.contents);
             if (state.artifacts != null && identity.TryGetComponent(out ArtifactSpawner spawner))
                 spawner.RestoreState(state.artifacts);
+            if (state.shopStock != null && identity.TryGetComponent(out ShopManager shop)) shop.RestoreStock(state.shopStock);
             if (!identity.gameObject.activeInHierarchy) return; // porte et PNJ pas encore éveillés
             if (state.door.HasValue && identity.TryGetComponent(out Door door)) door.RestoreState(state.door.Value);
             if (state.corpse != null && identity.TryGetComponent(out NPCDeath death)) death.RestoreCorpse(state.corpse);

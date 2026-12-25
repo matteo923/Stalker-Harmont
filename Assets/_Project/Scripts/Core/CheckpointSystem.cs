@@ -13,7 +13,7 @@ namespace Harmont.Core
     /// <summary>
     /// Points de contrôle : enregistre position, orientation, PV, boulons, inventaire et argent du joueur, l'artefact porté
     /// et les charges des répulsifs, ainsi que le contenu de chaque LootContainer et les artefacts déjà pris de chaque
-    /// ArtifactSpawner de la scène, ainsi que le score et l'historique de la morale (MoralManager),
+    /// ArtifactSpawner et le stock de chaque ShopManager de la scène, ainsi que le score et l'historique de la morale (MoralManager),
     /// les drapeaux de dialogue (DialogueFlags), l'avancement des quêtes (QuestManager) et les notes lues (NoteArchive)
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested,
     /// restaure cet état et repasse en Playing.
@@ -45,6 +45,7 @@ namespace Harmont.Core
         ArtifactData _worn;
         Dictionary<ArtifactData, int> _charges;
         readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
+        readonly Dictionary<ShopManager, int[]> _shopStocks = new();
         MoralSnapshot _moral;
         string[] _flags = Array.Empty<string>();
         QuestSnapshot _quests;
@@ -103,6 +104,7 @@ namespace Harmont.Core
             Last = null;
             _containers.Clear();
             _artifactsTaken.Clear();
+            _shopStocks.Clear();
         }
 
         /// <summary>Enregistre le point de départ de la scène, si aucun point n'a déjà été atteint.</summary>
@@ -133,6 +135,8 @@ namespace Harmont.Core
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);
             foreach (var pair in _artifactsTaken)
                 if (pair.Key != null) pair.Key.RestoreTaken(pair.Value);
+            foreach (var pair in _shopStocks)
+                if (pair.Key != null) pair.Key.RestoreStock(pair.Value);
             // Après l'inventaire : l'artefact porté doit y être.
             if (Equip != null)
             {
@@ -171,6 +175,9 @@ namespace Harmont.Core
             _artifactsTaken.Clear();
             foreach (var spawner in FindObjectsByType<ArtifactSpawner>(FindObjectsInactive.Include))
                 _artifactsTaken[spawner] = spawner.CaptureTaken();
+            _shopStocks.Clear();
+            foreach (var shop in FindObjectsByType<ShopManager>(FindObjectsInactive.Include))
+                _shopStocks[shop] = shop.CaptureStock();
             _worn = Equip != null ? Equip.Worn : null;
             _charges = Repulsor != null ? Repulsor.CaptureCharges() : null;
             _moral = MoralManager.Instance != null ? MoralManager.Instance.CaptureSnapshot() : null;

@@ -11,6 +11,7 @@ namespace Harmont.Editor
     public static class BarDialoguesBuilder
     {
         public const string BarmanPath = QuestBuilderUtil.DialogueFolder + "/Dial_Barman.asset";
+        public const string FencePath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence.asset";
 
         /// <summary>Accueil, nouvelles de la Zone et rumeur sur les Visiteurs ; chaque sujet ramène au comptoir.</summary>
         public static DialogueData SaveBarman() => QuestBuilderUtil.SaveDialogue(BarmanPath, dialogue =>
@@ -54,6 +55,44 @@ namespace Harmont.Editor
         {
             QuestBuilderUtil.Choice("Quoi de neuf dans la Zone ?", "nouvelles"),
             QuestBuilderUtil.Choice("Et les Visiteurs ?", "visiteurs"),
+            QuestBuilderUtil.Choice("Rien. Je repars.", "depart"),
+        };
+
+        /// <summary>
+        /// Présentation et deux services. Réponses provisoires : « commerce » en attendant le troc (Sprint 16),
+        /// « contrat » en attendant les contrats (Sprint 17).
+        /// </summary>
+        public static DialogueData SaveFence() => QuestBuilderUtil.SaveDialogue(FencePath, dialogue =>
+        {
+            dialogue.speakerName = "Le Receleur";
+            dialogue.lines = new[]
+            {
+                QuestBuilderUtil.Line("accueil", "Doucement. On ne surprend pas un homme à sa table. Tu veux quoi ?", FenceTopics()),
+                QuestBuilderUtil.Line("table", "Autre chose ?", FenceTopics()),
+
+                QuestBuilderUtil.Line("presentation", "Celui qui achète ce que les autres n'osent pas garder. Pas de nom. Ici, on dit le Receleur.",
+                    QuestBuilderUtil.Choice("D'où vient ta marchandise ?", "provenance"),
+                    QuestBuilderUtil.Choice("Autre chose.", "table")),
+                QuestBuilderUtil.Line("provenance", "De gens qui n'en ont plus besoin. Ne pose pas la question deux fois.",
+                    QuestBuilderUtil.Choice("Autre chose.", "table"),
+                    QuestBuilderUtil.Choice("Compris. Je repars.", "depart")),
+
+                QuestBuilderUtil.Line("commerce", "Pas ce soir. Ma marchandise est encore dehors. Garde tes trouvailles et repasse.",
+                    QuestBuilderUtil.Choice("Autre chose.", "table"),
+                    QuestBuilderUtil.Choice("Je repasserai.", "depart")),
+                QuestBuilderUtil.Line("contrat", "Rien pour toi aujourd'hui. Reste en vie, j'aurai bientôt du travail.",
+                    QuestBuilderUtil.Choice("Autre chose.", "table"),
+                    QuestBuilderUtil.Choice("Je repasserai.", "depart")),
+
+                QuestBuilderUtil.Line("depart", "Tu ne m'as pas vu."),
+            };
+        });
+
+        static DialogueChoice[] FenceTopics() => new[]
+        {
+            QuestBuilderUtil.Choice("Tu es qui ?", "presentation"),
+            QuestBuilderUtil.Choice("Commercer", "commerce"),
+            QuestBuilderUtil.Choice("Contrat", "contrat"),
             QuestBuilderUtil.Choice("Rien. Je repars.", "depart"),
         };
     }

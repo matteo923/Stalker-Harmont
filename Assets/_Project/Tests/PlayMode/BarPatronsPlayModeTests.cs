@@ -16,14 +16,16 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Barman de Hub_BarBorscht : visé par-dessus le comptoir, il ouvre Dial_Barman ; chaque choix de chaque réplique
-    /// est pris dans la fenêtre et mène à sa réplique ou à la fin, sans impasse.
+    /// Habitués de Hub_BarBorscht : le Barman, visé par-dessus le comptoir, ouvre Dial_Barman ; le Receleur, abordé
+    /// depuis l'allée, ouvre Dial_Fence. Chaque choix de chaque réplique est pris dans la fenêtre et mène à sa
+    /// réplique ou à la fin, sans impasse.
     /// </summary>
-    public sealed class BarmanPlayModeTests
+    public sealed class BarPatronsPlayModeTests
     {
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
         const float CounterDistance = 1.8f; // du Barman au joueur accoudé côté salle
         const float BetweenStools = -0.2f; // le tabouret voisin empêche de se tenir juste en face
+        const float AisleDistance = -1.5f; // le Receleur fait face à sa table : le joueur arrive dans son dos
         const int AimSteps = 4;
 
         [UnitySetUp]
@@ -47,7 +49,7 @@ namespace Harmont.Tests
             QuestManager.Clear();
             DialogueFlags.Clear();
             Scene loaded = SceneManager.GetActiveScene();
-            Scene empty = SceneManager.CreateScene("BarmanTests_Empty");
+            Scene empty = SceneManager.CreateScene("BarPatronsTests_Empty");
             SceneManager.SetActiveScene(empty);
             if (loaded.IsValid() && loaded.isLoaded)
             {
@@ -61,37 +63,65 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator Barman_TalksOverCounter_WithoutDeadChoice()
         {
-            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
-            var npc = Object.FindAnyObjectByType<DialogueNPC>();
-            Assert.IsNotNull(npc, "Barman absent (Tools/Harmont/Build Hub).");
+            yield return TalkThrough("Barman", "Dial_Barman", CounterDistance, BetweenStools, 8, 12);
+        }
 
-            Transform barman = npc.transform;
+        [UnityTest]
+        public IEnumerator Fence_TalksAtHisTable_TradeAndContractAnswer()
+        {
+            yield return TalkThrough("Receleur", "Dial_Fence", AisleDistance, 0f, 5, 12);
+
+            DialogueData dialogue = FindNpc("Receleur").SelectDialogue(Object.FindAnyObjectByType<PlayerHealth>().gameObject);
+            foreach (string option in new[] { "Commercer", "Contrat" })
+            {
+                DialogueChoice choice = System.Array.Find(dialogue.FirstLine.choices, c => c.text == option);
+                Assert.IsNotNull(choice, $"Option « {option} » absente de l'accueil.");
+                Assert.IsNotEmpty(dialogue.GetLine(choice.nextLineId)?.text, $"Option « {option} » sans réponse.");
+            }
+        }
+
+        static DialogueNPC FindNpc(string name)
+        {
+            var go = GameObject.Find(name);
+            Assert.IsNotNull(go, $"{name} absent (Tools/Harmont/Build Hub).");
+            return go.GetComponent<DialogueNPC>();
+        }
+
+        /// <summary>
+        /// Place le joueur à <paramref name="distance"/> devant le PNJ (négatif : derrière), le vise, puis prend
+        /// chaque choix de chaque réplique.
+        /// </summary>
+        static IEnumerator TalkThrough(string npcName, string dialogueName, float distance, float side, int minLines, int maxLines)
+        {
+            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
+            DialogueNPC npc = FindNpc(npcName);
+            Transform body = npc.transform;
             var controller = player.GetComponent<CharacterController>();
             controller.enabled = false;
-            Vector3 position = barman.position + barman.forward * CounterDistance + Vector3.right * BetweenStools;
-            player.transform.SetPositionAndRotation(position, Quaternion.LookRotation(-barman.forward));
+            Vector3 position = body.position + body.forward * distance + Vector3.right * side;
+            player.transform.SetPositionAndRotation(position, Quaternion.LookRotation(-Mathf.Sign(distance) * body.forward));
             controller.enabled = true;
             Physics.SyncTransforms();
             var view = player.GetComponent<PlayerCameraController>();
             for (int i = 0; i < AimSteps; i++)
             {
-                // La caméra est décalée sur l'épaule : le réticule est ramené sur le Barman par étapes.
+                // La caméra est décalée sur l'épaule : le réticule est ramené sur le PNJ par étapes.
                 view.SnapBehindPlayer();
                 yield return new WaitForSeconds(0.2f);
                 Transform eye = Camera.main.transform;
-                Vector3 toBarman = Vector3.ProjectOnPlane(barman.position - eye.position, Vector3.up);
+                Vector3 toNpc = Vector3.ProjectOnPlane(body.position - eye.position, Vector3.up);
                 Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
-                player.transform.Rotate(0f, Vector3.SignedAngle(forward, toBarman, Vector3.up), 0f);
+                player.transform.Rotate(0f, Vector3.SignedAngle(forward, toNpc, Vector3.up), 0f);
             }
             Vector3 drift = player.transform.position - position;
             drift.y = 0f;
-            Assert.Less(drift.magnitude, 0.1f, "Le joueur doit tenir devant le comptoir.");
-            Assert.AreSame(npc, player.GetComponent<PlayerInteractor>().Current, "Barman non visé depuis le comptoir.");
+            Assert.Less(drift.magnitude, 0.1f, $"Le joueur doit tenir devant {npcName}.");
+            Assert.AreSame(npc, player.GetComponent<PlayerInteractor>().Current, $"{npcName} non visé.");
 
             var manager = Object.FindAnyObjectByType<DialogueManager>();
             DialogueData dialogue = npc.SelectDialogue(player);
-            Assert.AreEqual("Dial_Barman", dialogue.name);
-            Assert.That(dialogue.lines.Length, Is.InRange(8, 12));
+            Assert.AreEqual(dialogueName, dialogue.name);
+            Assert.That(dialogue.lines.Length, Is.InRange(minLines, maxLines));
 
             Dictionary<string, int[]> paths = PathsFromFirstLine(dialogue);
             foreach (DialogueLine line in dialogue.lines)

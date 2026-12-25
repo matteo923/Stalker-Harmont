@@ -25,7 +25,7 @@ namespace Harmont.Editor
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
     /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
-    /// Dial_Barman). Réexécutable.
+    /// Dial_Barman), le Receleur à sa table (Dial_Fence). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -47,6 +47,9 @@ namespace Harmont.Editor
         const string NpcLayer = "NPC";
         const string BarmanName = "Barman";
         const string BarmanModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Barman.fbx";
+        const string FenceName = "Receleur";
+        const string FenceModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Receleur.fbx";
+        const int FenceTable = 3;               // au fond de la salle, loin de la porte
 
         // Objets du modèle (gen_bar.py).
         const string RoomPart = "SM_Bar_Interior";
@@ -146,9 +149,11 @@ namespace Harmont.Editor
             if (!BuildExit(bar, spawns[0])) return;
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
-            // Après les contrôles : son collider occupe son point d'apparition.
+            // Après les contrôles : leurs colliders occupent leurs points d'apparition.
             if (!BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
                     BarDialoguesBuilder.SaveBarman())) return;
+            if (!BuildPatron(FenceName, FenceModelPath, spawns.Find(s => s.name == TableSpawnName(FenceTable)),
+                    BarDialoguesBuilder.SaveFence())) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
@@ -216,6 +221,8 @@ namespace Harmont.Editor
         }
 
         static string TableName(int index) => $"{TablePrefix}{index:00}";
+
+        static string TableSpawnName(int index) => $"Spawn_Patron_Table_{index:00}";
 
         static Transform Find(Transform root, string name)
         {
@@ -457,7 +464,7 @@ namespace Harmont.Editor
             for (int i = 1; i <= TableCount; i++)
             {
                 Vector3 table = Find(bar, TableName(i)).position;
-                Add($"Spawn_Patron_Table_{i:00}", table - Vector3.right * (Mathf.Sign(table.x) * PatronDistance), table);
+                Add(TableSpawnName(i), table - Vector3.right * (Mathf.Sign(table.x) * PatronDistance), table);
             }
             return spawns;
         }

@@ -1,0 +1,117 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Fence
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Le Receleur
+  lines:
+  - id: accueil
+    text: "Doucement. On ne surprend pas un homme \xE0 sa table. Tu veux quoi ?"
+    choices:
+    - text: Tu es qui ?
+      nextLineId: presentation
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Commercer
+      nextLineId: commerce
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Contrat
+      nextLineId: contrat
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Rien. Je repars.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: table
+    text: Autre chose ?
+    choices:
+    - text: Tu es qui ?
+      nextLineId: presentation
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Commercer
+      nextLineId: commerce
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Contrat
+      nextLineId: contrat
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Rien. Je repars.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: presentation
+    text: "Celui qui ach\xE8te ce que les autres n'osent pas garder. Pas de nom. Ici, on dit le Receleur."
+    choices:
+    - text: "D'o\xF9 vient ta marchandise ?"
+      nextLineId: provenance
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Autre chose.
+      nextLineId: table
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: provenance
+    text: De gens qui n'en ont plus besoin. Ne pose pas la question deux fois.
+    choices:
+    - text: Autre chose.
+      nextLineId: table
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Compris. Je repars.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: commerce
+    text: Pas ce soir. Ma marchandise est encore dehors. Garde tes trouvailles et repasse.
+    choices:
+    - text: Autre chose.
+      nextLineId: table
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je repasserai.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: contrat
+    text: "Rien pour toi aujourd'hui. Reste en vie, j'aurai bient\xF4t du travail."
+    choices:
+    - text: Autre chose.
+      nextLineId: table
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je repasserai.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: Tu ne m'as pas vu.
+    choices: []

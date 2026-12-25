@@ -22,6 +22,7 @@ namespace Harmont.Audio
         CasingDrop,
         TapeBeep,
         TapeHiss,
+        BarMusic,
     }
 
     /// <summary>
@@ -66,6 +67,7 @@ namespace Harmont.Audio
                 PlaceholderSound.CasingDrop => CasingDrop(),
                 PlaceholderSound.TapeBeep => TapeBeep(),
                 PlaceholderSound.TapeHiss => TapeHiss(),
+                PlaceholderSound.BarMusic => BarMusic(),
                 PlaceholderSound.DryFire => Mechanism(0.12f, (0f, 2600f, 0.8f)),
                 PlaceholderSound.MagazineOut => Mechanism(0.25f, (0f, 1900f, 0.6f), (0.07f, 900f, 0.45f)),
                 PlaceholderSound.MagazineIn => Mechanism(0.25f, (0f, 750f, 0.6f), (0.05f, 1500f, 1f)),
@@ -339,6 +341,64 @@ namespace Harmont.Audio
             return Normalize(data, 0.15f);
         }
 
+        // Valse lente en la mineur pour le bar (provisoire) : basse, accords pincés et mélodie ; bouclable
+        // (16 mesures à 90 à la noire, 32 s : les résonances de la fin se prolongent au début).
+        static float[] BarMusic()
+        {
+            const float beat = 60f / 90f;
+            // Par mesure, en notes MIDI : basse, puis les trois notes de l'accord.
+            int[] am = { 45, 57, 60, 64 }, dm = { 50, 57, 62, 65 }, e7 = { 40, 56, 62, 64 };
+            int[] f = { 41, 57, 60, 65 }, c = { 48, 55, 60, 64 };
+            int[][] chords = { am, am, dm, dm, e7, e7, am, am, f, f, c, c, dm, e7, am, am };
+            // Une note par temps ; 0 : la précédente résonne.
+            int[] melody =
+            {
+                69, 72, 76, 76, 0, 74, 74, 77, 76, 74, 0, 69, 71, 74, 72, 71, 0, 68, 69, 72, 71, 69, 0, 0,
+                72, 77, 76, 72, 0, 69, 67, 72, 76, 79, 0, 76, 77, 76, 74, 71, 68, 71, 69, 0, 0, 69, 0, 64,
+            };
+
+            var data = Buffer(melody.Length * beat);
+            for (int bar = 0; bar < chords.Length; bar++)
+            {
+                float start = bar * 3 * beat;
+                AddPluck(data, start, chords[bar][0], 0.6f, 2.2f);
+                for (int hit = 1; hit <= 2; hit++)
+                    for (int note = 1; note <= 3; note++)
+                        AddPluck(data, start + hit * beat + note * 0.012f, chords[bar][note], 0.13f, 5f);
+            }
+            for (int i = 0; i < melody.Length; i++)
+                if (melody[i] > 0) AddPluck(data, i * beat, melody[i], 0.42f, 2.4f);
+            return Normalize(data, 0.6f);
+        }
+
+        /// <summary>Corde pincée : partiels amortis (récurrence, sans sinus par échantillon), repliés au début du tampon.</summary>
+        static void AddPluck(float[] data, float start, int midiNote, float gain, float decay)
+        {
+            float frequency = 440f * Mathf.Pow(2f, (midiNote - 69) / 12f);
+            int from = Mathf.RoundToInt(start * SampleRate);
+            for (int partial = 1; partial <= 3; partial++)
+            {
+                float damping = decay * (0.6f + 0.4f * partial);
+                int length = Mathf.RoundToInt(5f / damping * SampleRate); // éteint à -43 dB, fondu final compris
+                double w = 2.0 * System.Math.PI * frequency * partial / SampleRate;
+                double r = System.Math.Exp(-damping / SampleRate);
+                double k = 2.0 * r * System.Math.Cos(w), r2 = r * r;
+                double previous = 0.0, current = System.Math.Sin(w) * r * gain / (partial * partial);
+                int index = from % data.Length, release = length - 2000;
+                for (int i = 0; i < length; i++)
+                {
+                    float sample = (float)previous;
+                    if (i < 180) sample *= i / 180f;
+                    else if (i > release) sample *= (length - i) / 2000f;
+                    data[index] += sample;
+                    if (++index == data.Length) index = 0;
+                    double next = k * current - r2 * previous;
+                    previous = current;
+                    current = next;
+                }
+            }
+        }
+
         /// <summary>Déclics d'un mécanisme d'acier : à chaque instant (s), choc bref et partiels à cette hauteur (Hz) et cette force.</summary>
         static float[] Mechanism(float length, params (float time, float pitch, float gain)[] clicks)
         {
@@ -433,6 +493,9 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Tape Hiss")]
         static void TestTapeHiss() => Play2D(PlaceholderSound.TapeHiss);
 
+        [UnityEditor.MenuItem(MenuRoot + "Bar Music")]
+        static void TestBarMusic() => Play2D(PlaceholderSound.BarMusic);
+
         [UnityEditor.MenuItem(MenuRoot + "Metal Impact", true)]
         [UnityEditor.MenuItem(MenuRoot + "Hum", true)]
         [UnityEditor.MenuItem(MenuRoot + "Heartbeat", true)]
@@ -448,6 +511,7 @@ namespace Harmont.Audio
         [UnityEditor.MenuItem(MenuRoot + "Casing Drop", true)]
         [UnityEditor.MenuItem(MenuRoot + "Tape Beep", true)]
         [UnityEditor.MenuItem(MenuRoot + "Tape Hiss", true)]
+        [UnityEditor.MenuItem(MenuRoot + "Bar Music", true)]
         static bool ValidateTest() => Application.isPlaying;
 #endif
     }

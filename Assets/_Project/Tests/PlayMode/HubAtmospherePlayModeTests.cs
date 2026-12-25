@@ -15,7 +15,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Atmosphère de Hub_BarBorscht selon la morale : inchangée au départ, terne et musique plus grave à 20,
-    /// chaleureuse à morale haute, transition progressive. L'étalonnage est relu dans la pile de volumes de la caméra.
+    /// chaleureuse à morale haute, transition progressive, musique en boucle sans claquement. L'étalonnage est relu dans la pile de volumes de la caméra.
     /// </summary>
     public sealed class HubAtmospherePlayModeTests
     {
@@ -88,6 +88,29 @@ namespace Harmont.Tests
                 previous = atmosphere.Level;
             }
             Assert.AreEqual(-1f, atmosphere.Level, 0.001f, "Ambiance terne incomplète à 20.");
+        }
+
+        [UnityTest]
+        public IEnumerator Music_PlaysInLoop_WithoutSeam()
+        {
+            AudioSource music = Find().Music;
+            Assert.IsNotNull(music.clip, "Aucune musique dans le bar.");
+            Assert.IsTrue(music.isPlaying, "La musique ne joue pas.");
+            Assert.IsTrue(music.loop);
+
+            var samples = new float[music.clip.samples * music.clip.channels];
+            Assert.IsTrue(music.clip.GetData(samples, 0));
+            float peak = 0f, step = 0f, sum = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                peak = Mathf.Max(peak, Mathf.Abs(samples[i]));
+                sum += samples[i] * samples[i];
+                if (i > 0) step = Mathf.Max(step, Mathf.Abs(samples[i] - samples[i - 1]));
+            }
+            Assert.That(peak, Is.InRange(0.2f, 1f), "Musique muette ou saturée.");
+            Assert.Greater(Mathf.Sqrt(sum / samples.Length), 0.03f, "Musique presque inaudible.");
+            Assert.LessOrEqual(Mathf.Abs(samples[0] - samples[^1]), step, "Claquement à la reprise de la boucle.");
+            yield return null;
         }
 
         static HubAtmosphereController Find()

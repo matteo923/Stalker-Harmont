@@ -30,7 +30,7 @@ namespace Harmont.Morale
         public float dullExposure = -0.2f;
 
         [Header("Musique")]
-        [Tooltip("Musique du bar, en boucle ; vide : silence.")]
+        [Tooltip("Musique du bar, en boucle ; vide : valse provisoire de PlaceholderAudio.")]
         public AudioClip music;
         [Range(0f, 1f)] public float musicVolume = 0.35f;
         [Tooltip("Hauteur de la musique à morale basse (1 = normale ; 0,92 = environ un demi-ton et demi plus grave).")]

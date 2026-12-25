@@ -1,3 +1,4 @@
+using Harmont.Audio;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -129,8 +130,8 @@ namespace Harmont.Morale
             _music.loop = true;
             _music.spatialBlend = 0f;
             _music.volume = config.musicVolume;
-            _music.clip = config.music;
-            if (_music.clip != null) _music.Play();
+            _music.clip = config.music != null ? config.music : PlaceholderAudio.Get(PlaceholderSound.BarMusic);
+            _music.Play();
         }
     }
 }

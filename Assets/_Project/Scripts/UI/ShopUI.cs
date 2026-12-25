@@ -424,12 +424,12 @@ namespace Harmont.UI
             IReadOnlyList<ShopOffer> offers = _shop.Data.Offers;
             for (int i = 0; i < offers.Count; i++)
             {
-                if (!offers[i].IsValid) continue;
+                if (!offers[i].IsValid || !_shop.Data.TryGetPrice(i, out int price)) continue;
                 _entries.Add(new Entry
                 {
                     offer = i,
                     item = offers[i].kind == ShopOfferKind.Bolts ? null : offers[i].item,
-                    price = offers[i].price,
+                    price = price,
                     available = _shop.GetStock(i)
                 });
             }

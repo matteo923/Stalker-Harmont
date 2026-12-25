@@ -212,8 +212,9 @@ namespace Harmont.Editor
             // Sacoche de boulons (20 au départ, 30 max).
             var pouch = root.AddComponent<BoltPouch>();
 
-            // Portefeuille, vide au départ : crédité par les récompenses de quête.
-            root.AddComponent<PlayerWallet>();
+            // Portefeuille : argent de départ d'EconomyConfig, puis récompenses de quête et ventes.
+            var wallet = root.AddComponent<PlayerWallet>();
+            SetReferences(wallet, ("economy", ShopsBuilder.LoadOrCreateEconomy()));
 
             // Points de vie (100, sans régénération).
             // PlayerAnimator la suit : la reprise après la mort remet le personnage debout.

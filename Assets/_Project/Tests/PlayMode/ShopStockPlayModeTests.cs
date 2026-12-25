@@ -27,9 +27,35 @@ namespace Harmont.Tests
             _wallet = _player.GetComponent<PlayerWallet>();
             _wallet.Add(100);
             _pouch = _player.GetComponent<BoltPouch>(); // 20 boulons sur 30
+            var economy = ScriptableObject.CreateInstance<EconomyConfig>();
+            _created.Add(economy);
+            economy.boltPrice = 10;
             _data = ScriptableObject.CreateInstance<ShopData>();
             _created.Add(_data);
-            JsonUtility.FromJsonOverwrite($"{{\"offers\":[{{\"kind\":{(int)ShopOfferKind.Bolts},\"price\":10,\"stock\":8}}]}}", _data);
+            JsonUtility.FromJsonOverwrite($"{{\"offers\":[{{\"kind\":{(int)ShopOfferKind.Bolts},\"stock\":8}}]}}", _data);
+            SetEconomy(_data, economy);
+        }
+
+        static void SetEconomy(Object target, EconomyConfig economy)
+        {
+            var so = new UnityEditor.SerializedObject(target);
+            so.FindProperty("economy").objectReferenceValue = economy;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        [UnityTest]
+        public IEnumerator Wallet_StartsWithConfiguredMoney()
+        {
+            var economy = ScriptableObject.CreateInstance<EconomyConfig>();
+            _created.Add(economy);
+            economy.startingMoney = 250;
+            GameObject player = CreateObject("TestWallet");
+            player.SetActive(false); // Awake après la mise en place de la référence
+            var wallet = player.AddComponent<PlayerWallet>();
+            SetEconomy(wallet, economy);
+            player.SetActive(true);
+            yield return null;
+            Assert.AreEqual(250, wallet.Balance);
         }
 
         [UnityTearDown]

@@ -11,15 +11,13 @@ namespace Harmont.Items
         Bolts
     }
 
-    /// <summary>Article en vente : nature, prix d'achat à l'unité et stock de départ.</summary>
+    /// <summary>Article en vente : nature et stock de départ ; son prix est dans <see cref="EconomyConfig"/>.</summary>
     [Serializable]
     public struct ShopOffer
     {
         public ShopOfferKind kind;
         [Tooltip("Objet vendu ; ignoré pour des boulons.")]
         public ItemData item;
-        [Min(0), Tooltip("Prix d'achat d'une unité.")]
-        public int price;
         [Min(0), Tooltip("Unités disponibles au départ.")]
         public int stock;
 
@@ -27,28 +25,33 @@ namespace Harmont.Items
     }
 
     /// <summary>
-    /// Boutique : articles en vente et part de la valeur de vente (<see cref="ItemData.SellValue"/>) payée pour
-    /// un artefact. Le stock restant vit dans le <see cref="ShopManager"/>, jamais dans cet asset.
+    /// Boutique : articles en vente, aux prix et taux de rachat de <see cref="EconomyConfig"/>. Le stock restant vit dans le <see cref="ShopManager"/>, jamais dans cet asset.
     /// </summary>
     [CreateAssetMenu(menuName = "Harmont/Items/Shop", fileName = "Shop")]
     public sealed class ShopData : ScriptableObject
     {
         [SerializeField] List<ShopOffer> offers = new List<ShopOffer>();
-        [SerializeField, Range(0, 100), Tooltip("Part de la valeur de vente payée pour un artefact, en % (0 = aucun rachat).")]
-        int artifactBuybackPercent = 100;
+        [SerializeField, Tooltip("Prix d'achat et taux de rachat.")]
+        EconomyConfig economy;
 
         public IReadOnlyList<ShopOffer> Offers => offers;
 
-        /// <summary>Prix de rachat d'une unité ; 0 si la boutique ne reprend pas cet objet (seuls les artefacts le sont).</summary>
-        public int BuybackPrice(ItemData item) =>
-            item is ArtifactData ? (int)((long)item.SellValue * artifactBuybackPercent / 100) : 0;
+        /// <summary>Prix d'achat d'une unité de l'article ; faux s'il n'existe pas ou n'a pas de prix (non vendu).</summary>
+        public bool TryGetPrice(int offerIndex, out int price)
+        {
+            price = 0;
+            return economy != null && offerIndex >= 0 && offerIndex < offers.Count &&
+                   economy.TryGetPrice(offers[offerIndex], out price);
+        }
+
+        /// <summary>Prix de rachat d'une unité ; 0 si la boutique ne reprend pas cet objet.</summary>
+        public int BuybackPrice(ItemData item) => economy != null ? economy.BuybackPrice(item) : 0;
 
         void OnValidate()
         {
             for (int i = 0; i < offers.Count; i++)
             {
                 ShopOffer offer = offers[i];
-                offer.price = Mathf.Max(0, offer.price);
                 offer.stock = Mathf.Max(0, offer.stock);
                 offers[i] = offer;
             }

@@ -4,16 +4,25 @@ using UnityEngine;
 namespace Harmont.Items
 {
     /// <summary>
-    /// Portefeuille du joueur : solde jamais négatif, vide au départ, conservé entre les scènes avec le joueur.
+    /// Portefeuille du joueur : solde jamais négatif, argent de départ de <see cref="EconomyConfig"/>, conservé entre les scènes avec le joueur.
     /// <see cref="Changed"/> est levé (nouveau solde) uniquement quand le solde change.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayerWallet : MonoBehaviour
     {
+        [SerializeField, Tooltip("Argent de départ ; vide = aucun.")]
+        EconomyConfig economy;
+
         /// <summary>Nouveau solde après un changement.</summary>
         public event Action<int> Changed;
 
         public int Balance { get; private set; }
+
+        // En Awake, avant que le CheckpointSystem n'enregistre l'état de départ.
+        void Awake()
+        {
+            if (economy != null) Add(economy.startingMoney);
+        }
 
         /// <summary>Ajoute <paramref name="amount"/> au solde, plafonné à int.MaxValue ; sans effet si le montant n'est pas positif.</summary>
         public void Add(int amount)

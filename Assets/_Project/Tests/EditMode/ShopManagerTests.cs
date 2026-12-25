@@ -18,6 +18,7 @@ namespace Harmont.Tests
         ItemData ammo, medkit;
         ArtifactData artifact;
         ShopData data;
+        EconomyConfig economy;
         ShopManager shop;
         int changes;
 
@@ -33,16 +34,22 @@ namespace Harmont.Tests
 
             ammo = MakeItem<ItemData>("ammo", 0.01f, 50, 2);
             medkit = MakeItem<ItemData>("medkit", 0.5f, 3, 300);
-            artifact = MakeItem<ArtifactData>("artifact", 3f, 1, 2500);
+            artifact = MakeItem<ArtifactData>("artifact", 3f, 1, 2500, ItemCategory.Artefact);
+
+            economy = Create<EconomyConfig>();
+            economy.boltPrice = 10;
+            economy.itemPrices.Add(new EconomyConfig.ItemPrice { item = ammo, price = 5 });
+            economy.itemPrices.Add(new EconomyConfig.ItemPrice { item = medkit, price = 600 });
+            economy.buybackRates.Add(new EconomyConfig.BuybackRate { category = ItemCategory.Artefact, percent = 60 });
 
             data = Create<ShopData>();
             var so = new SerializedObject(data);
             SerializedProperty offers = so.FindProperty("offers");
             offers.arraySize = 3;
-            SetOffer(offers, Bolts, ShopOfferKind.Bolts, null, 10, 50);
-            SetOffer(offers, Ammo, ShopOfferKind.Item, ammo, 5, 100);
-            SetOffer(offers, Medkit, ShopOfferKind.Item, medkit, 600, 2);
-            so.FindProperty("artifactBuybackPercent").intValue = 60;
+            SetOffer(offers, Bolts, ShopOfferKind.Bolts, null, 50);
+            SetOffer(offers, Ammo, ShopOfferKind.Item, ammo, 100);
+            SetOffer(offers, Medkit, ShopOfferKind.Item, medkit, 2);
+            so.FindProperty("economy").objectReferenceValue = economy;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             var go = new GameObject("Shop");
@@ -67,7 +74,8 @@ namespace Harmont.Tests
             return asset;
         }
 
-        T MakeItem<T>(string id, float weightKg, int maxStack, int sellValue) where T : ItemData
+        T MakeItem<T>(string id, float weightKg, int maxStack, int sellValue,
+            ItemCategory category = ItemCategory.Divers) where T : ItemData
         {
             T item = Create<T>();
             var so = new SerializedObject(item);
@@ -75,16 +83,16 @@ namespace Harmont.Tests
             so.FindProperty("weightKg").floatValue = weightKg;
             so.FindProperty("maxStack").intValue = maxStack;
             so.FindProperty("sellValue").intValue = sellValue;
+            so.FindProperty("category").enumValueIndex = (int)category;
             so.ApplyModifiedPropertiesWithoutUndo();
             return item;
         }
 
-        static void SetOffer(SerializedProperty offers, int index, ShopOfferKind kind, ItemData item, int price, int stock)
+        static void SetOffer(SerializedProperty offers, int index, ShopOfferKind kind, ItemData item, int stock)
         {
             SerializedProperty offer = offers.GetArrayElementAtIndex(index);
             offer.FindPropertyRelative("kind").intValue = (int)kind;
             offer.FindPropertyRelative("item").objectReferenceValue = item;
-            offer.FindPropertyRelative("price").intValue = price;
             offer.FindPropertyRelative("stock").intValue = stock;
         }
 
@@ -169,9 +177,7 @@ namespace Harmont.Tests
         [Test]
         public void Buy_CostBeyondInt_IsRefused_InsteadOfOverflowing()
         {
-            var so = new SerializedObject(data);
-            SetOffer(so.FindProperty("offers"), Ammo, ShopOfferKind.Item, ammo, int.MaxValue, 100);
-            so.ApplyModifiedPropertiesWithoutUndo();
+            economy.itemPrices[0] = new EconomyConfig.ItemPrice { item = ammo, price = int.MaxValue };
             wallet.Add(1000);
             AssertRefused(ShopResult.NotEnoughMoney, shop.Buy(player, Ammo, 2), 1000, Ammo, 100);
         }
@@ -199,6 +205,45 @@ namespace Harmont.Tests
             Assert.AreEqual(1, inventory.Count(artifact));
             Assert.AreEqual(1500, wallet.Balance, "60 % de 2500");
             Assert.AreEqual(1, changes);
+        }
+
+        [Test]
+        public void ChangingConfig_AppliesToNextTransaction()
+        {
+            wallet.Add(100);
+            Assert.AreEqual(ShopResult.Success, shop.Buy(player, Ammo));
+            Assert.AreEqual(95, wallet.Balance);
+
+            economy.itemPrices[0] = new EconomyConfig.ItemPrice { item = ammo, price = 20 };
+            economy.boltPrice = 25;
+            economy.buybackRates[0] = new EconomyConfig.BuybackRate { category = ItemCategory.Artefact, percent = 10 };
+            Assert.AreEqual(ShopResult.Success, shop.Buy(player, Ammo));
+            Assert.AreEqual(ShopResult.Success, shop.Buy(player, Bolts));
+            Assert.AreEqual(50, wallet.Balance);
+            Assert.IsTrue(inventory.TryAdd(artifact));
+            Assert.AreEqual(ShopResult.Success, shop.Sell(player, artifact));
+            Assert.AreEqual(300, wallet.Balance);
+        }
+
+        [Test]
+        public void Buy_IsRefused_WithoutPrice()
+        {
+            economy.itemPrices.Clear();
+            wallet.Add(1000);
+            AssertRefused(ShopResult.Invalid, shop.Buy(player, Ammo), 1000, Ammo, 100);
+        }
+
+        [Test]
+        public void ProjectShops_HaveAPriceForEveryOffer()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:ShopData", new[] { "Assets/_Project/ScriptableObjects" });
+            Assert.IsNotEmpty(guids);
+            foreach (string guid in guids)
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<ShopData>(AssetDatabase.GUIDToAssetPath(guid));
+                for (int i = 0; i < asset.Offers.Count; i++)
+                    Assert.IsTrue(asset.TryGetPrice(i, out _), $"{asset.name} : article {i} sans prix (EconomyConfig).");
+            }
         }
 
         [Test]

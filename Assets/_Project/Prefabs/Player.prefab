@@ -779,6 +779,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf05ba0b815a8364db2c6cab9fe07f9f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.PlayerWallet
+  economy: {fileID: 11400000, guid: 31da7b6d1f02139418afe527a1dcca54, type: 2}
 --- !u!114 &2423092563476524196
 MonoBehaviour:
   m_ObjectHideFlags: 0

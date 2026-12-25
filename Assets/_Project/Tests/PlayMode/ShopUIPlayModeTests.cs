@@ -66,14 +66,21 @@ namespace Harmont.Tests
             _inventory.Initialize(config);
             _pouch = _player.GetComponent<BoltPouch>(); // 20 boulons sur 30
 
+            var economy = ScriptableObject.CreateInstance<EconomyConfig>();
+            _created.Add(economy);
+            economy.boltPrice = 2;
+            economy.itemPrices.Add(new EconomyConfig.ItemPrice { item = _bandage, price = 15 });
+            economy.itemPrices.Add(new EconomyConfig.ItemPrice { item = _artifact, price = 60 });
+            economy.buybackRates.Add(new EconomyConfig.BuybackRate { category = ItemCategory.Artefact, percent = 100 });
             var data = ScriptableObject.CreateInstance<ShopData>();
             _created.Add(data);
             var so = new SerializedObject(data);
+            so.FindProperty("economy").objectReferenceValue = economy;
             SerializedProperty offers = so.FindProperty("offers");
             offers.arraySize = 3;
-            SetOffer(offers.GetArrayElementAtIndex(Bandages), ShopOfferKind.Item, _bandage, 15, 4);
-            SetOffer(offers.GetArrayElementAtIndex(Bolts), ShopOfferKind.Bolts, null, 2, 50);
-            SetOffer(offers.GetArrayElementAtIndex(Artifact), ShopOfferKind.Item, _artifact, 60, 1);
+            SetOffer(offers.GetArrayElementAtIndex(Bandages), ShopOfferKind.Item, _bandage, 4);
+            SetOffer(offers.GetArrayElementAtIndex(Bolts), ShopOfferKind.Bolts, null, 50);
+            SetOffer(offers.GetArrayElementAtIndex(Artifact), ShopOfferKind.Item, _artifact, 1);
             so.ApplyModifiedPropertiesWithoutUndo();
             _shop = Create("TestShop", typeof(ShopManager)).GetComponent<ShopManager>();
             _shop.Initialize(data);
@@ -114,11 +121,10 @@ namespace Harmont.Tests
             return go;
         }
 
-        static void SetOffer(SerializedProperty offer, ShopOfferKind kind, ItemData item, int price, int stock)
+        static void SetOffer(SerializedProperty offer, ShopOfferKind kind, ItemData item, int stock)
         {
             offer.FindPropertyRelative("kind").enumValueIndex = (int)kind;
             offer.FindPropertyRelative("item").objectReferenceValue = item;
-            offer.FindPropertyRelative("price").intValue = price;
             offer.FindPropertyRelative("stock").intValue = stock;
         }
 

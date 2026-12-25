@@ -7,7 +7,7 @@ namespace Harmont.Items
     public enum ShopResult
     {
         Success,
-        /// <summary>Article inconnu, quantité non positive ou client sans le composant nécessaire.</summary>
+        /// <summary>Article inconnu ou sans prix, quantité non positive ou client sans le composant nécessaire.</summary>
         Invalid,
         OutOfStock,
         NotEnoughMoney,
@@ -68,12 +68,12 @@ namespace Harmont.Items
         public ShopResult CheckBuy(GameObject customer, int offerIndex, int amount = 1)
         {
             if (customer == null || data == null || amount <= 0) return ShopResult.Invalid;
-            if (offerIndex < 0 || offerIndex >= data.Offers.Count) return ShopResult.Invalid;
+            if (!data.TryGetPrice(offerIndex, out int price)) return ShopResult.Invalid;
             ShopOffer offer = data.Offers[offerIndex];
             if (!offer.IsValid || !customer.TryGetComponent(out PlayerWallet wallet)) return ShopResult.Invalid;
 
             if (amount > GetStock(offerIndex)) return ShopResult.OutOfStock;
-            long cost = (long)offer.price * amount;
+            long cost = (long)price * amount;
             if (cost > wallet.Balance) return ShopResult.NotEnoughMoney;
 
             if (offer.kind == ShopOfferKind.Bolts)
@@ -92,8 +92,9 @@ namespace Harmont.Items
             if (result != ShopResult.Success) return result;
 
             ShopOffer offer = data.Offers[offerIndex];
+            data.TryGetPrice(offerIndex, out int price);
             _stock[offerIndex] -= amount;
-            customer.GetComponent<PlayerWallet>().TrySpend(offer.price * amount);
+            customer.GetComponent<PlayerWallet>().TrySpend(price * amount);
             if (offer.kind == ShopOfferKind.Bolts) customer.GetComponent<BoltPouch>().Add(amount);
             else customer.GetComponent<InventoryManager>().TryAdd(offer.item, amount);
             Changed?.Invoke();

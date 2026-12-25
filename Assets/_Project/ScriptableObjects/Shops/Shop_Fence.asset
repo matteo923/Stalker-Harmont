@@ -15,26 +15,20 @@ MonoBehaviour:
   offers:
   - kind: 0
     item: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
-    price: 5
     stock: 120
   - kind: 0
     item: {fileID: 11400000, guid: c2b94702185cbcc4d8698bf72330293c, type: 2}
-    price: 10
     stock: 90
   - kind: 0
     item: {fileID: 11400000, guid: bc4dae2e23bfce6428720f1eadbfac2a, type: 2}
-    price: 15
     stock: 40
   - kind: 0
     item: {fileID: 11400000, guid: 636da249089743d448148178134632a0, type: 2}
-    price: 120
     stock: 8
   - kind: 0
     item: {fileID: 11400000, guid: ecfa3d3d7f48c3d4686481b417052870, type: 2}
-    price: 600
     stock: 3
   - kind: 1
     item: {fileID: 0}
-    price: 5
     stock: 60
-  artifactBuybackPercent: 100
+  economy: {fileID: 11400000, guid: 31da7b6d1f02139418afe527a1dcca54, type: 2}

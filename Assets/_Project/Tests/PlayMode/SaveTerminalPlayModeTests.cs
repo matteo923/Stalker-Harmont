@@ -21,8 +21,8 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Poste radio du comptoir de Hub_BarBorscht : visé depuis la salle, la touche Interact (F) sauvegarde, plusieurs fois de
-    /// suite, et la partie se recharge au bar ; un échec d'écriture est annoncé.
+    /// Poste radio du comptoir de Hub_BarBorscht : visé depuis la salle, la touche Interact (F) ouvre le choix de l'emplacement
+    /// (<see cref="SaveSlotUI"/>) : sauvegarde et chargement par emplacement, confirmations, date, lieu et durée ; échecs annoncés.
     /// </summary>
     public sealed class SaveTerminalPlayModeTests
     {
@@ -68,64 +68,176 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator InteractKey_AtCounter_SavesAgainAndAgain_AndReloads()
+        public IEnumerator Keyboard_SavesPerSlot_ConfirmsOverwrite_AndLoadsEachSlot()
         {
             SaveTerminalInteractable radio = Radio();
             yield return Approach(radio);
-            string idle = radio.Prompt;
-            Assert.IsNotEmpty(idle);
+            Assert.IsNotEmpty(radio.Prompt);
             yield return null;
             string shown = Object.FindAnyObjectByType<InteractionPrompt>().GetComponent<UnityEngine.UI.Text>().text;
-            Assert.AreEqual($"F — {idle}", shown, "Touche affichée.");
+            Assert.AreEqual($"F — {radio.Prompt}", shown, "Touche affichée.");
             var manager = Player.GetComponent<SaveManager>();
             var wallet = Player.GetComponent<PlayerWallet>();
             Vector3 position = Player.transform.position;
+            SaveSlotUI ui = Window();
             Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
             try
             {
-                foreach (int money in new[] { 111, 222 })
+                yield return Press(keyboard, Key.F);
+                Assert.IsTrue(ui.IsOpen, "Interact n'ouvre pas le choix.");
+                Assert.AreEqual(GameState.Saving, State.Current);
+                Assert.AreEqual(0f, Time.timeScale);
+                for (int slot = 0; slot < SaveManager.SlotCount; slot++)
                 {
-                    wallet.Restore(money);
-                    yield return Press(keyboard, Key.F);
-                    Assert.IsTrue(manager.TryRead(radio.Slot, out SaveData data), "Interact n'a pas sauvegardé.");
-                    Assert.AreEqual(BarPath, data.scene);
-                    Assert.AreEqual(money, data.money);
-                    Assert.AreNotEqual(idle, radio.Prompt, "Réussite non annoncée.");
-                    Assert.IsTrue(radio.GetComponent<AudioSource>().isPlaying, "Poste muet.");
+                    StringAssert.Contains("Vide", ui.SlotText(slot));
+                    Assert.IsFalse(ui.LoadButton(slot).interactable, "Emplacement vide chargeable.");
+                    Assert.IsFalse(manager.HasSave(slot), "Ouvrir la fenêtre a sauvegardé.");
                 }
-                yield return new WaitForSeconds(2.2f);
-                Assert.AreEqual(idle, radio.Prompt, "L'annonce ne s'efface pas.");
+
+                // Emplacement vide : aucune question.
+                wallet.Restore(111);
+                yield return Press(keyboard, Key.Enter);
+                Assert.AreEqual(111, MoneyIn(manager, 0));
+                Assert.IsNotEmpty(ui.MessageText, "Réussite non annoncée.");
+                Assert.IsTrue(radio.GetComponent<AudioSource>().isPlaying, "Poste muet.");
+                StringAssert.Contains(System.DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture), ui.SlotText(0));
+                StringAssert.Contains("0 h 00 min", ui.SlotText(0));
+                StringAssert.DoesNotContain("Hub_", ui.SlotText(0), "Lieu sans nom.");
+
+                // Emplacement occupé : « Annuler » d'office, puis accord.
+                wallet.Restore(222);
+                yield return Press(keyboard, Key.Enter);
+                Assert.IsTrue(ui.IsConfirming, "Écrasement sans confirmation.");
+                yield return Press(keyboard, Key.Enter);
+                Assert.IsFalse(ui.IsConfirming);
+                Assert.AreEqual(111, MoneyIn(manager, 0), "Écrasé malgré l'annulation.");
+                yield return Press(keyboard, Key.Enter);
+                yield return Press(keyboard, Key.LeftArrow);
+                yield return Press(keyboard, Key.Enter);
+                Assert.AreEqual(222, MoneyIn(manager, 0));
+
+                wallet.Restore(333);
+                yield return Press(keyboard, Key.DownArrow);
+                yield return Press(keyboard, Key.Enter);
+                Assert.AreEqual(333, MoneyIn(manager, 1));
+                Assert.AreEqual(222, MoneyIn(manager, 0), "Autre emplacement touché.");
+                Assert.IsFalse(manager.HasSave(2));
+
+                yield return Press(keyboard, Key.Escape);
+                Assert.IsFalse(ui.IsOpen);
+                Assert.AreEqual(GameState.Playing, State.Current);
+                Assert.AreEqual(1f, Time.timeScale);
+
+                // Charger le premier emplacement au clavier.
+                wallet.Restore(0);
+                yield return null;
+                yield return Press(keyboard, Key.F);
+                Assert.IsTrue(ui.IsOpen, "Le poste ne sert qu'une fois.");
+                yield return Press(keyboard, Key.RightArrow);
+                yield return Press(keyboard, Key.Enter);
+                Assert.IsTrue(ui.IsConfirming, "Chargement sans confirmation.");
+                Assert.IsFalse(SceneTransitionManager.IsTransitioning);
+                yield return Press(keyboard, Key.LeftArrow);
+                yield return Press(keyboard, Key.Enter);
+                yield return WaitForLoad();
             }
             finally
             {
                 InputSystem.RemoveDevice(keyboard);
             }
-
-            wallet.Restore(0);
-            Assert.IsTrue(manager.Load(radio.Slot));
-            float waited = 0f;
-            while (SceneTransitionManager.IsTransitioning && (waited += Time.unscaledDeltaTime) < Timeout) yield return null;
-            yield return null;
             Assert.AreEqual(BarPath, SceneManager.GetActiveScene().path);
             Assert.AreEqual(222, Player.GetComponent<PlayerWallet>().Balance);
             Assert.Less(Vector3.Distance(position, Player.transform.position), 0.1f, "Position.");
+            Assert.AreEqual(GameState.Playing, State.Current);
+            Assert.AreEqual(1f, Time.timeScale);
+
+            // Puis le deuxième, depuis la partie chargée.
+            Player.GetComponent<SaveManager>().Folder = _folder;
+            ui = Window();
+            Assert.IsFalse(ui.IsOpen);
+            Radio().Interact(Player.gameObject);
+            yield return null;
+            ui.LoadButton(1).onClick.Invoke();
+            ui.AnswerConfirmation(true);
+            yield return WaitForLoad();
+            Assert.AreEqual(333, Player.GetComponent<PlayerWallet>().Balance);
+        }
+
+        /// <summary>La durée reprend à celle de la sauvegarde ; un fichier sans date ni durée reste chargeable.</summary>
+        [UnityTest]
+        public IEnumerator PlayTime_FollowsTheSave_AndOldFileStillLoads()
+        {
+            var manager = Player.GetComponent<SaveManager>();
+            Assert.IsTrue(manager.Save(0));
+            string path = Path.Combine(_folder, "save_1.json");
+            string json = File.ReadAllText(path);
+            string old = Regex.Replace(json, "\"savedAt\":\"[^\"]*\",\"playTime\":[^,]*,", "");
+            Assert.AreNotEqual(json, old);
+            File.WriteAllText(Path.Combine(_folder, "save_2.json"), old);
+            Assert.IsTrue(manager.TryRead(0, out SaveData data));
+            data.playTime = 7505; // 2 h 05
+            File.WriteAllText(path, data.ToJson());
+
+            SaveSlotUI ui = Window();
+            Radio().Interact(Player.gameObject);
+            yield return null;
+            StringAssert.Contains("2 h 05 min", ui.SlotText(0));
+            StringAssert.Contains("Date inconnue", ui.SlotText(1));
+            Assert.IsTrue(ui.LoadButton(1).interactable);
+            ui.LoadButton(0).onClick.Invoke();
+            ui.AnswerConfirmation(true);
+            yield return WaitForLoad();
+            Assert.That(Player.GetComponent<SaveManager>().PlayTime, Is.InRange(7505d, 7505d + Timeout));
         }
 
         [UnityTest]
-        public IEnumerator FailedWrite_IsAnnounced()
+        public IEnumerator FailedWrite_IsAnnounced_AndUnreadableSlot_IsNotLoadable()
         {
-            SaveTerminalInteractable radio = Radio();
-            GameObject player = Player.gameObject;
-            radio.Interact(player);
-            string saved = radio.Prompt;
-            string path = Path.Combine(_folder, $"save_{radio.Slot + 1}.json");
-            string before = File.ReadAllText(path);
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(Path.Combine(_folder, "save_2.json"), "abîmé");
+            Directory.CreateDirectory(Path.Combine(_folder, "save_1.json.tmp")); // temporaire impossible à écrire
+            LogAssert.Expect(LogType.Error, new Regex(@"^\[Save\] Lecture de "));
+            SaveSlotUI ui = Window();
+            Radio().Interact(Player.gameObject);
+            yield return null;
+            StringAssert.Contains("illisible", ui.SlotText(1));
+            Assert.IsFalse(ui.LoadButton(1).interactable);
 
-            Directory.CreateDirectory(path + ".tmp"); // temporaire impossible à écrire
             LogAssert.Expect(LogType.Error, new Regex(@"^\[Save\] Écriture de "));
-            radio.Interact(player);
-            Assert.AreNotEqual(saved, radio.Prompt, "Échec annoncé comme une réussite.");
-            Assert.AreEqual(before, File.ReadAllText(path));
+            ui.SaveButton(0).onClick.Invoke();
+            StringAssert.Contains("impossible", ui.MessageText);
+            StringAssert.Contains("Vide", ui.SlotText(0));
+
+            ui.SaveButton(1).onClick.Invoke();
+            Assert.IsTrue(ui.IsConfirming, "Fichier illisible écrasé sans confirmation.");
+            ui.AnswerConfirmation(true);
+            Assert.IsTrue(ui.LoadButton(1).interactable);
+            ui.Close();
+            Assert.AreEqual(GameState.Playing, State.Current);
+        }
+
+        static GameStateController State => Object.FindAnyObjectByType<GameStateController>();
+
+        static SaveSlotUI Window()
+        {
+            var ui = Object.FindAnyObjectByType<SaveSlotUI>();
+            Assert.IsNotNull(ui, "SaveSlotUI absent du HUD (Tools/Harmont/Build HUD).");
+            return ui;
+        }
+
+        static int MoneyIn(SaveManager manager, int slot)
+        {
+            Assert.IsTrue(manager.TryRead(slot, out SaveData data), $"Emplacement {slot} non écrit.");
+            Assert.AreEqual(BarPath, data.scene);
+            return data.money;
+        }
+
+        static IEnumerator WaitForLoad()
+        {
+            Assert.IsTrue(SceneTransitionManager.IsTransitioning, "Chargement non lancé.");
+            float waited = 0f;
+            while (SceneTransitionManager.IsTransitioning && (waited += Time.unscaledDeltaTime) < Timeout) yield return null;
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Chargement non terminé à temps.");
             yield return null;
         }
 

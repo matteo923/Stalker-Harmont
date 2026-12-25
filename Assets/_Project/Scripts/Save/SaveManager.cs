@@ -40,6 +40,11 @@ namespace Harmont.Save
             set => _folder = value;
         }
 
+        /// <summary>Durée de la partie en secondes, jeu figé exclu ; une reprise au point de contrôle ne la recule pas.</summary>
+        public double PlayTime { get; private set; }
+
+        void Update() => PlayTime += Time.deltaTime;
+
         /// <summary>Vrai si l'emplacement (0 à <see cref="SlotCount"/> - 1) contient un fichier, lisible ou non.</summary>
         public bool HasSave(int slot) => File.Exists(PathOf(slot));
 
@@ -62,6 +67,8 @@ namespace Harmont.Save
 
             SaveData data = Capture(player);
             WorldState.Saveable.SaveTo(data);
+            data.savedAt = DateTime.UtcNow.ToString("o");
+            data.playTime = PlayTime;
             try
             {
                 WriteAtomic(path, data.ToJson());
@@ -103,7 +110,11 @@ namespace Harmont.Save
             // Le composant sera détruit avant l'arrivée : seuls ses catalogues servent encore.
             return SceneTransitionManager.LoadSave(data.scene, fadeDuration, fadeColor,
                 () => WorldState.Saveable.LoadFrom(data, this),
-                player => Apply(data, player, this));
+                player =>
+                {
+                    Apply(data, player, this);
+                    if (player.TryGetComponent(out SaveManager manager)) manager.PlayTime = data.playTime;
+                });
         }
 
         /// <summary>Relève la partie en cours, sauf le <see cref="WorldState"/> ; aussi utilisé par le CheckpointSystem.</summary>

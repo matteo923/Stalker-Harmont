@@ -19,6 +19,10 @@ namespace Harmont.Save
         public const int CurrentVersion = 1;
 
         public int version = CurrentVersion;
+        /// <summary>Date UTC de la sauvegarde (ISO 8601) ; vide dans un point de contrôle ou un fichier plus ancien que ce champ.</summary>
+        public string savedAt = "";
+        /// <summary>Durée de jeu en secondes, hors pause.</summary>
+        public double playTime;
         /// <summary>Chemin de la scène où se trouve le joueur.</summary>
         public string scene = "";
         public Vector3 position;

@@ -721,11 +721,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ccf94ab4dc8d98b40bf1719a22fa2017, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Save.SaveTerminalInteractable
-  slot: 0
-  prompt: Sauvegarder
-  savedText: "Partie sauvegard\xE9e"
-  failedText: Sauvegarde impossible
-  messageDuration: 2
+  prompt: Sauvegarder ou charger
   source: {fileID: 1077550704054780818}
   savedClip: {fileID: 0}
   failedClip: {fileID: 0}

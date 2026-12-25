@@ -14,7 +14,8 @@ namespace Harmont.Core
         Looting,
         Dialogue,
         Journal,
-        Shop
+        Shop,
+        Saving
     }
 
     /// <summary>Publié sur l'EventBus à chaque changement d'état de jeu.</summary>
@@ -32,7 +33,7 @@ namespace Harmont.Core
 
     /// <summary>
     /// État global du jeu : timeScale, curseur et map d'entrée (Player ou UI) selon l'état.
-    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille/Dialogue/PDA/Boutique (Shop : jeu non figé, Interact coupé car il partage le bouton Submit de la manette ; Looting : jeu non figé, E le referme aussi ; Dialogue : joueur figé, monde actif) ; l'action Inventory reste active dans l'inventaire, l'action Journal dans le PDA (jeu non figé). Pause, Lecture et mort figent le jeu.
+    /// Échap (action Pause) bascule la pause, ou referme Inventaire/Lecture/Fouille/Dialogue/PDA/Boutique/Sauvegarde (Shop : jeu non figé, Interact coupé car il partage le bouton Submit de la manette ; Looting : jeu non figé, E le referme aussi ; Dialogue : joueur figé, monde actif) ; l'action Inventory reste active dans l'inventaire, l'action Journal dans le PDA (jeu non figé). Pause, Lecture, Sauvegarde et mort figent le jeu.
     /// Pendant une transition de scène (<see cref="SceneTransitionManager"/>), aucune map n'est active.
     /// </summary>
     public sealed class GameStateController : MonoBehaviour
@@ -129,7 +130,8 @@ namespace Harmont.Core
                 case GameState.Looting:
                 case GameState.Dialogue:
                 case GameState.Journal:
-                case GameState.Shop: SetState(GameState.Playing); break;
+                case GameState.Shop:
+                case GameState.Saving: SetState(GameState.Playing); break;
             }
         }
 
@@ -140,7 +142,7 @@ namespace Harmont.Core
         {
             bool playing = state == GameState.Playing;
 
-            Time.timeScale = state == GameState.Paused || state == GameState.Reading || state == GameState.Dead ? 0f : 1f;
+            Time.timeScale = state is GameState.Paused or GameState.Reading or GameState.Saving or GameState.Dead ? 0f : 1f;
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
 

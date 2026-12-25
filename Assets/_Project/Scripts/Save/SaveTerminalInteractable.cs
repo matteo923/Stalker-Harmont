@@ -4,42 +4,46 @@ using UnityEngine;
 
 namespace Harmont.Save
 {
+    /// <summary>Demande d'ouverture du choix de l'emplacement (SaveSlotUI), publiée sur l'EventBus.</summary>
+    public readonly struct SaveSlotsRequested
+    {
+        public readonly SaveManager manager;
+        /// <summary>Poste qui sonorise le résultat ; peut être nul.</summary>
+        public readonly SaveTerminalInteractable terminal;
+
+        public SaveSlotsRequested(SaveManager manager, SaveTerminalInteractable terminal)
+        {
+            this.manager = manager;
+            this.terminal = terminal;
+        }
+    }
+
     /// <summary>
-    /// Vieux poste radio qui sauvegarde la partie (Interact) dans son emplacement, par le <see cref="SaveManager"/> du
-    /// joueur, autant de fois que voulu : la sauvegarde précédente de l'emplacement est remplacée. Le prompt annonce le
-    /// résultat pendant <see cref="messageDuration"/> secondes, avec un grésillement (réussite) ou un déclic (refus).
+    /// Vieux poste radio de sauvegarde (Interact) : ouvre le choix de l'emplacement pour le <see cref="SaveManager"/> du
+    /// joueur, autant de fois que voulu. Chaque sauvegarde s'y entend : grésillement (réussite) ou déclic (refus).
     /// </summary>
     public sealed class SaveTerminalInteractable : MonoBehaviour, IInteractable
     {
-        [Tooltip("Emplacement écrit (0 = le premier).")]
-        [SerializeField, Range(0, SaveManager.SlotCount - 1)] int slot;
-        [SerializeField] string prompt = "Sauvegarder";
-        [SerializeField] string savedText = "Partie sauvegardée";
-        [SerializeField] string failedText = "Sauvegarde impossible";
-        [SerializeField, Min(0f)] float messageDuration = 2f;
+        [SerializeField] string prompt = "Sauvegarder ou charger";
         [SerializeField] AudioSource source;
         [Tooltip("Son de réussite ; vide : grésillement provisoire.")]
         [SerializeField] AudioClip savedClip;
         [Tooltip("Son de refus ; vide : déclic provisoire.")]
         [SerializeField] AudioClip failedClip;
 
-        string _message;
-        float _messageUntil;
-
-        public int Slot => slot;
-
-        public string Prompt => _message != null && Time.time < _messageUntil ? _message : prompt;
+        public string Prompt => prompt;
 
         public bool CanInteract(GameObject interactor) => isActiveAndEnabled && FindManager(interactor) != null;
 
         public void Interact(GameObject interactor)
         {
             SaveManager manager = FindManager(interactor);
-            if (manager == null) return;
+            if (manager != null) EventBus.Publish(new SaveSlotsRequested(manager, this));
+        }
 
-            bool saved = manager.Save(slot);
-            _message = saved ? savedText : failedText;
-            _messageUntil = Time.time + messageDuration;
+        /// <summary>Fait entendre le résultat d'une sauvegarde.</summary>
+        public void PlayResult(bool saved)
+        {
             if (source == null) return;
             AudioClip clip = saved ? savedClip : failedClip;
             if (clip == null) clip = PlaceholderAudio.Get(saved ? PlaceholderSound.Static : PlaceholderSound.DryFire);

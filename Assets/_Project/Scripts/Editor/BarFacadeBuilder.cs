@@ -268,7 +268,7 @@ namespace Harmont.Editor
             return material;
         }
 
-        static PlaceNameData LoadOrCreatePlaceName()
+        internal static PlaceNameData LoadOrCreatePlaceName()
         {
             var data = AssetDatabase.LoadAssetAtPath<PlaceNameData>(PlaceNamePath);
             if (data != null) return data;

@@ -1,6 +1,7 @@
 using Harmont.Core.Rendering;
 using Harmont.Dialogue;
 using Harmont.Morale;
+using Harmont.Save;
 using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -13,7 +14,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Prefabs/HUD.prefab : Canvas plein écran, texte « Pause » (masqué), réticule central,
-    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), fenêtre de boutique (masquée), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), PDA (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
+    /// jauge de batterie, compteur de boulons et jauge de charge, charges de l'artefact répulsif porté, compteur de munitions CombatHUD (visée), prompt d'interaction, sous-titres des PNJ, fenêtre d'inventaire (masquée), écran de transfert des conteneurs (masqué), fenêtre de boutique (masquée), choix de l'emplacement de sauvegarde (masqué), panneau de lecture de note (masqué), fenêtre de dialogue (masquée), PDA (masqué), écran de mort (masqué), overlay de debug (F1), pixellisation RetroResolution (F3) et préréglages GraphicsQuality Low/High (F4), retour des dégâts DamageFeedback, cicatrices psychologiques PsychologicalEffects et EventSystem.
     /// Réexécutable : écrase le prefab sans doublon.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -132,6 +133,14 @@ namespace Harmont.Editor
         const string ShopCancelLabel = "Annuler";
         const string ShopHint = "Gauche / Droite — Quantité ou onglet    Entrée / A — Valider    Échap / B — Fermer";
 
+        const string SaveSlotPanelName = "SaveSlotPanel";
+        const float SaveSlotWindowWidth = 1200f;
+        const float SaveSlotRowHeight = 90f;
+        const string SaveSlotTitle = "Sauvegardes";
+        const string SaveLabel = "Sauvegarder";
+        const string LoadLabel = "Charger";
+        const string SaveSlotHint = "Entrée / A — Valider    Échap / B — Fermer";
+
         const string DialoguePanelName = "DialoguePanel";
         static readonly Color DialogueBoxColor = new Color(0.05f, 0.05f, 0.04f, 1f);
         static readonly Color DialogueBorderColor = new Color(0.72f, 0.67f, 0.5f, 1f);
@@ -233,6 +242,7 @@ namespace Harmont.Editor
             BuildInventoryPanel(root.transform);
             BuildTransferPanel(root.transform);
             BuildShopPanel(root.transform);
+            BuildSaveSlotPanel(root.transform);
             BuildNotePanel(root.transform);
             BuildDialoguePanel(root.transform);
             BuildPda(root.transform);
@@ -893,18 +903,7 @@ namespace Harmont.Editor
             PlaceFromBottomLeft((RectTransform)hint.transform, new Vector2(InventoryPadding, InventoryPadding * 0.5f),
                 new Vector2(ShopWindowSize.x - InventoryPadding * 2f, InventoryHintHeight));
 
-            // Confirmation : son voile intercepte les clics destinés à la fenêtre.
-            Image confirmOverlay = CreatePdaImage("Confirm", content.transform, NoteOverlayColor, 0f);
-            confirmOverlay.raycastTarget = true;
-            Transform confirm = CreateShopWindow("Window", confirmOverlay.transform, ShopConfirmSize);
-            Text question = CreateInventoryText("Question", confirm, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
-            PlaceFromBottomLeft((RectTransform)question.transform, new Vector2(InventoryPadding, InventoryPadding * 1.5f + TransferButtonsHeight),
-                new Vector2(ShopConfirmSize.x - InventoryPadding * 2f, ShopConfirmSize.y - InventoryPadding * 2.5f - TransferButtonsHeight));
-            Button yes = CreateShopButton("YesButton", confirm, ShopConfirmLabel, new Vector2(InventoryPadding, InventoryPadding), TransferButtonSize);
-            Button no = CreateShopButton("NoButton", confirm, ShopCancelLabel,
-                new Vector2(ShopConfirmSize.x - InventoryPadding - TransferButtonSize.x, InventoryPadding), TransferButtonSize);
-
-            confirmOverlay.gameObject.SetActive(false);
+            GameObject confirm = CreateConfirmation(content.transform, out Text question, out Button yes, out Button no);
             content.SetActive(false);
 
             var ui = go.AddComponent<ShopUI>();
@@ -923,11 +922,106 @@ namespace Harmont.Editor
             so.FindProperty("tradeButton").objectReferenceValue = trade;
             so.FindProperty("closeButton").objectReferenceValue = close;
             so.FindProperty("messageLabel").objectReferenceValue = message;
-            so.FindProperty("confirmPanel").objectReferenceValue = confirmOverlay.gameObject;
+            so.FindProperty("confirmPanel").objectReferenceValue = confirm;
             so.FindProperty("confirmLabel").objectReferenceValue = question;
             so.FindProperty("confirmYesButton").objectReferenceValue = yes;
             so.FindProperty("confirmNoButton").objectReferenceValue = no;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Choix de l'emplacement de sauvegarde masqué, piloté par SaveSlotUI : une ligne par emplacement (détail,
+        /// Sauvegarder, Charger), message et Fermer en bas, confirmation par-dessus.
+        /// </summary>
+        static void BuildSaveSlotPanel(Transform parent)
+        {
+            var go = new GameObject(SaveSlotPanelName, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform);
+
+            Image overlay = CreatePdaImage("Content", go.transform, NoteOverlayColor, 0f);
+            overlay.raycastTarget = true;
+            GameObject content = overlay.gameObject;
+            const float buttonsY = InventoryPadding + InventoryHintHeight;
+            const float rowsY = buttonsY + TransferButtonsHeight + InventoryPadding;
+            float rowsTop = rowsY + SaveManager.SlotCount * SaveSlotRowHeight;
+            var size = new Vector2(SaveSlotWindowWidth, rowsTop + InventoryTitleHeight + InventoryPadding * 1.5f);
+            Transform window = CreateShopWindow("Window", content.transform, size);
+            float innerWidth = size.x - InventoryPadding * 2f;
+            float right = size.x - InventoryPadding;
+
+            Text title = CreateInventoryText("Title", window, InventoryTitleFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
+            title.text = SaveSlotTitle;
+            AnchorTop((RectTransform)title.transform, InventoryPadding, InventoryTitleHeight);
+
+            var ui = go.AddComponent<SaveSlotUI>();
+            var so = new SerializedObject(ui);
+            SerializedProperty rows = so.FindProperty("rows");
+            rows.arraySize = SaveManager.SlotCount;
+            float loadX = right - TransferButtonSize.x;
+            float saveX = loadX - InventoryPadding * 0.5f - TransferButtonSize.x;
+            for (int i = 0; i < SaveManager.SlotCount; i++)
+            {
+                float y = rowsTop - (i + 1) * SaveSlotRowHeight;
+                float buttonY = y + (SaveSlotRowHeight - TransferButtonSize.y) * 0.5f;
+                Text label = CreateInventoryText($"Slot_{i + 1}", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
+                label.supportRichText = true;
+                label.resizeTextForBestFit = true; // un lieu au nom long rétrécit au lieu d'être coupé
+                label.resizeTextMinSize = InventoryDetailsMinFontSize;
+                label.resizeTextMaxSize = InventoryTextFontSize;
+                PlaceFromBottomLeft((RectTransform)label.transform, new Vector2(InventoryPadding, y),
+                    new Vector2(saveX - InventoryPadding * 1.5f, SaveSlotRowHeight));
+                SerializedProperty row = rows.GetArrayElementAtIndex(i);
+                row.FindPropertyRelative("label").objectReferenceValue = label;
+                row.FindPropertyRelative("saveButton").objectReferenceValue =
+                    CreateShopButton($"SaveButton_{i + 1}", window, SaveLabel, new Vector2(saveX, buttonY), TransferButtonSize);
+                row.FindPropertyRelative("loadButton").objectReferenceValue =
+                    CreateShopButton($"LoadButton_{i + 1}", window, LoadLabel, new Vector2(loadX, buttonY), TransferButtonSize);
+            }
+
+            Button close = CreateShopButton("CloseButton", window, CloseLabel, new Vector2(loadX, buttonsY), TransferButtonSize);
+            Text message = CreateInventoryText("Message", window, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
+            message.supportRichText = true;
+            PlaceFromBottomLeft((RectTransform)message.transform, new Vector2(InventoryPadding, buttonsY),
+                new Vector2(loadX - InventoryPadding * 1.5f, TransferButtonsHeight));
+            Text hint = CreateInventoryText("Hint", window, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
+            hint.text = SaveSlotHint;
+            PlaceFromBottomLeft((RectTransform)hint.transform, new Vector2(InventoryPadding, InventoryPadding * 0.5f),
+                new Vector2(innerWidth, InventoryHintHeight));
+
+            GameObject confirm = CreateConfirmation(content.transform, out Text question, out Button yes, out Button no);
+            content.SetActive(false);
+
+            // Lieux connus ; une autre scène est désignée par le nom de son fichier.
+            SerializedProperty places = so.FindProperty("places");
+            places.arraySize = 1;
+            places.GetArrayElementAtIndex(0).FindPropertyRelative("scene").stringValue = HubBuilder.ScenePath;
+            places.GetArrayElementAtIndex(0).FindPropertyRelative("place").objectReferenceValue = BarFacadeBuilder.LoadOrCreatePlaceName();
+
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("closeButton").objectReferenceValue = close;
+            so.FindProperty("messageLabel").objectReferenceValue = message;
+            so.FindProperty("confirmPanel").objectReferenceValue = confirm;
+            so.FindProperty("confirmLabel").objectReferenceValue = question;
+            so.FindProperty("confirmYesButton").objectReferenceValue = yes;
+            so.FindProperty("confirmNoButton").objectReferenceValue = no;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Confirmation masquée ; son voile intercepte les clics destinés à la fenêtre.</summary>
+        static GameObject CreateConfirmation(Transform content, out Text question, out Button yes, out Button no)
+        {
+            Image overlay = CreatePdaImage("Confirm", content, NoteOverlayColor, 0f);
+            overlay.raycastTarget = true;
+            Transform confirm = CreateShopWindow("Window", overlay.transform, ShopConfirmSize);
+            question = CreateInventoryText("Question", confirm, InventoryTextFontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
+            PlaceFromBottomLeft((RectTransform)question.transform, new Vector2(InventoryPadding, InventoryPadding * 1.5f + TransferButtonsHeight),
+                new Vector2(ShopConfirmSize.x - InventoryPadding * 2f, ShopConfirmSize.y - InventoryPadding * 2.5f - TransferButtonsHeight));
+            yes = CreateShopButton("YesButton", confirm, ShopConfirmLabel, new Vector2(InventoryPadding, InventoryPadding), TransferButtonSize);
+            no = CreateShopButton("NoButton", confirm, ShopCancelLabel,
+                new Vector2(ShopConfirmSize.x - InventoryPadding - TransferButtonSize.x, InventoryPadding), TransferButtonSize);
+            overlay.gameObject.SetActive(false);
+            return overlay.gameObject;
         }
 
         /// <summary>Fond de fenêtre opaque, centré.</summary>

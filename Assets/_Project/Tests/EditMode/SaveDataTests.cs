@@ -54,6 +54,8 @@ namespace Harmont.Tests
 
             // Le texte seul ne verrait pas un champ que JsonUtility n'écrit pas.
             Assert.AreEqual(data.scene, read.scene);
+            Assert.AreEqual(data.savedAt, read.savedAt);
+            Assert.AreEqual(data.playTime, read.playTime, 1e-6);
             Assert.AreEqual(data.position.x, read.position.x, 0f);
             Assert.AreEqual(data.rotation.w, read.rotation.w, 0f);
             Assert.AreEqual(data.health, read.health, 0f);
@@ -224,6 +226,8 @@ namespace Harmont.Tests
         static SaveData Full() => new()
         {
             scene = "Assets/Scène \"é\".unity",
+            savedAt = "2026-12-25T14:32:00.0000000Z",
+            playTime = 360000.123,
             position = new Vector3(0.1f, -1f / 3f, 12345.678f),
             rotation = Quaternion.Euler(12.3f, 45.6f, 78.9f),
             health = 0.1f + 0.2f,

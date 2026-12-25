@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Dialogue;
+using Harmont.Morale;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -27,7 +28,7 @@ namespace Harmont.Editor
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence), Tomas à la sienne
     /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
-    /// (BarPatronNPC). Réexécutable.
+    /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController). Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HubBuilder
@@ -44,6 +45,7 @@ namespace Harmont.Editor
         const string MaterialsFolder = "Assets/_Project/Art/Materials";
         const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
         const string BarProfilePath = "Assets/_Project/Settings/Volume_Harmont_Bar.asset";
+        const string AtmosphereConfigPath = "Assets/_Project/ScriptableObjects/Morale/HubAtmosphereConfig.asset";
         const string RetroLitShader = "Harmont/RetroLit";
         const string EnvironmentLayer = "Environment";
         const string NpcLayer = "NPC";
@@ -150,6 +152,7 @@ namespace Harmont.Editor
             if (bar == null) return;
             BuildLights(bar, environment, layer);
             if (!BuildVolumes()) return;
+            BuildAtmosphere();
             BuildSafeZone();
 
             Physics.SyncTransforms();
@@ -420,6 +423,20 @@ namespace Harmont.Editor
             return component;
         }
 #endif
+
+        /// <summary>Teinte et musique du bar selon la morale ; réglages créés s'ils sont absents.</summary>
+        static void BuildAtmosphere()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<HubAtmosphereConfig>(AtmosphereConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<HubAtmosphereConfig>();
+                AssetDatabase.CreateAsset(config, AtmosphereConfigPath);
+            }
+            var data = new SerializedObject(new GameObject("HubAtmosphere").AddComponent<HubAtmosphereController>());
+            data.FindProperty("config").objectReferenceValue = config;
+            data.ApplyModifiedPropertiesWithoutUndo();
+        }
 
         /// <summary>Zone sûre couvrant toute la salle, avec un débord dans les murs, le sol et le plafond.</summary>
         static void BuildSafeZone()

@@ -8,12 +8,14 @@ using UnityEngine.Playables;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.Timeline;
+using UnityEngine.UI;
 
 namespace Harmont.Trailer.Editor
 {
     /// <summary>
     /// Base d'un plan du trailer : (ré)écrit Scenes/Trailer/Trailer_&lt;ShotId&gt;.unity et sa Timeline .playable de même nom
-    /// (GUID conservé), avec caméra du plan (CinemachineBrain), caméra noire et bandes, PlayableDirector et chargeur de décor.
+    /// (GUID conservé), avec caméra du plan (CinemachineBrain), caméra noire et bandes, PlayableDirector, chargeur de décor et
+    /// récepteur d'événements (voile noir, source de secousses).
     /// Un plan dérive de cette classe et ajoute son contenu dans <see cref="BuildContent"/> ; TrailerBuilder trouve seul
     /// les classes dérivées.
     /// </summary>
@@ -25,6 +27,7 @@ namespace Harmont.Trailer.Editor
         const float BackgroundDepth = -100f;
         const int BackgroundLayer = 1; // TransparentFX : seule la caméra noire y lit les Volumes
         const float NearClip = 0.05f;
+        const int VeilSortingOrder = 1000; // au-dessus de toute interface du plan
         const float DefaultScreenAspect = 16f / 9f;
 
         /// <summary>Identifiant du plan, repris dans le nom des fichiers (« P00_Test »).</summary>
@@ -77,6 +80,12 @@ namespace Harmont.Trailer.Editor
             letterbox.FindProperty("backgroundCamera").objectReferenceValue = background;
             letterbox.ApplyModifiedPropertiesWithoutUndo();
 
+            var receiver = new SerializedObject(shot.AddComponent<TrailerEventReceiver>());
+            receiver.FindProperty("director").objectReferenceValue = director;
+            receiver.FindProperty("veil").objectReferenceValue = BuildVeil();
+            receiver.FindProperty("impulseSource").objectReferenceValue = BuildImpulseSource(shot);
+            receiver.ApplyModifiedPropertiesWithoutUndo();
+
             BuildContent(timeline, director, shotCamera.GetComponent<CinemachineBrain>());
             EditorUtility.SetDirty(timeline);
 
@@ -98,6 +107,10 @@ namespace Harmont.Trailer.Editor
                 AssetDatabase.CreateAsset(timeline, TimelinePath);
             }
             foreach (TrackAsset track in timeline.GetRootTracks().ToArray()) timeline.DeleteTrack(track);
+            if (timeline.markerTrack == null) timeline.CreateMarkerTrack();
+            foreach (IMarker marker in timeline.markerTrack.GetMarkers().ToArray()) timeline.markerTrack.DeleteMarker(marker);
+            // DeleteMarker laisse le marqueur dans le fichier .playable.
+            foreach (Marker marker in AssetDatabase.LoadAllAssetsAtPath(TimelinePath).OfType<Marker>()) Object.DestroyImmediate(marker, true);
 
             timeline.editorSettings.frameRate = settings.FrameRate;
             timeline.durationMode = TimelineAsset.DurationMode.FixedLength; // une Timeline vide durerait 0 s
@@ -136,7 +149,45 @@ namespace Harmont.Trailer.Editor
             return camera;
         }
 
-        /// <summary>Caméra Cinemachine fixe, prête à être animée ou pilotée par une piste.</summary>
+        /// <summary>Voile noir plein écran des événements Fade, transparent au départ.</summary>
+        static Graphic BuildVeil()
+        {
+            var go = new GameObject("Fade Veil");
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = VeilSortingOrder;
+
+            var image = new GameObject("Black").AddComponent<Image>();
+            image.transform.SetParent(go.transform, false);
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.sizeDelta = Vector2.zero;
+            image.color = Color.clear;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        /// <summary>Même secousse partout dans le plan, quelle que soit la distance ; force et durée viennent du marqueur.</summary>
+        static CinemachineImpulseSource BuildImpulseSource(GameObject shot)
+        {
+            var source = shot.AddComponent<CinemachineImpulseSource>();
+            source.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
+            source.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble;
+            source.DefaultVelocity = Vector3.down;
+            return source;
+        }
+
+        /// <summary>Pose un événement sur la Timeline ; sens des champs : voir <see cref="TrailerEventMarker"/>.</summary>
+        protected static void AddEvent(TimelineAsset timeline, double time, TrailerEventType type, float value = 1f,
+            float duration = 0f, string target = "", string argument = "")
+        {
+            var marker = timeline.markerTrack.CreateMarker<TrailerEventMarker>(time);
+            marker.name = type.ToString();
+            marker.Configure(type, value, duration, target, argument);
+            EditorUtility.SetDirty(marker);
+        }
+
+        /// <summary>Caméra Cinemachine fixe, sensible aux Shake, prête à être animée ou pilotée par une piste.</summary>
         protected static CinemachineCamera CreateVirtualCamera(string name, Vector3 position, Quaternion rotation, float fieldOfView)
         {
             var go = new GameObject(name);
@@ -146,6 +197,7 @@ namespace Harmont.Trailer.Editor
             lens.FieldOfView = fieldOfView;
             lens.NearClipPlane = NearClip;
             vcam.Lens = lens;
+            go.AddComponent<CinemachineImpulseListener>();
             return vcam;
         }
     }

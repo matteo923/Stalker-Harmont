@@ -4,6 +4,8 @@
     "references": [
         "Harmont.Runtime",
         "Unity.Timeline",
+        "Unity.Cinemachine",
+        "UnityEngine.UI",
         "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],

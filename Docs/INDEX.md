@@ -53,17 +53,23 @@ Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitor
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
-- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, RP Core), jamais référencé par le jeu ni par les tests
-- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Harmont.Editor, Unity.Timeline, Unity.Cinemachine, RP Core/Universal, Unity.Recorder)
+- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, Unity.Cinemachine, UnityEngine.UI, RP Core), jamais référencé par le jeu ni par les tests
+- `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Harmont.Editor, Unity.Timeline, Unity.Cinemachine, UnityEngine.UI, RP Core/Universal, Unity.Recorder)
 - `Scripts/Trailer/AssemblyInfo.cs`, `Scripts/Trailer/Editor/AssemblyInfo.cs` — titres des deux assemblies du trailer (Unity ne compile pas une assembly sans script)
 - `Scripts/Trailer/TrailerSettings.cs` — ScriptableObject du trailer : noms des types dont l'objet est désactivé dans un décor (joueur, HUD, IA, directeurs), 30 FPS, format 2,39:1
 - `Scripts/Trailer/TrailerShotLoader.cs` — démarre un plan : décor chargé en additif, types listés désactivés avant leurs Start (DontDestroyOnLoad compris), puis PlayableDirector ; noir pendant le chargement et après la fin
 - `Scripts/Trailer/TrailerLetterbox.cs` — bandes noires : caméra de fond noire (Volume sans brouillard sur son layer) et Camera.rect du plan au format de TrailerSettings
 - `Scripts/Trailer/TrailerPuppet.cs` — marionnette d'un plan : suit des points (monde) à vitesse réglée dès l'activation de l'objet, tournée vers sa direction, ralentit aux virages et à l'arrivée ; AC_Player à la foulée du joueur (MoveX/MoveY amortis 0,1 s) ; bottes ramenées au niveau du sol et pas d'arrêt en IK (pied d'appui verrouillé) ; lampe à la main si lampOn
-- `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes ; contenu du plan dans BuildContent
+- `Scripts/Trailer/TrailerEventMarker.cs` — marqueur Timeline d'un événement de plan : type (SlowMo, Fade, Shake, Lights, Action), valeur, durée, cible, texte de l'Action
+- `Scripts/Trailer/TrailerEventReceiver.cs` — exécute les marqueurs : timeScale (Director en GameTime à la vitesse 1/timeScale, exact avec captureFramerate, contrairement à UnscaledGameTime), voile noir, CinemachineImpulseSource, coupure d'un groupe de lumières (LightFlicker, NeonSign et émission compris), ITrailerAction ; tout est rétabli à la fin du plan
+- `Scripts/Trailer/ITrailerAction.cs` — action propre à un plan : Trigger(string), appelée par un marqueur Action
+- `Scripts/Trailer/TrailerLogAction.cs` — ITrailerAction d'essai : texte reçu et instant du plan dans la Console
+- `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent
 - `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
+- `Scripts/Trailer/Editor/TrailerP00Events.cs` — plan d'essai P00 des événements, 6 s de Harmont_Street : Lights 1 s, SlowMo 2 s, Shake 3,5 s, Action 4 s, Fade 4,5 s
+- `Scenes/Trailer/Trailer_P00_Events.unity`, `Scenes/Trailer/Trailer_P00_Events.playable` — scène et Timeline du plan d'essai des événements (générées par Build All)
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)

@@ -1,0 +1,140 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-3398915392493744497
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 1
+  type: 3
+  value: 1
+  duration: 0.5
+  target: StreetLamps
+  argument: 
+--- !u!114 &-2073912586422974324
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Fade
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 4.5
+  type: 1
+  value: 1
+  duration: 1
+  target: 
+  argument: 
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bfda56da833e2384a9677cd3c976a436, type: 3}
+  m_Name: Trailer_P00_Events
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.TimelineAsset
+  m_Version: 0
+  m_Tracks: []
+  m_FixedDuration: 6
+  m_EditorSettings:
+    m_Framerate: 30
+    m_ScenePreview: 1
+  m_DurationMode: 1
+  m_MarkerTrack: {fileID: 4760104208331854883}
+--- !u!114 &4760104208331854883
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a16748d9461eae46a725db9776d5390, type: 3}
+  m_Name: Markers
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.MarkerTrack
+  m_Version: 3
+  m_AnimClip: {fileID: 0}
+  m_Locked: 0
+  m_Muted: 0
+  m_CustomPlayableFullTypename: 
+  m_Curves: {fileID: 0}
+  m_Parent: {fileID: 11400000}
+  m_Children: []
+  m_Clips: []
+  m_Markers:
+    m_Objects:
+    - {fileID: -3398915392493744497}
+    - {fileID: 8954848058792083167}
+    - {fileID: 7364589545824489210}
+    - {fileID: 5002263261814889155}
+    - {fileID: -2073912586422974324}
+--- !u!114 &5002263261814889155
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Action
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 4
+  type: 4
+  value: 1
+  duration: 0
+  target: Test Action
+  argument: essai
+--- !u!114 &7364589545824489210
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Shake
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 3.5
+  type: 2
+  value: 0.3
+  duration: 0.4
+  target: 
+  argument: 
+--- !u!114 &8954848058792083167
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: SlowMo
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2
+  type: 0
+  value: 0.25
+  duration: 1
+  target: 
+  argument: 

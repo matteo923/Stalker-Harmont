@@ -75,11 +75,13 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/Editor/Shot01Builder.cs` — plan 1, la rue, 5 s de Harmont_Street : travelling de 10 m à 1,6 m du sol vers BarFacade, brouillard plus dense (profil dans la scène du plan), TrailerStalker immobile sous StreetLamp_4, NeonSign coupée quatre fois dès 3 s, fondu depuis le noir (0,5 s)
 - `Scripts/Trailer/Editor/Shot02Builder.cs` — plan 2, le bar, 5 s de Hub_BarBorscht : porte (copie munie de Door, vitres transparentes) ouverte à 0,3 s par TrailerDoorAction sur le TrailerStalker à contre-jour, projecteur froid derrière lui ; coupe à 2,5 s sur SM_BoltHero au comptoir, orbite de 20°, flou d’arrière-plan ; brume, vitre et matériau du boulon dans la scène du plan
 - `Scripts/Trailer/Editor/Shot03Builder.cs` — plan 3, le boulon et la gravité, 6 s de AnomalyField : travelling latéral rattrapé par le boulon lancé à 2 s, entrée dans Gravity_2 à 3,5 s (vitesse calculée), gros plan et SlowMo 0,2 pendant 1,5 s, boulon plaqué au centre
+- `Scripts/Trailer/Editor/Shot04Builder.cs` — plan 4, les cheveux d’ange, 3 s de AnomalyField : TrailerStalker de dos, lampe balayée de gauche à droite (piste sur LampAim, intensité propre au plan), AngelHair_2 révélée dès 1 s ; caméra lente par-dessus l’épaule droite ; ArtifactSpawner masqué
 - `Scenes/Trailer/Trailer_P00_Events.unity`, `Scenes/Trailer/Trailer_P00_Events.playable` — scène et Timeline du plan d'essai des événements (générées par Build All)
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
 - `Scenes/Trailer/Trailer_P01_Rue.unity`, `Scenes/Trailer/Trailer_P01_Rue.playable` — scène et Timeline du plan 1 (générées par Build All)
 - `Scenes/Trailer/Trailer_P02_Bar.unity`, `Scenes/Trailer/Trailer_P02_Bar.playable` — scène et Timeline du plan 2 (générées par Build All)
 - `Scenes/Trailer/Trailer_P03_Boulon.unity`, `Scenes/Trailer/Trailer_P03_Boulon.playable` — scène et Timeline du plan 3 (générées par Build All)
+- `Scenes/Trailer/Trailer_P04_Fils.unity`, `Scenes/Trailer/Trailer_P04_Fils.playable` — scène et Timeline du plan 4 (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)

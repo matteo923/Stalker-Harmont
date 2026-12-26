@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Core;
+using Harmont.Visitors;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -30,6 +31,8 @@ namespace Harmont.Editor
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
+    /// Rencontre scriptée (VisitorScriptedEncounter), jouée une fois : à l'entrée dans la cour, un Visiteur traverse au
+    /// loin le passage du centre, sous le premier repère, d'un mur à l'autre.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -242,6 +245,12 @@ namespace Harmont.Editor
         static readonly Vector3 ExitPosition = new(24f, 0f, 28.5f);
         static readonly Vector3 ExitSize = new(3f, 2.5f, 2f);
 
+        // Rencontre scriptée : zone passé le portail, bien plus large que lui ; trajet derrière le mur sud, d'est en
+        // ouest. Le Visiteur se forme et se dissipe caché par le mur : la cour ne le voit que dans l'ouverture.
+        static readonly Vector3 EncounterZone = new(0f, 1.25f, -18.5f);
+        static readonly Vector3 EncounterZoneSize = new(18f, 2.5f, 2.2f);
+        static readonly Vector3[] EncounterPath = { new(3.2f, 0f, -6f), new(-6f, 0f, -6f) };
+
         public const string EntranceSpawnId = "S1_Entrance";
         public const string ExtractionSpawnId = "S1_Extraction";
 
@@ -320,6 +329,8 @@ namespace Harmont.Editor
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
                 TestRoomBuilder.BuildLootCrate(name, new Vector3(x, 0f, z), yaw, items, title);
 
+            VisitorScriptedEncounter encounter = BuildEncounter();
+
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns, notes) & CheckNavMesh(spawns);
@@ -332,6 +343,11 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", spawns[0].position);
 
             TestRoomBuilder.AssignUniqueIds(scene);
+            if (encounter.FindProblem() is { } problem)
+            {
+                Debug.LogError(LogPrefix + $"{encounter.name} : {problem}.");
+                return;
+            }
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError(LogPrefix + $"échec de l'enregistrement de {ScenePath}.");
@@ -355,7 +371,7 @@ namespace Harmont.Editor
         {
             if (Load<GameObject>(StreetLampBuilder.PrefabPath) == null) StreetLampBuilder.Run();
 
-            var paths = new HashSet<string> { PlayerPrefabPath, StreetLampBuilder.PrefabPath, SectorPath("Fence"), SectorPath("Gate") };
+            var paths = new HashSet<string> { PlayerPrefabPath, VisitorEntityBuilder.PrefabPath, StreetLampBuilder.PrefabPath, SectorPath("Fence"), SectorPath("Gate") };
             foreach (var piece in SectorPieces) paths.Add(SectorPath(piece.piece));
             foreach (var prop in Props) paths.Add(PropPath(prop.piece));
             foreach (string surface in new[] { SectorSurface, FloorSurface, EnclosureSurface, BarrierSurface, MetalSurface, WoodSurface })
@@ -365,7 +381,7 @@ namespace Harmont.Editor
             foreach (string path in paths)
             {
                 if (Load<Object>(path) != null) continue;
-                Debug.LogError(LogPrefix + $"{path} introuvable (Build Player, Build Materials, Build Hub ou scripts Blender/Scripts/gen_*.py).");
+                Debug.LogError(LogPrefix + $"{path} introuvable (Build Player, Build Visitor Entity, Build Materials, Build Hub ou scripts Blender/Scripts/gen_*.py).");
                 ok = false;
             }
             return ok;
@@ -630,6 +646,27 @@ namespace Harmont.Editor
             so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
             so.FindProperty("spawnPoint").objectReferenceValue = front;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Visiteur aperçu en entrant dans la cour ; aucune grille à fermer, le vantail du portail est fixe.</summary>
+        static VisitorScriptedEncounter BuildEncounter()
+        {
+            var go = new GameObject("VisitorEncounter_Yard") { layer = LayerMask.NameToLayer("Ignore Raycast") };
+            go.transform.position = EncounterZone;
+            var zone = go.AddComponent<BoxCollider>();
+            zone.isTrigger = true;
+            zone.size = EncounterZoneSize;
+
+            var points = new Transform[EncounterPath.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                points[i] = new GameObject($"Point_{i + 1}").transform;
+                points[i].SetParent(go.transform, false);
+                points[i].position = EncounterPath[i];
+            }
+            var encounter = go.AddComponent<VisitorScriptedEncounter>();
+            encounter.Setup(Load<GameObject>(VisitorEntityBuilder.PrefabPath), points);
+            return encounter;
         }
 
         /// <summary>

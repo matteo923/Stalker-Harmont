@@ -119,7 +119,7 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(0.2f);
             Assert.IsTrue(QuestManager.IsAwaitingEnding(_quest), "Revenir à la table doit franchir l'étape « retour ».");
 
-            yield return Talk("Dial_Fence_Return", "Contrat", "Vivant quand il est parti. Son carnet parle de la gare.");
+            yield return Talk("Dial_Fence_Return", "Contrat", "Campement vide. Dans son carnet, quelque chose approchait.");
             Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(_quest));
             yield return Talk("Dial_Fence_Done", "Contrat", "Je repasserai.");
         }

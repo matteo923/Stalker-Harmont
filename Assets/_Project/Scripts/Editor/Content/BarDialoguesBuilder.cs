@@ -22,7 +22,7 @@ namespace Harmont.Editor
         /// <summary>Posé quand le Receleur a versé une avance : il ne doit plus que le reste.</summary>
         public const string AdvanceFlag = "main_act1_avance";
         const float AdvanceMoral = -3f;
-        const string NotebookReport = "Vivant quand il est parti. Son carnet parle de la gare.";
+        const string NotebookReport = "Campement vide. Dans son carnet, quelque chose approchait.";
 
         /// <summary>Accueil, nouvelles de la Zone et rumeur sur les Visiteurs ; chaque sujet ramène au comptoir.</summary>
         public static DialogueData SaveBarman() => QuestBuilderUtil.SaveDialogue(BarmanPath, dialogue =>
@@ -104,9 +104,9 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Choice(NotebookReport, "solde", QuestBuilderUtil.ResolveQuest(contract, MainQuestBuilder.BalanceEnding))
                         .When(QuestBuilderUtil.FlagIs(AdvanceFlag, true)),
                     QuestBuilderUtil.Choice("Plus tard.", "table")),
-                QuestBuilderUtil.Line("paye", $"La gare... L'imbécile. {MainQuestBuilder.Reward}, comme convenu. Garde ça pour toi."),
+                QuestBuilderUtil.Line("paye", $"Alors il a filé à la gare. L'imbécile. {MainQuestBuilder.Reward}, comme convenu. Garde ça pour toi."),
                 QuestBuilderUtil.Line("solde",
-                    $"La gare... L'imbécile. {MainQuestBuilder.Reward - MainQuestBuilder.Advance}, le reste de ton dû. Garde ça pour toi."));
+                    $"Alors il a filé à la gare. L'imbécile. {MainQuestBuilder.Reward - MainQuestBuilder.Advance}, le reste de ton dû. Garde ça pour toi."));
 
             DialogueData done = SaveFenceDialogue(FenceDonePath, "Encore toi. Assieds-toi, ou achète.",
                 QuestBuilderUtil.Line("contrat", "Rien pour toi aujourd'hui. Reste en vie, j'aurai bientôt du travail.",

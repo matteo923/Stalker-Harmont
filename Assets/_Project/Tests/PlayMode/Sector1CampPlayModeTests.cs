@@ -24,6 +24,7 @@ namespace Harmont.Tests
     public sealed class Sector1CampPlayModeTests
     {
         const string ScenePath = "Assets/_Project/Scenes/S1_IndustrialDump.unity";
+        const string QuestPath = "Assets/_Project/ScriptableObjects/Quests/Q_Main_Act1.asset";
         const string NotePrefix = "Note_S1_Camp_";
 
         // Où se tient le joueur pour lire chaque note, dans l'ordre des noms : devant la tente, la caisse et le mur.
@@ -98,6 +99,28 @@ namespace Harmont.Tests
                 Assert.LessOrEqual(details.preferredHeight, details.rectTransform.rect.height, $"{pda.SelectedNote.name} déborde du PDA.");
                 yield return Press(Key.DownArrow);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator MainQuest_AdvancesAtCamp_ThenWhenNotebookIsRead()
+        {
+            var quest = UnityEditor.AssetDatabase.LoadAssetAtPath<QuestData>(QuestPath);
+            Assert.IsNotNull(quest, "Q_Main_Act1 absente.");
+            var player = Object.FindAnyObjectByType<PlayerHealth>();
+            Assert.IsTrue(QuestManager.TryStart(quest));
+            Assert.IsTrue(QuestManager.TryAdvance(quest, "contrat"));
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual("campement", QuestManager.GetCurrentStep(quest).id, "L'arrivée de la décharge est hors du campement.");
+
+            player.GetComponent<PlayerCameraController>().enabled = false;
+            ReadableNote notebook = GameObject.Find(NotePrefix + "1_Tente").GetComponent<ReadableNote>();
+            yield return StandAndAim(player, Stands[0], notebook);
+            Assert.AreEqual("carnet", QuestManager.GetCurrentStep(quest).id, "Atteindre le campement doit franchir l'étape.");
+
+            Assert.AreSame(notebook, player.GetComponent<PlayerInteractor>().Current);
+            yield return Press(Key.F);
+            Assert.AreEqual("retour", QuestManager.GetCurrentStep(quest).id, "Lire le carnet doit franchir l'étape.");
+            yield return Press(Key.Escape);
         }
 
         [UnityTest]

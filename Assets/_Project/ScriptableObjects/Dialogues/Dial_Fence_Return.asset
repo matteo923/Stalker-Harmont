@@ -107,7 +107,7 @@ MonoBehaviour:
   - id: contrat
     text: Parle bas. Kowalski ?
     choices:
-    - text: Vivant quand il est parti. Son carnet parle de la gare.
+    - text: Campement vide. Dans son carnet, quelque chose approchait.
       nextLineId: paye
       conditions:
       - type: 2
@@ -129,7 +129,7 @@ MonoBehaviour:
         questEndingId: paye
         money: 0
       repeatEffects: 0
-    - text: Vivant quand il est parti. Son carnet parle de la gare.
+    - text: Campement vide. Dans son carnet, quelque chose approchait.
       nextLineId: solde
       conditions:
       - type: 2
@@ -157,10 +157,10 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: paye
-    text: "La gare... L'imb\xE9cile. 300, comme convenu. Garde \xE7a pour toi."
+    text: "Alors il a fil\xE9 \xE0 la gare. L'imb\xE9cile. 300, comme convenu. Garde \xE7a pour toi."
     choices: []
   - id: solde
-    text: "La gare... L'imb\xE9cile. 200, le reste de ton d\xFB. Garde \xE7a pour toi."
+    text: "Alors il a fil\xE9 \xE0 la gare. L'imb\xE9cile. 200, le reste de ton d\xFB. Garde \xE7a pour toi."
     choices: []
   - id: depart
     text: Tu ne m'as pas vu.

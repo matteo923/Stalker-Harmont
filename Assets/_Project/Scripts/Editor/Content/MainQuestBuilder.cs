@@ -4,7 +4,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Quête principale, créée ou mise à jour par Build Hub (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait
+    /// Quête principale, créée ou mise à jour par Build Hub et Build Sector 1 (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait
     /// foi). Après l'ajout d'une quête, relancer Build Player : la sauvegarde ne retrouve que celles de son catalogue.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser

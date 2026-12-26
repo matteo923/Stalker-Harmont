@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Harmont.Items;
+using Harmont.Quests;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
@@ -15,7 +16,8 @@ namespace Harmont.Editor
     /// <summary>
     /// Campement abandonné du secteur 1, posé par Build Sector 1 : tente de toile ouverte vers le feu, réchaud éteint
     /// sur une caisse, symbole gravé (décalque) sur le mur de briques et trois notes qui se suivent de l'un à l'autre
-    /// (ScriptableObjects/Items/Notes/Note_S1_Camp_*). Crée ou met à jour les notes, la toile, le papier et la gravure
+    /// (ScriptableObjects/Items/Notes/Note_S1_Camp_*). Étapes « campement » (zone QuestZone_Camp) et « carnet » (note de la
+    /// tente) de la quête principale. Crée ou met à jour les notes, la toile, le papier et la gravure
     /// (Art/Textures, Art/Materials) ; les GUID sont conservés et le script fait foi. Après l'ajout d'une note, relancer
     /// Build Player : la sauvegarde ne retrouve que les notes de son catalogue.
     /// </summary>
@@ -81,6 +83,11 @@ namespace Harmont.Editor
         static readonly Vector3 PaperSize = new(0.21f, 0.004f, 0.297f);
         static readonly Vector3 PaperReach = new(0.4f, 0.14f, 0.45f);     // collider plus large que la feuille, pour la viser
 
+        // Étape « campement » : couvre la tente, le réchaud, le feu et le mur gravé, sans déborder derrière ce mur.
+        static readonly Vector3 QuestZoneCenter = new(-17f, 0.9f, 22f);
+        const float QuestZoneRadius = 7.4f;
+        const int IgnoreRaycastLayer = 2;
+
         const int TextureSize = 128;
         const int SymbolTextureSize = 256;
 
@@ -136,7 +143,22 @@ namespace Harmont.Editor
                 if (data == null) return null;
                 result.Add(BuildNote(asset, camp, interactable, paper, data, places[i].position, places[i].rotation));
             }
+            QuestData contract = MainQuestBuilder.SaveAct1();
+            if (contract == null) return null; // erreur déjà signalée
+            BuildQuestTriggers(contract, result[0].gameObject);
             return result;
+        }
+
+        /// <summary>Quête principale : arrivée au campement, puis lecture du carnet laissé dans la tente.</summary>
+        static void BuildQuestTriggers(QuestData contract, GameObject notebook)
+        {
+            var zone = new GameObject("QuestZone_Camp") { layer = IgnoreRaycastLayer };
+            zone.transform.position = QuestZoneCenter;
+            var area = zone.AddComponent<SphereCollider>();
+            area.isTrigger = true;
+            area.radius = QuestZoneRadius;
+            zone.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Reach, MainQuestBuilder.CampTarget);
+            notebook.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Interact, MainQuestBuilder.NotebookTarget);
         }
 
         static Vector3 OnGround(Vector2 offset) => new(offset.x, 0f, offset.y);

@@ -187,6 +187,19 @@ namespace Harmont.Trailer.Editor
             EditorUtility.SetDirty(marker);
         }
 
+        /// <summary>Premier objet de ce nom dans le décor ; exception s'il manque.</summary>
+        protected static Transform Find(Scene decor, string name) =>
+            decor.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>())
+                .FirstOrDefault(transform => transform.name == name)
+            ?? throw new System.InvalidOperationException($"[Harmont] Trailer : objet « {name} » absent de {decor.path}.");
+
+        protected static string HierarchyPath(Transform transform) =>
+            (transform.parent != null ? HierarchyPath(transform.parent) : string.Empty) + "/" + transform.name;
+
+        /// <summary>Courbe d'un Transform ; le chemin part de l'Animator lié à la piste.</summary>
+        protected static void SetCurve(AnimationClip clip, string path, string property, AnimationCurve curve) =>
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), property), curve);
+
         /// <summary>Caméra Cinemachine fixe, sensible aux Shake, prête à être animée ou pilotée par une piste.</summary>
         protected static CinemachineCamera CreateVirtualCamera(string name, Vector3 position, Quaternion rotation, float fieldOfView)
         {

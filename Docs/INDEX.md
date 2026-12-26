@@ -64,15 +64,18 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/TrailerEventReceiver.cs` — exécute les marqueurs : timeScale (Director en GameTime à la vitesse 1/timeScale, exact avec captureFramerate, contrairement à UnscaledGameTime), voile noir, CinemachineImpulseSource, coupure d'un groupe de lumières (LightFlicker, NeonSign et émission compris), ITrailerAction ; tout est rétabli à la fin du plan
 - `Scripts/Trailer/ITrailerAction.cs` — action propre à un plan : Trigger(string), appelée par un marqueur Action
 - `Scripts/Trailer/TrailerLogAction.cs` — ITrailerAction d'essai : texte reçu et instant du plan dans la Console
-- `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent
+- `Scripts/Trailer/TrailerDoorAction.cs` — ITrailerAction : ouvre la Door du plan à l’opposé de l’ouvreur ; masque au chargement du décor les objets que le plan remplace
+- `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent ; utilitaires communs Find, HierarchyPath et SetCurve
 - `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
 - `Scripts/Trailer/Editor/TrailerP00Events.cs` — plan d'essai P00 des événements, 6 s de Harmont_Street : Lights 1 s, SlowMo 2 s, Shake 3,5 s, Action 4 s, Fade 4,5 s
 - `Scripts/Trailer/Editor/Shot01Builder.cs` — plan 1, la rue, 5 s de Harmont_Street : travelling de 10 m à 1,6 m du sol vers BarFacade, brouillard plus dense (profil dans la scène du plan), TrailerStalker immobile sous StreetLamp_4, NeonSign coupée quatre fois dès 3 s, fondu depuis le noir (0,5 s)
+- `Scripts/Trailer/Editor/Shot02Builder.cs` — plan 2, le bar, 5 s de Hub_BarBorscht : porte (copie munie de Door, vitres transparentes) ouverte à 0,3 s par TrailerDoorAction sur le TrailerStalker à contre-jour, projecteur froid derrière lui ; coupe à 2,5 s sur SM_BoltHero au comptoir, orbite de 20°, flou d’arrière-plan ; brume, vitre et matériau du boulon dans la scène du plan
 - `Scenes/Trailer/Trailer_P00_Events.unity`, `Scenes/Trailer/Trailer_P00_Events.playable` — scène et Timeline du plan d'essai des événements (générées par Build All)
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
 - `Scenes/Trailer/Trailer_P01_Rue.unity`, `Scenes/Trailer/Trailer_P01_Rue.playable` — scène et Timeline du plan 1 (générées par Build All)
+- `Scenes/Trailer/Trailer_P02_Bar.unity`, `Scenes/Trailer/Trailer_P02_Bar.playable` — scène et Timeline du plan 2 (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)

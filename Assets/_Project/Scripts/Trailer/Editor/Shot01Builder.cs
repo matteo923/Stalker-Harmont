@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Harmont.Core.Rendering;
 using Unity.Cinemachine;
 using UnityEditor;
@@ -105,14 +104,6 @@ namespace Harmont.Trailer.Editor
             }
         }
 
-        static Transform Find(Scene scene, string name) =>
-            scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>())
-                .FirstOrDefault(transform => transform.name == name)
-            ?? throw new InvalidOperationException($"[Harmont] Trailer P01_Rue : objet « {name} » absent du décor.");
-
-        static string HierarchyPath(Transform transform) =>
-            (transform.parent != null ? HierarchyPath(transform.parent) : string.Empty) + "/" + transform.name;
-
         static float GroundHeight(Scene scene, Vector3 position)
         {
             Physics.SyncTransforms();
@@ -143,9 +134,6 @@ namespace Harmont.Trailer.Editor
 
             director.SetGenericBinding(track, dolly.AddComponent<Animator>());
         }
-
-        static void SetCurve(AnimationClip clip, string path, string property, AnimationCurve curve) =>
-            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), property), curve);
 
         /// <summary>Un seul point de trajet : la marionnette reste sur place, à l'idle.</summary>
         static void BuildStalker(Layout layout)

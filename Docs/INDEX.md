@@ -69,8 +69,10 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
 - `Scripts/Trailer/Editor/TrailerP00Events.cs` — plan d'essai P00 des événements, 6 s de Harmont_Street : Lights 1 s, SlowMo 2 s, Shake 3,5 s, Action 4 s, Fade 4,5 s
+- `Scripts/Trailer/Editor/Shot01Builder.cs` — plan 1, la rue, 5 s de Harmont_Street : travelling de 10 m à 1,6 m du sol vers BarFacade, brouillard plus dense (profil dans la scène du plan), TrailerStalker immobile sous StreetLamp_4, NeonSign coupée quatre fois dès 3 s, fondu depuis le noir (0,5 s)
 - `Scenes/Trailer/Trailer_P00_Events.unity`, `Scenes/Trailer/Trailer_P00_Events.playable` — scène et Timeline du plan d'essai des événements (générées par Build All)
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
+- `Scenes/Trailer/Trailer_P01_Rue.unity`, `Scenes/Trailer/Trailer_P01_Rue.playable` — scène et Timeline du plan 1 (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)

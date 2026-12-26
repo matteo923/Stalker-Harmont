@@ -70,6 +70,7 @@ namespace Harmont.Trailer
                     _fadeTo = Mathf.Clamp01(marker.Value);
                     _fadeStart = marker.time;
                     _fadeDuration = marker.Duration;
+                    if (_fadeDuration <= 0f) SetVeil(_fadeTo); // immédiat : un autre Fade peut suivre dans la même image
                     break;
                 case TrailerEventType.Shake: Shake(marker); break;
                 case TrailerEventType.Lights: CutLights(marker); break;

@@ -43,6 +43,7 @@ namespace Harmont.Editor
             "Assets/_Project/Scenes/Hub_BarBorscht.unity",
             "Assets/_Project/Scenes/TestRoom.unity",
             "Assets/_Project/Scenes/Dev_Look.unity",
+            "Assets/_Project/Scenes/Dev_TextureLab.unity",
             "Assets/_Project/Scenes/Test_Visitor.unity",
             "Assets/_Project/Scenes/Test_Stalkers.unity",
             "Assets/_Project/Scenes/Test_Combat.unity",

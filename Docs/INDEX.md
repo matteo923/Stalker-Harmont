@@ -303,7 +303,7 @@ Tests/{EditMode,PlayMode}.
 - `Scenes/SceneExit_A.unity`, `Scenes/SceneExit_B.unity` — scènes de test du passage entre scènes, zone et porte (générées par Build Scene Exit Test)
 - `Scenes/SceneExit_A/NavMesh-SceneExit_A.asset` — NavMesh cuite de SceneExit_A (générée par Build Scene Exit Test)
 - `Scenes/Dev_Look.unity` — scène de rendu : 8 matériaux, lampadaires, brouillard, profil de nuit (générée par Build Dev Look) ; ≈ 2,4 ms CPU / 1,1 ms GPU en build de dev 1080p (RTX 5050 portable)
-- `Scenes/Dev_TextureLab.unity` — banc d'essai des textures, panneau F4 (générée par Build Texture Lab)
+- `Scenes/Dev_TextureLab.unity` — banc d'essai des textures, panneau F4 (générée par Build Texture Lab ; dans la liste du BuildScript, panneau actif en build de dev seulement)
 - `Scenes/Harmont_Street.unity` — rue de nuit de 60 m, façades, bar, lampadaires, flaques, brouillard, sortie vers AnomalyField (générée par Build Harmont Street)
 - `Scenes/Hub_BarBorscht.unity`, `Scenes/Hub_BarBorscht/NavMesh-Hub_BarBorscht.asset` — intérieur du bar, lumière ambrée, NavMesh et points d'apparition (générée par Build Hub)
 - `Scenes/Test_Visitor.unity`, `Scenes/Test_Visitor/NavMesh-Test_Visitor.asset` — cour de test du Visiteur : portes, lampadaires, Visiteur actif dont l'aspect et le comportement suivent la morale (F1), joueur muni de l'Éclat, VisitorDirector (générée par Build Visitor Test)
@@ -403,6 +403,7 @@ Tests/{EditMode,PlayMode}.
 - `Tests/EditMode/Harmont.Tests.EditMode.asmdef` — tests EditMode (contrainte UNITY_INCLUDE_TESTS)
 - `Tests/EditMode/EventBusTests.cs` — tests EditMode du bus : abonnement/publication, désabonnement, isolation par type
 - `Tests/EditMode/FieldTextureDensityTests.cs` — tests EditMode de la densité de texture : chaque sol et mur d'AnomalyField et de Dev_TextureLab à ±5 % de la cible, colliders à la taille des maillages, cellules de 2 m au plus, budget de triangles du champ, UV de SurfaceMeshFactory en pixels entiers et répétables
+- `Tests/EditMode/SurfaceRulesTests.cs` — garde-fous EditMode des surfaces d'AnomalyField et de Dev_TextureLab : tout le décor sous Environment (hors Props et StreetLamps) à ±5 % de la densité cible, arêtes de 2 m au plus, _AffineAmount de 0,15 au plus
 - `Tests/EditMode/BoltPouchTests.cs` — tests EditMode de BoltPouch : départ 20 / max 30, consommation, vide, plafond, ajouts nuls ou négatifs
 - `Tests/EditMode/FbxExportTests.cs` — tests EditMode de l'import de SM_TestCube.fbx : rotation 0, échelle 1, cube 1 m origine au sol, flèche vers +Z
 - `Tests/EditMode/PlayerHealthTests.cs` — tests EditMode de PlayerHealth : départ 100, dégâts + DamageTaken, dégâts nuls ignorés, mort unique à 0 PV, résistance par type, soin plafonné, pas de soin mort

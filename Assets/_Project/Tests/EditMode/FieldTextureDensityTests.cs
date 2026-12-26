@@ -95,7 +95,7 @@ namespace Harmont.Tests
             return result;
         }
 
-        static void CheckDensity(MeshRenderer surface)
+        internal static void CheckDensity(MeshRenderer surface)
         {
             Material material = surface.sharedMaterial;
             Texture texture = material.GetTexture("_BaseMap");
@@ -136,7 +136,7 @@ namespace Harmont.Tests
         }
 
         /// <summary>Côtés des cellules, le long des axes du pavé : au plus 2 m. La diagonale d'une cellule peut les dépasser.</summary>
-        static void CheckCells(MeshRenderer surface)
+        internal static void CheckCells(MeshRenderer surface)
         {
             Assert.AreEqual(2f, SurfaceMeshFactory.MaxCellSize(surface.sharedMaterial), $"{surface.name} : _MaxCellSize.");
             Mesh mesh = surface.GetComponent<MeshFilter>().sharedMesh;

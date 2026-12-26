@@ -8,7 +8,7 @@ namespace Harmont.Core.Rendering
     /// <summary>
     /// Panneau de diagnostic des textures (F4, Editor et builds de développement) : règle en direct _AffineAmount,
     /// _SnapResolution, le biais de mipmap et l'échelle de rendu (via <see cref="RetroResolution"/>), et bascule les
-    /// surfaces d'UV 0-1 par face à des UV en mètres (_BaseMap_ST selon la taille de chaque surface).
+    /// surfaces de leurs UV en mètres à l'ancien étirement, une texture par face (_BaseMap_ST selon leur taille).
     /// Les surfaces reçoivent des copies de matériau et le biais des textures est restauré à la désactivation :
     /// aucun asset n'est modifié. Ouvert, il libère la souris et coupe les actions du joueur ; la caméra libre
     /// s'active depuis le panneau.
@@ -25,11 +25,11 @@ namespace Harmont.Core.Rendering
         static readonly int AffineId = Shader.PropertyToID("_AffineAmount");
         static readonly int SnapId = Shader.PropertyToID("_SnapResolution");
 
-        [Tooltip("Surfaces réglées par le panneau (cubes à UV 0-1, matériau Harmont/RetroLit).")]
+        [Tooltip("Surfaces réglées par le panneau (maillages à UV en mètres, matériau Harmont/RetroLit).")]
         [SerializeField] Renderer[] surfaces = System.Array.Empty<Renderer>();
         [Tooltip("Caméra libre, inactive au départ.")]
         [SerializeField] LabFreeCamera freeCamera;
-        [Tooltip("Mètres couverts par une répétition de la texture quand les UV sont en mètres.")]
+        [Tooltip("Mètres couverts par une répétition de la texture dans les UV des surfaces.")]
         [SerializeField, Min(0.1f)] float metersPerTile = 2f;
         [Tooltip("Taille d'une ligne du panneau, en pixels (référence 1920 × 1080).")]
         [SerializeField] Vector2 rowSize = new(420f, 30f);
@@ -45,7 +45,7 @@ namespace Harmont.Core.Rendering
         Slider _affineSlider, _snapSlider, _mipSlider, _scaleSlider;
         Toggle _metricToggle, _cameraToggle;
         float _affine, _snap, _mipBias;
-        bool _metricUV;
+        bool _metricUV = true;
 
         public bool IsOpen => _canvas != null && _canvas.activeSelf;
 
@@ -93,7 +93,7 @@ namespace Harmont.Core.Rendering
             }
         }
 
-        /// <summary>Faux : UV du cube, une texture par face. Vrai : une texture tous les metersPerTile mètres.</summary>
+        /// <summary>Vrai : UV des maillages, une texture tous les metersPerTile mètres. Faux : une texture par face, étirée.</summary>
         public bool MetricUV
         {
             get => _metricUV;
@@ -101,7 +101,7 @@ namespace Harmont.Core.Rendering
             {
                 _metricUV = value;
                 for (int i = 0; i < _materials.Count; i++)
-                    _materials[i].SetTextureScale(BaseMapId, value ? MetricScale(surfaces[i]) : _sharedMaterials[i].GetTextureScale(BaseMapId));
+                    _materials[i].SetTextureScale(BaseMapId, value ? _sharedMaterials[i].GetTextureScale(BaseMapId) : StretchScale(surfaces[i]));
                 Refresh();
             }
         }
@@ -153,7 +153,7 @@ namespace Harmont.Core.Rendering
             _materials.Clear();
             _sharedMaterials.Clear();
             _mipBias = 0f;
-            _metricUV = false;
+            _metricUV = true;
         }
 
         void Update()
@@ -194,14 +194,14 @@ namespace Harmont.Core.Rendering
             if (_cameraToggle != null) _cameraToggle.SetIsOnWithoutNotify(active);
         }
 
-        /// <summary>Répétitions de la texture selon les deux grandes dimensions du cube (la plus petite est l'épaisseur).</summary>
-        Vector2 MetricScale(Renderer surface)
+        /// <summary>Échelle qui ramène à une texture par face les deux grandes dimensions (la plus petite est l'épaisseur).</summary>
+        Vector2 StretchScale(Renderer surface)
         {
-            Vector3 size = surface.transform.lossyScale;
+            Vector3 size = surface.bounds.size;
             Vector2 meters = size.y <= size.x && size.y <= size.z ? new Vector2(size.x, size.z)
                 : size.z <= size.x ? new Vector2(size.x, size.y)
                 : new Vector2(size.z, size.y);
-            return meters / metersPerTile;
+            return new Vector2(metersPerTile / meters.x, metersPerTile / meters.y);
         }
 
         void Refresh()

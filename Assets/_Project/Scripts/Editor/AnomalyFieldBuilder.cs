@@ -20,7 +20,7 @@ namespace Harmont.Editor
     /// en zigzag relie le point de contrôle du départ à la sortie (LevelExit : temps, boulons utilisés, PV) ;
     /// il est vérifié au lancement avec AnomalyRegistry.IsDangerous. Près du départ, zone de retour de test vers
     /// Harmont_Street (SceneExit). Réutilise les briques de TestRoomBuilder.
-    /// Habillage : matériaux rétro M_* (terre, tôle, brique) aux UV en mètres, Volume de nuit, brouillard léger
+    /// Habillage : matériaux rétro M_* (terre, tôle, brique) aux UV en mètres (SurfaceMeshFactory), Volume de nuit, brouillard léger
     /// (Volume_Harmont_FieldFog) qui laisse lire les indices, quelques objets et deux lampadaires ; un contrôle
     /// refuse tout objet sur le chemin, sur la sortie, sur le retour ou près d'une anomalie (indice masqué).
     /// Réexécutable : écrase la scène ; configs, matériaux et profil créés si absents.
@@ -96,12 +96,12 @@ namespace Harmont.Editor
         const float ExitMarkHeight = 0.02f;
         const float ExitPostWidth = 0.15f;
 
-        // Habillage : matériaux M_* de MaterialBuilder, UV recalculées pour une répétition tous les TileMeters.
+        // Habillage : matériaux M_* de MaterialBuilder ; graine du décalage et de la rotation des textures.
         const string PropsFolder = "Assets/_Project/Art/Models/Props";
         const string FloorSurface = "Earth";
         const string EnclosureSurface = "CorrugatedSheet";
         const string BarrierSurface = "Brick";
-        const float TileMeters = 2f;
+        const int SurfaceSeed = 6;
         const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
         const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_FieldFog.asset";
         // Brouillard plus léger que celui de la rue (0,05) : filaments, flaques et distorsions restent lisibles.
@@ -215,18 +215,23 @@ namespace Harmont.Editor
         /// <summary>Sol de 40 × 40 m et murs d'enceinte.</summary>
         static void BuildGround(Transform parent, int layer)
         {
-            TiledBlock("Floor", parent, layer, Surface(FloorSurface), new Vector3(0f, -0.1f, 0f),
-                new Vector3(FieldSize, 0.2f, FieldSize));
+            SurfaceMeshFactory.Create("Floor", parent, layer, Surface(FloorSurface), new Vector3(0f, -0.1f, 0f),
+                new Vector3(FieldSize, 0.2f, FieldSize), SurfaceTurns.Quarter, SurfaceSeed);
 
             var walls = CreateGroup("Enclosure", parent, layer);
             Material sheet = Surface(EnclosureSurface);
             float half = FieldSize * 0.5f + WallThickness * 0.5f;
             float outer = FieldSize + WallThickness * 2f;
             float y = WallHeight * 0.5f;
-            TiledBlock("Wall_North", walls, layer, sheet, new Vector3(0f, y, half), new Vector3(outer, WallHeight, WallThickness));
-            TiledBlock("Wall_South", walls, layer, sheet, new Vector3(0f, y, -half), new Vector3(outer, WallHeight, WallThickness));
-            TiledBlock("Wall_East", walls, layer, sheet, new Vector3(half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
-            TiledBlock("Wall_West", walls, layer, sheet, new Vector3(-half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+            CreateWall("Wall_North", walls, layer, sheet, new Vector3(0f, y, half), new Vector3(outer, WallHeight, WallThickness));
+            CreateWall("Wall_South", walls, layer, sheet, new Vector3(0f, y, -half), new Vector3(outer, WallHeight, WallThickness));
+            CreateWall("Wall_East", walls, layer, sheet, new Vector3(half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+            CreateWall("Wall_West", walls, layer, sheet, new Vector3(-half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+        }
+
+        static void CreateWall(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)
+        {
+            SurfaceMeshFactory.Create(name, parent, layer, material, position, size, SurfaceTurns.Half, SurfaceSeed);
         }
 
         /// <summary>Murets d'un mur d'enceinte à l'autre, interrompus par leur brèche.</summary>
@@ -245,7 +250,7 @@ namespace Harmont.Editor
 
         static void CreateBarrierSegment(string name, Transform parent, int layer, float z, float xMin, float xMax)
         {
-            TiledBlock(name, parent, layer, Surface(BarrierSurface),
+            CreateWall(name, parent, layer, Surface(BarrierSurface),
                 new Vector3((xMin + xMax) * 0.5f, BarrierHeight * 0.5f, z),
                 new Vector3(xMax - xMin, BarrierHeight, BarrierThickness));
         }
@@ -515,33 +520,6 @@ namespace Harmont.Editor
                 return false;
             }
             return true;
-        }
-
-        /// <summary>
-        /// Bloc statique au matériau donné ; son cube reçoit des UV en mètres (une répétition tous les TileMeters)
-        /// pour que la texture garde la même densité quelle que soit la taille du bloc.
-        /// </summary>
-        static GameObject TiledBlock(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)
-        {
-            GameObject go = TestRoomBuilder.CreateBlock(name, parent, layer, position, size);
-            var filter = go.GetComponent<MeshFilter>();
-            Mesh mesh = Object.Instantiate(filter.sharedMesh);
-            mesh.name = $"{name}_Tiled";
-            Vector3[] vertices = mesh.vertices;
-            Vector3[] normals = mesh.normals;
-            var uvs = new Vector2[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                Vector3 p = Vector3.Scale(vertices[i], size) / TileMeters;
-                Vector3 n = normals[i];
-                uvs[i] = Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z)
-                    : Mathf.Abs(n.x) > 0.5f ? new Vector2(p.z, p.y)
-                    : new Vector2(p.x, p.y);
-            }
-            mesh.uv = uvs;
-            filter.sharedMesh = mesh;
-            go.GetComponent<MeshRenderer>().sharedMaterial = material;
-            return go;
         }
 
         /// <summary>Objets épars et lampadaires du départ et de la sortie.</summary>

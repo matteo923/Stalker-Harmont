@@ -11,7 +11,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Construit Scenes/Dev_TextureLab.unity, banc d'essai des textures : sol de 40 × 40 m, mur de 20 × 4 m et mur de
-    /// 2 × 2 m, trois cubes au même matériau M_Brick (UV 0-1 par face, comme dans les autres scènes), lumière
+    /// 2 × 2 m, au même matériau M_Brick et aux UV en mètres (SurfaceMeshFactory), lumière
     /// directionnelle, joueur, GameState + HUD, caméra libre et TextureLabPanel (F4). Le GraphicsQuality du HUD y est
     /// désactivé : il change aussi de préréglage avec F4. Réexécutable : écrase la scène.
     /// </summary>
@@ -25,6 +25,7 @@ namespace Harmont.Editor
         const string MaterialPath = "Assets/_Project/Art/Materials/M_Brick.mat";
         const string EnvironmentLayer = "Environment";
 
+        const int SurfaceSeed = 6;
         const float Thickness = 0.2f;
         static readonly Vector3 FloorSize = new Vector3(40f, Thickness, 40f);
         static readonly Vector3 LargeWallSize = new Vector3(20f, 4f, Thickness);
@@ -66,9 +67,9 @@ namespace Harmont.Editor
             var environment = new GameObject("Environment") { layer = layer };
             Renderer[] surfaces =
             {
-                Surface("Floor_40x40", environment.transform, layer, material, new Vector3(0f, -Thickness * 0.5f, 0f), FloorSize),
-                Surface("Wall_20x4", environment.transform, layer, material, new Vector3(LargeWallX, LargeWallSize.y * 0.5f, WallZ), LargeWallSize),
-                Surface("Wall_2x2", environment.transform, layer, material, new Vector3(SmallWallX, SmallWallSize.y * 0.5f, WallZ), SmallWallSize),
+                Surface("Floor_40x40", environment.transform, layer, material, new Vector3(0f, -Thickness * 0.5f, 0f), FloorSize, SurfaceTurns.Quarter),
+                Surface("Wall_20x4", environment.transform, layer, material, new Vector3(LargeWallX, LargeWallSize.y * 0.5f, WallZ), LargeWallSize, SurfaceTurns.Half),
+                Surface("Wall_2x2", environment.transform, layer, material, new Vector3(SmallWallX, SmallWallSize.y * 0.5f, WallZ), SmallWallSize, SurfaceTurns.Half),
             };
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
@@ -135,11 +136,10 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static Renderer Surface(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)
+        static Renderer Surface(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size, SurfaceTurns turns)
         {
-            var renderer = TestRoomBuilder.CreateBlock(name, parent, layer, position, size).GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            return renderer;
+            return SurfaceMeshFactory.Create(name, parent, layer, material, position, size, turns, SurfaceSeed)
+                .GetComponent<MeshRenderer>();
         }
     }
 }

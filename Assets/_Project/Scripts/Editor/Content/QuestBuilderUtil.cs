@@ -11,8 +11,8 @@ using Object = UnityEngine.Object;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Création de quêtes et de dialogues par les scripts de construction. <see cref="SaveQuest"/> et
-    /// <see cref="SaveDialogue"/> créent l'asset ou le mettent à jour (GUID conservé) ; relancés sans changement,
+    /// Création de quêtes, de dialogues et de notes par les scripts de construction. <see cref="SaveQuest"/>,
+    /// <see cref="SaveDialogue"/> et <see cref="SaveNote"/> créent l'asset ou le mettent à jour (GUID conservé) ; relancés sans changement,
     /// ils n'écrivent rien. Le script fait foi : une retouche faite dans l'Inspector est remplacée.
     /// Des données invalides sont refusées avec une erreur, l'asset existant restant intact.
     /// Créer la quête avant les dialogues qui la citent.
@@ -31,6 +31,21 @@ namespace Harmont.Editor
         {
             List<string> problems = dialogue.FindBrokenLinks();
             if (dialogue.FirstLine == null) problems.Add($"{dialogue.name} : aucune réplique");
+            return problems;
+        });
+
+        /// <summary>Crée ou met à jour la note, sans enregistrement, à <paramref name="path"/> ; null si le titre ou le texte est vide.</summary>
+        public static NoteData SaveNote(string path, string title, string text) => Save<NoteData>(path, note =>
+        {
+            var so = new SerializedObject(note);
+            so.FindProperty("title").stringValue = title;
+            so.FindProperty("text").stringValue = text;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }, note =>
+        {
+            var problems = new List<string>();
+            if (string.IsNullOrWhiteSpace(note.Title) || string.IsNullOrWhiteSpace(note.Text))
+                problems.Add($"{note.name} : titre ou texte vide");
             return problems;
         });
 

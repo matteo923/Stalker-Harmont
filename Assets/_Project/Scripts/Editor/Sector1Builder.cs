@@ -28,6 +28,7 @@ namespace Harmont.Editor
     /// Huit anomalies des trois types gardent les passages et les pièces, campement exclu.
     /// Butin gardé d'une visite à l'autre (UniqueId) : trois artefacts au bord d'anomalies (ArtifactSpawner, le long
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
+    /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -167,6 +168,7 @@ namespace Harmont.Editor
             ("LootCrate_Extraction_Ammo", AmmoCrate, 28.5f, 15.1f, -5f, new[] { ("Item_RifleAmmo", 30), ("Item_ShotgunShells", 6) }),
         };
         const float CrateReach = 1.2f; // de l'axe du joueur au centre de la caisse, sous la portée d'interaction (2 m)
+        const float NoteReach = 1.2f;  // de même, pour les notes du campement
 
         /// <summary>Petits objets : (zone, modèle, matériau, x, z, cap).</summary>
         static readonly (string zone, string piece, string surface, float x, float z, float yaw)[] Props =
@@ -305,6 +307,8 @@ namespace Harmont.Editor
             BuildFences(environment, layer);
             BuildPieces(environment, layer);
             BuildLights(environment);
+            List<Transform> notes = Sector1CampBuilder.Build(environment, layer, NorthWallZ + BarrierThickness * 0.5f);
+            if (notes == null) return;
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
             AnomalyFieldBuilder.BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
@@ -315,7 +319,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes) & CheckNavMesh(spawns);
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
             var player = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(PlayerPrefabPath), scene);
@@ -334,7 +338,7 @@ namespace Harmont.Editor
             AssetDatabase.SaveAssets();
             if (walkable)
                 Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
-                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses.");
+                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses, {notes.Count} notes.");
         }
 
         // --- Assets -------------------------------------------------------------------------------
@@ -662,7 +666,7 @@ namespace Harmont.Editor
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
-        static bool CheckWalkable(List<Transform> spawns)
+        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -671,6 +675,7 @@ namespace Harmont.Editor
             var targets = new List<(string name, Vector3 position, float reach)> { ("Extraction", ExitPosition, ReachTolerance) };
             foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position, ReachTolerance));
             foreach (var crate in LootCrates) targets.Add((crate.name, new Vector3(crate.x, 0f, crate.z), CrateReach));
+            foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
 
             bool ok = true;
             HashSet<Vector2Int> reached = Flood(_ => false);

@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6116dd1dbaf7f0840a322b20da732a2b, type: 3}
+  m_Name: Note_S1_Camp_3_Symbole
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.NoteData
+  title: "\xC0 celui qui passe"
+  text: "Je laisse la tente. Trop lourde pour courir.\n\nJe vais \xE0 la gare. Si tu me cherches, trouve les rails et suis ce signe.\n\nSi tu ne me cherches pas, ne dors pas ici. Elle a pass\xE9 le grillage.\n\nKowalski"
+  recording: {fileID: 0}

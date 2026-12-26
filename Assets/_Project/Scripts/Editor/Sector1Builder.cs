@@ -6,7 +6,12 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+#if HARMONT_URP
+using Harmont.Core.Rendering;
+using UnityEngine.Rendering.Universal;
+#endif
 
 namespace Harmont.Editor
 {
@@ -15,7 +20,8 @@ namespace Harmont.Editor
     /// chemin d'arrivée, grillage et portail entrouvert, cour, puis carcasses (ouest) et pylône effondré (est),
     /// enfin campement (ouest) et extraction vers le bar (est, SceneExit vers Hub_BarBorscht). Huit passages
     /// relient les cinq zones en boucles. NavMesh cuite, points d'apparition (SpawnPoints) : arrivée, hôte du
-    /// campement, hostiles par zone, devant l'extraction.
+    /// campement, hostiles par zone, devant l'extraction. Ciel gris rouillé, brouillard volumétrique (profil
+    /// Volume_Harmont_Sector1Fog) et trois repères lumineux visibles de l'un à l'autre jusqu'au campement.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points. Réexécutable : écrase la scène.
     /// </summary>
@@ -134,15 +140,47 @@ namespace Harmont.Editor
             ("Extraction", "Crate", WoodSurface, 20.5f, 28.5f, 15f),
         };
 
-        /// <summary>Lampadaires (x, z, cap de la tête) : portail, passage du pylône, extraction.</summary>
-        static readonly Vector3[] Lamps = { new(-3.5f, -23.5f, 90f), new(22.5f, -6f, -90f), new(27.8f, 26f, -90f) };
+        /// <summary>
+        /// Lampadaires repères (x, z, cap de la tête), chacun au-dessus d'une ouverture : passage cour – carcasses au
+        /// centre, dans l'axe du portail, puis passage carcasses – campement. Le troisième repère est le feu du campement.
+        /// </summary>
+        static readonly Vector3[] GuideLamps = { new(2.6f, -9.6f, -90f), new(-3.6f, 13.2f, 90f) };
+
+        // Lampadaire de l'extraction, atténué : il éclaire la sortie sans concurrencer les repères.
+        static readonly Vector3 ExitLamp = new(27.8f, 26f, -90f);
+        const float ExitLampIntensity = 5f;
+
+        // Ciel couvert gris rouillé ; lumière du jour basse et diffuse. Couleurs du ciel procédural avant exposition.
+        const string SkyMaterialPath = MaterialFolder + "/M_Sky_Sector1.mat";
+        const string SkyShader = "Skybox/Procedural";
+        static readonly Color SkyTint = new(0.62f, 0.4f, 0.2f);
+        static readonly Color SkyGround = new(0.3f, 0.25f, 0.21f);
+        const float SkyExposure = 1.2f;
+        const float SkyAtmosphere = 0.6f;
+        static readonly Color AmbientColor = new(0.2f, 0.17f, 0.145f);
+        static readonly Color DaylightColor = new(0.86f, 0.74f, 0.62f);
+        const float DaylightIntensity = 0.55f;
+        static readonly Vector3 DaylightAngles = new(50f, -30f, 0f);
+
+        // Brouillard : assez dense pour noyer le fond, assez clair pour qu'un repère se voie du précédent (23 m).
+        const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
+        const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_Sector1Fog.asset";
+        const float FogVolumePriority = 10f;
+        const float FogDensity = 0.03f;
+        const float FogHeightFalloff = 0.12f;
+        const float FogNoiseStrength = 0.5f;
+        const float FogLightScattering = 2.2f;
+        const float FogDaylightScattering = 0.25f;
+        static readonly Color FogColor = new(0.2f, 0.163f, 0.128f);
+        const float WhiteTemperature = 14f;
+        const float Saturation = -8f;
 
         // Feu du campement : lueur au-dessus d'un fût.
         const float CampFireX = -15f;
         const float CampFireZ = 20.5f;
         const float CampFireHeight = 1.3f;
-        const float CampFireIntensity = 6f;
-        const float CampFireRange = 11f;
+        const float CampFireIntensity = 20f;
+        const float CampFireRange = 13f;
         static readonly Color CampFireColor = new(1f, 0.55f, 0.22f);
 
         // Extraction : zone contre le mur nord.
@@ -197,8 +235,7 @@ namespace Harmont.Editor
 
             TestRoomBuilder.EnsureFolder(NavMeshFolder);
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            TestRoomBuilder.SetupLighting();
-            if (!AnomalyFieldBuilder.BuildVolumes()) return; // nuit et brouillard léger d'extérieur
+            if (!BuildSky() || !BuildVolumes()) return;
 
             var environment = new GameObject("Environment") { layer = layer }.transform;
             BuildGround(environment, layer);
@@ -363,24 +400,122 @@ namespace Harmont.Editor
             foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>(true)) renderer.sharedMaterial = material;
         }
 
-        static void BuildLights(Transform parent)
+        // --- Lumière ------------------------------------------------------------------------------
+
+        /// <summary>Ciel procédural sans disque solaire (matériau réécrit), ambiance et lumière du jour assorties.</summary>
+        static bool BuildSky()
         {
-            Transform lamps = Group("StreetLamps", parent, parent.gameObject.layer);
-            for (int i = 0; i < Lamps.Length; i++)
+            var shader = Shader.Find(SkyShader);
+            if (shader == null)
             {
-                var lamp = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(StreetLampBuilder.PrefabPath), lamps);
-                lamp.name = $"StreetLamp_{i + 1}";
-                lamp.transform.SetPositionAndRotation(new Vector3(Lamps[i].x, 0f, Lamps[i].y), Quaternion.Euler(0f, Lamps[i].z, 0f));
+                Debug.LogError(LogPrefix + $"shader {SkyShader} introuvable.");
+                return false;
+            }
+            var sky = Load<Material>(SkyMaterialPath);
+            if (sky == null)
+            {
+                sky = new Material(shader);
+                AssetDatabase.CreateAsset(sky, SkyMaterialPath);
+            }
+            sky.shader = shader;
+            sky.SetFloat("_SunDisk", 0f);
+            sky.EnableKeyword("_SUNDISK_NONE");
+            sky.SetFloat("_AtmosphereThickness", SkyAtmosphere);
+            sky.SetColor("_SkyTint", SkyTint);
+            sky.SetColor("_GroundColor", SkyGround);
+            sky.SetFloat("_Exposure", SkyExposure);
+            EditorUtility.SetDirty(sky);
+
+            var daylight = new GameObject("Daylight").AddComponent<Light>();
+            daylight.transform.rotation = Quaternion.Euler(DaylightAngles);
+            daylight.type = LightType.Directional;
+            daylight.color = DaylightColor;
+            daylight.intensity = DaylightIntensity;
+            daylight.shadows = LightShadows.Soft;
+
+            RenderSettings.skybox = sky;
+            RenderSettings.sun = daylight;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = AmbientColor;
+            return true;
+        }
+
+        /// <summary>Profil de nuit commun, corrigé par celui du secteur (réécrit) : brouillard et teinte rouille.</summary>
+        static bool BuildVolumes()
+        {
+#if HARMONT_URP
+            if (Load<VolumeProfile>(NightProfilePath) == null) NightVolumeBuilder.Run();
+            var night = Load<VolumeProfile>(NightProfilePath);
+            if (night == null)
+            {
+                Debug.LogError(LogPrefix + $"{NightProfilePath} introuvable.");
+                return false;
+            }
+            AddVolume("NightVolume", night, 0f);
+            AddVolume("SectorFogVolume", WriteFogProfile(), FogVolumePriority);
+            return true;
+#else
+            Debug.LogError(LogPrefix + "le package com.unity.render-pipelines.universal est absent. Arrêt.");
+            return false;
+#endif
+        }
+
+#if HARMONT_URP
+        static void AddVolume(string name, VolumeProfile profile, float priority)
+        {
+            var volume = new GameObject(name).AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = priority;
+            volume.sharedProfile = profile;
+        }
+
+        static VolumeProfile WriteFogProfile()
+        {
+            var profile = Load<VolumeProfile>(FogProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, FogProfilePath);
             }
 
-            var fire = new GameObject("CampFire").AddComponent<Light>();
-            fire.transform.SetParent(parent, false);
+            // La nuit commune est froide et éteinte : elle effacerait la rouille.
+            NightVolumeBuilder.GetOrAdd<WhiteBalance>(profile).temperature.Override(WhiteTemperature);
+            NightVolumeBuilder.GetOrAdd<ColorAdjustments>(profile).saturation.Override(Saturation);
+            var fog = NightVolumeBuilder.GetOrAdd<VolumetricFogVolume>(profile);
+            fog.density.Override(FogDensity);
+            fog.color.Override(FogColor);
+            fog.heightFalloff.Override(FogHeightFalloff);
+            fog.noiseStrength.Override(FogNoiseStrength);
+            fog.mainLightScattering.Override(FogDaylightScattering);
+            fog.additionalLightsScattering.Override(FogLightScattering);
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+#endif
+
+        /// <summary>Les trois repères : deux lampadaires au-dessus des passages, puis le feu du campement.</summary>
+        static void BuildLights(Transform parent)
+        {
+            Transform guides = Group("GuideLights", parent, parent.gameObject.layer);
+            for (int i = 0; i < GuideLamps.Length; i++) PlaceLamp($"Guide_{i + 1}_StreetLamp", guides, GuideLamps[i]);
+            PlaceLamp("StreetLamp_Extraction", parent, ExitLamp).GetComponentInChildren<Light>().intensity = ExitLampIntensity;
+
+            var fire = new GameObject($"Guide_{GuideLamps.Length + 1}_CampFire").AddComponent<Light>();
+            fire.transform.SetParent(guides, false);
             fire.transform.position = new Vector3(CampFireX, CampFireHeight, CampFireZ);
             fire.type = LightType.Point;
             fire.color = CampFireColor;
             fire.intensity = CampFireIntensity;
             fire.range = CampFireRange;
             fire.shadows = LightShadows.None; // une lumière ponctuelle ombrée prendrait six cases de l'atlas
+        }
+
+        static GameObject PlaceLamp(string name, Transform parent, Vector3 place)
+        {
+            var lamp = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(StreetLampBuilder.PrefabPath), parent);
+            lamp.name = name;
+            lamp.transform.SetPositionAndRotation(new Vector3(place.x, 0f, place.y), Quaternion.Euler(0f, place.z, 0f));
+            return lamp;
         }
 
         static Transform Group(string name, Transform parent, int layer)

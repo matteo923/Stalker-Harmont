@@ -65,7 +65,7 @@ namespace Harmont.Editor
         }
 
         // Composant existant réutilisé, sinon ajouté comme sous-asset du profil.
-        static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent
+        internal static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent
         {
             if (profile.TryGet(out T component))
             {

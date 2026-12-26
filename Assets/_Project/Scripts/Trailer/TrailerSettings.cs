@@ -24,10 +24,13 @@ namespace Harmont.Trailer
         [SerializeField, Min(0.1f)] float aspectRatio = 2.39f;
         [Tooltip("Accroche sous le logo du titre (plan 6), affichée par TextMeshPro ; vide : aucune.")]
         [SerializeField] string taglineText = "";
+        [Tooltip("Suite de l'accroche, sur la même ligne, affichée plus tard ; vide : aucune.")]
+        [SerializeField] string taglineEndText = "";
 
         public IReadOnlyList<string> DisabledTypes => disabledTypes ?? Array.Empty<string>();
         public int FrameRate => frameRate;
         public float AspectRatio => aspectRatio;
         public string TaglineText => taglineText;
+        public string TaglineEndText => taglineEndText;
     }
 }

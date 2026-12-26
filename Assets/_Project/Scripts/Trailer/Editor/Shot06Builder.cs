@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Harmont.Combat;
 using Harmont.Core.Rendering;
@@ -13,8 +14,8 @@ namespace Harmont.Trailer.Editor
 {
     /// <summary>
     /// Plan 6, la révélation du titre (10 s), sans décor de jeu : la pancarte russe se balance devant le noir ; à 2,5 s un
-    /// coup de feu hors champ la décroche et dévoile le logo, éclairé en rouge ; accroche à 4 s, titre tenu
-    /// jusqu'au fondu au noir à 9,8 s.
+    /// coup de feu hors champ la décroche et dévoile le logo, éclairé en rouge ; accroche à 4 s, sa suite à 6 s,
+    /// titre tenu     /// jusqu'au fondu au noir à 9,8 s.
     /// Repère du plan : centre de la pancarte à l'origine, caméra dans l'axe -Z regardant vers +Z.
     /// </summary>
     public sealed class Shot06Builder : TrailerShotBuilder
@@ -37,6 +38,7 @@ namespace Harmont.Trailer.Editor
         const double SlowEnd = 3.4d;
         const float SlowScale = 0.3f;
         const double TaglineTime = 4d;
+        const double TaglineEndTime = 6d;
         internal const double FadeOutTime = 9.8d;
         const float ShakeForce = 0.12f;
         const float ShakeDuration = 0.2f;
@@ -48,6 +50,22 @@ namespace Harmont.Trailer.Editor
         // Anneaux : milieu, sous le haut du modèle (rayon + épaisseur, voir RING de gen_trailer_sign.py).
         const float RingCenterDrop = 0.049f;
         const float RingSlice = 0.03f;          // sommets retenus pour situer l'anneau en X
+
+        // Chaînes : maillons ovales le long de Y, du haut de l'anneau jusqu'au-dessus du cadre.
+        const float RingHook = 0.035f;          // du centre de l'anneau au contact avec le dernier maillon
+        const int ChainLinks = 15;
+        const float LinkPitch = 0.05f;
+        const float LinkWidth = 0.038f;         // entre les axes du fil
+        const float WireRadius = 0.0075f;
+        const int LinkArc = 8;                  // segments par demi-tour
+        const int WireSides = 8;
+        const string ChainTexturePath = "Assets/_Project/Art/Textures/T_Concrete.png"; // grain neutre : teinté, acier terni
+        static readonly Color ChainColor = new Color(0.85f, 0.83f, 0.8f);
+        // Une lampe étroite par chaîne, de face : la lampe chaude ne les atteint pas.
+        static readonly Vector3 ChainLampOffset = new Vector3(0f, 0.3f, -1.3f); // du milieu visible de la chaîne
+        const float ChainLampHeight = 0.5f;
+        const float ChainLampIntensity = 7f;
+        const float ChainLampAngle = 26f;
 
         // Logo : caché en entier par les planches.
         const float LogoWidth = 2.1f;
@@ -117,6 +135,7 @@ namespace Harmont.Trailer.Editor
             AddEvent(timeline, FallTime, TrailerEventType.Action, target: ActionName, argument: TrailerRevealAction.FallArgument);
             AddEvent(timeline, SlowStart, TrailerEventType.SlowMo, SlowScale, (float)(SlowEnd - SlowStart));
             AddEvent(timeline, TaglineTime, TrailerEventType.Action, target: ActionName, argument: TrailerRevealAction.TaglineArgument);
+            AddEvent(timeline, TaglineEndTime, TrailerEventType.Action, target: ActionName, argument: TrailerRevealAction.TaglineEndArgument);
             // Une image de moins : la dernière du plan est tout à fait noire.
             AddEvent(timeline, FadeOutTime, TrailerEventType.Fade, 1f, (float)(timeline.fixedDuration - FadeOutTime) - frame);
         }
@@ -172,6 +191,13 @@ namespace Harmont.Trailer.Editor
             action.FindProperty("flashGlow").objectReferenceValue = BuildGlow(root.transform);
             action.FindProperty("logoLight").objectReferenceValue = red;
             action.FindProperty("dust").objectReferenceValue = BuildDust(root.transform, mesh.bounds.size, dustMaterial);
+            Material steel = CreateMaterial("M_P06_Chain", ChainTexturePath);
+            steel.SetColor("_BaseColor", ChainColor);
+            Mesh link = BuildLinkMesh();
+            action.FindProperty("heldChain").objectReferenceValue =
+                BuildChain("Left Chain", root.transform, hinge.transform, Vector3.up * RingHook, link, steel);
+            action.FindProperty("brokenChain").objectReferenceValue =
+                BuildChain("Right Chain", root.transform, hinge.transform, new Vector3(-2f * ring.x, RingHook, 0f), link, steel);
             action.FindProperty("taglineAnchor").objectReferenceValue = BuildPoint("Tagline Anchor", root.transform, TaglinePosition);
             action.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -182,6 +208,75 @@ namespace Harmont.Trailer.Editor
             float top = mesh.bounds.max.y;
             float x = mesh.vertices.Where(v => v.x > 0f && v.y > top - RingSlice).Average(v => v.x);
             return new Vector3(-x, top - RingCenterDrop, 0f);
+        }
+
+        static TrailerChain BuildChain(string name, Transform parent, Transform sign, Vector3 hook, Mesh mesh, Material material)
+        {
+            var chain = new GameObject(name).AddComponent<TrailerChain>();
+            chain.transform.SetParent(parent, false);
+            Transform anchor = BuildPoint(name + " Hook", sign, hook);
+            var data = new SerializedObject(chain);
+            data.FindProperty("pitch").floatValue = LinkPitch;
+            data.FindProperty("lowerAnchor").objectReferenceValue = anchor;
+            SerializedProperty links = data.FindProperty("links");
+            links.arraySize = ChainLinks;
+            for (int i = 0; i < ChainLinks; i++)
+            {
+                var link = new GameObject($"Link_{i + 1:00}");
+                link.transform.SetParent(chain.transform, false);
+                link.transform.position = anchor.position + Vector3.up * (LinkPitch * (ChainLinks - i - 0.5f));
+                link.AddComponent<MeshFilter>().sharedMesh = mesh;
+                link.AddComponent<MeshRenderer>().sharedMaterial = material;
+                links.GetArrayElementAtIndex(i).objectReferenceValue = link.transform;
+            }
+            data.ApplyModifiedPropertiesWithoutUndo();
+
+            var aim = new Vector3(anchor.position.x, ChainLampHeight, 0f);
+            Light lamp = BuildSpot(name + " Lamp", aim + ChainLampOffset, aim, WarmColor, ChainLampIntensity, ChainLampAngle);
+            lamp.innerSpotAngle = 0f;
+            lamp.shadows = LightShadows.None;
+            return chain;
+        }
+
+        /// <summary>Fil rond le long d'un ovale, dans le plan XY : deux demi-tours reliés par deux brins droits.</summary>
+        static Mesh BuildLinkMesh()
+        {
+            float radius = LinkWidth * 0.5f;
+            float half = (LinkPitch + 2f * WireRadius) * 0.5f - radius; // du centre à celui d'un demi-tour
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            int rings = 2 * (LinkArc + 1);
+            for (int i = 0; i <= rings; i++)
+            {
+                int k = i % rings;
+                bool top = k <= LinkArc;
+                float angle = Mathf.PI * (top ? k : k - 1) / LinkArc;
+                var outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                Vector3 center = outward * radius + Vector3.up * (top ? half : -half);
+                for (int side = 0; side <= WireSides; side++)
+                {
+                    float around = side * 2f * Mathf.PI / WireSides;
+                    Vector3 normal = outward * Mathf.Cos(around) + Vector3.forward * Mathf.Sin(around);
+                    vertices.Add(center + normal * WireRadius);
+                    normals.Add(normal);
+                    uvs.Add(new Vector2((float)i / rings, (float)side / WireSides * 0.25f));
+                }
+            }
+            for (int i = 0; i < rings; i++)
+                for (int side = 0; side < WireSides; side++)
+                {
+                    int a = i * (WireSides + 1) + side, b = a + WireSides + 1;
+                    triangles.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+                }
+            var mesh = new Mesh { name = "Mesh_P06_ChainLink" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         static Transform BuildPoint(string name, Transform parent, Vector3 position)

@@ -9,7 +9,9 @@ namespace Harmont.Trailer
     /// Révélation du titre. <see cref="ShotArgument"/> : éclair blanc au bord du cadre, étincelles à l'impact sur la
     /// pancarte (<see cref="ShotEffects"/>, sans WeaponController : ni balle, ni dégâts, ni bruit) et lumière rouge du logo.
     /// <see cref="FallArgument"/> : la pancarte sursaute, pivote autour de l'anneau qui tient encore, puis tombe hors champ.
-    /// <see cref="TaglineArgument"/> : affiche l'accroche de <see cref="TrailerSettings"/>, si elle n'est pas vide.
+    /// Une chaîne tient chaque anneau : celle de droite casse et part avec la pancarte, celle de gauche reste et se balance.
+    /// <see cref="TaglineArgument"/> : affiche l'accroche de <see cref="TrailerSettings"/>, si elle n'est pas vide ;
+    /// <see cref="TaglineEndArgument"/> : sa suite, à la place déjà réservée sur la ligne.
     /// Aucune physique : la pose ne dépend que du temps de jeu écoulé, SlowMo compris, donc chaque lecture est identique.
     /// </summary>
     public sealed class TrailerRevealAction : MonoBehaviour, ITrailerAction
@@ -17,6 +19,7 @@ namespace Harmont.Trailer
         public const string ShotArgument = "shot";
         public const string FallArgument = "fall";
         public const string TaglineArgument = "tagline";
+        public const string TaglineEndArgument = "taglineEnd";
 
         const string TmpSettingsResource = "TMP Settings";
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -57,22 +60,33 @@ namespace Harmont.Trailer
         [SerializeField, Min(0f)] float dropDistance = 1.5f;
         [SerializeField] ParticleSystem dust;
 
+        [Header("Chaînes")]
+        [Tooltip("Chaîne de l'anneau qui tient encore, puis de celui qui lâche au tir.")]
+        [SerializeField] TrailerChain heldChain;
+        [SerializeField] TrailerChain brokenChain;
+        [Tooltip("Vitesse du bout libre (m/s) quand la pancarte lâche, et quand la chaîne casse.")]
+        [SerializeField] Vector3 heldRecoil = new Vector3(0.7f, 0f, -0.25f);
+        [SerializeField] Vector3 brokenRecoil = new Vector3(-0.8f, 0f, -0.4f);
+
         [Header("Accroche")]
         [SerializeField] Transform taglineAnchor;
-        [SerializeField, Min(0.1f)] float taglineFontSize = 1f;
+        [SerializeField, Min(0.1f)] float taglineFontSize = 1.7f;
+        [SerializeField] float taglineSpacing = 18f;
         [SerializeField] Color taglineColor = new Color(0.8f, 0.78f, 0.74f);
 
         Vector3 _restPosition;
         float _flashIntensity;
         Color _glowColor;
         MaterialPropertyBlock _glowBlock;
+        TextMeshPro _tagline;
+        bool _signReleased;
         double _shotTime = -1d, _fallTime = -1d; // temps de jeu du déclenchement (double : même chute à chaque lecture) ; < 0 : pas encore
 
         void Awake()
         {
             if (settings == null || director == null || hinge == null || effects == null || signCollider == null
                 || shotOrigin == null || impactPoint == null || flashLight == null || flashGlow == null
-                || logoLight == null || dust == null || taglineAnchor == null)
+                || logoLight == null || dust == null || taglineAnchor == null || heldChain == null || brokenChain == null)
             {
                 Debug.LogError("[TrailerRevealAction] Références manquantes.", this);
                 enabled = false;
@@ -95,8 +109,13 @@ namespace Harmont.Trailer
                 case FallArgument:
                     _fallTime = Time.timeAsDouble;
                     dust.Play();
+                    heldChain.Simulate();
+                    brokenChain.Release(true, brokenRecoil);
                     break;
                 case TaglineArgument: ShowTagline(); break;
+                case TaglineEndArgument:
+                    if (_tagline != null) _tagline.maxVisibleCharacters = int.MaxValue;
+                    break;
                 default:
                     Debug.LogError($"[TrailerRevealAction] Action « {argument} » inconnue.", this);
                     break;
@@ -109,6 +128,8 @@ namespace Harmont.Trailer
             if (_shotTime >= 0d) SetFlash(1f - (float)(Time.timeAsDouble - _shotTime) / flashDuration);
             if (_fallTime < 0d) ApplySway((float)director.time);
             else ApplyFall((float)(Time.timeAsDouble - _fallTime));
+            heldChain.Advance();
+            brokenChain.Advance();
         }
 
         // --- Tir --------------------------------------------------------------------------------------
@@ -161,8 +182,14 @@ namespace Harmont.Trailer
         /// </summary>
         void ApplyFall(float time)
         {
+            if (!_signReleased && time >= releaseTime)
+            {
+                _signReleased = true;
+                heldChain.Release(false, heldRecoil);
+            }
             if (time >= fallDuration)
             {
+                brokenChain.gameObject.SetActive(false); // hors champ avec la pancarte
                 hinge.gameObject.SetActive(false);
                 return;
             }
@@ -190,9 +217,11 @@ namespace Harmont.Trailer
                 return;
             }
 
-            var text = new GameObject("Tagline").AddComponent<TextMeshPro>();
+            var text = _tagline = new GameObject("Tagline").AddComponent<TextMeshPro>();
             text.transform.SetParent(taglineAnchor, false);
-            text.text = settings.TaglineText;
+            text.text = $"{settings.TaglineText} {settings.TaglineEndText}".TrimEnd();
+            text.maxVisibleCharacters = settings.TaglineText.Length; // la ligne ne bougera pas à l'arrivée de la suite
+            text.characterSpacing = taglineSpacing;
             text.fontSize = taglineFontSize;
             text.color = taglineColor;
             text.alignment = TextAlignmentOptions.Center;

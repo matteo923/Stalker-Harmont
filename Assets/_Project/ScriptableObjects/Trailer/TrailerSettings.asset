@@ -22,3 +22,5 @@ MonoBehaviour:
   - VisitorDirector
   frameRate: 30
   aspectRatio: 2.39
+  taglineText: COMING
+  taglineEndText: 2027

@@ -55,3 +55,8 @@ crashlytics-build.properties
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Sons sous licence (Sonniss) : jamais dans ce dépôt public
+/SonsSources/
+/Assets/_Project/Audio/Trailer/Private/
+/Assets/_Project/Audio/Trailer/Private.meta

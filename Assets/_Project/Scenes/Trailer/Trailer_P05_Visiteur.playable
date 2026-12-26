@@ -1,6 +1,195 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-8400978850267881762
+--- !u!114 &-8340647924190896916
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
+  m_Name: AudioPlayableAsset
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
+  m_Clip: {fileID: 8300000, guid: e0e43eddb9948f74580f94deb1b182bf, type: 3}
+  m_Loop: 1
+  m_bufferingTime: 0
+  m_ClipProperties:
+    volume: 1
+--- !u!114 &-7642534443481121868
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Fade
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 5.5
+  type: 1
+  value: 1
+  duration: 0.46666667
+  target: 
+  argument: 
+--- !u!114 &-7617453625508931554
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
+  m_Name: AudioPlayableAsset
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
+  m_Clip: {fileID: 8300000, guid: 146e45dae7ffc3045adab9b611ad2e32, type: 3}
+  m_Loop: 1
+  m_bufferingTime: 0
+  m_ClipProperties:
+    volume: 0.4
+--- !u!114 &-7566993730603117799
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.93
+  type: 3
+  value: 1
+  duration: 0
+  target: /Environment/StreetLamps/StreetLamp_5
+  argument: 
+--- !u!114 &-7466073131154916304
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a16748d9461eae46a725db9776d5390, type: 3}
+  m_Name: Markers
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.MarkerTrack
+  m_Version: 3
+  m_AnimClip: {fileID: 0}
+  m_Locked: 0
+  m_Muted: 0
+  m_CustomPlayableFullTypename: 
+  m_Curves: {fileID: 0}
+  m_Parent: {fileID: 11400000}
+  m_Children: []
+  m_Clips: []
+  m_Markers:
+    m_Objects:
+    - {fileID: 7277730937769808311}
+    - {fileID: 8992923676272476349}
+    - {fileID: 2537241416273075420}
+    - {fileID: 2710021593625982577}
+    - {fileID: -1782244014383431525}
+    - {fileID: -689149596746122534}
+    - {fileID: -842804888861164155}
+    - {fileID: 2106230570808499461}
+    - {fileID: -6268099752979233509}
+    - {fileID: -2351317895311988356}
+    - {fileID: 2018269178078968981}
+    - {fileID: -7566993730603117799}
+    - {fileID: 2334351955131362182}
+    - {fileID: 8644836764467837504}
+    - {fileID: -7642534443481121868}
+--- !u!114 &-6268099752979233509
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.13
+  type: 3
+  value: 1
+  duration: 0.07
+  target: /Environment/StreetLamps/StreetLamp_5
+  argument: 
+--- !u!114 &-2351317895311988356
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.4
+  type: 3
+  value: 1
+  duration: 0.2
+  target: /Environment/StreetLamps/StreetLamp_5
+  argument: 
+--- !u!114 &-1782244014383431525
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.07
+  type: 3
+  value: 1
+  duration: 0.13
+  target: /Environment/StreetLamps/StreetLamp_3
+  argument: 
+--- !u!114 &-1719795225560495362
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b22792c3b570444eb18cb78c2af3a74, type: 3}
+  m_Name: Music
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioTrack
+  m_Version: 3
+  m_AnimClip: {fileID: 0}
+  m_Locked: 0
+  m_Muted: 0
+  m_CustomPlayableFullTypename: 
+  m_Curves: {fileID: 0}
+  m_Parent: {fileID: 11400000}
+  m_Children: []
+  m_Clips: []
+  m_Markers:
+    m_Objects: []
+  m_TrackProperties:
+    volume: 1
+    stereoPan: 0
+    spatialBlend: 0
+--- !u!114 &-842804888861164155
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -18,7 +207,7 @@ MonoBehaviour:
   duration: 0.2
   target: /Environment/StreetLamps/StreetLamp_3
   argument: 
---- !u!114 &-8352159785787623357
+--- !u!114 &-689149596746122534
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -28,15 +217,39 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Action
+  m_Name: Lights
   m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2
-  type: 4
+  m_Time: 2.33
+  type: 3
   value: 1
-  duration: 0
-  target: Visitor
-  argument: Cloud
---- !u!114 &-7955451003181283165
+  duration: 0.1
+  target: /Environment/StreetLamps/StreetLamp_3
+  argument: 
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bfda56da833e2384a9677cd3c976a436, type: 3}
+  m_Name: Trailer_P05_Visiteur
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.TimelineAsset
+  m_Version: 0
+  m_Tracks:
+  - {fileID: 1349597505416245007}
+  - {fileID: 1061038707592148169}
+  - {fileID: 9222528339112582450}
+  - {fileID: -1719795225560495362}
+  m_FixedDuration: 6
+  m_EditorSettings:
+    m_Framerate: 30
+    m_ScenePreview: 1
+  m_DurationMode: 1
+  m_MarkerTrack: {fileID: -7466073131154916304}
+--- !u!114 &1061038707592148169
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -46,7 +259,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8b22792c3b570444eb18cb78c2af3a74, type: 3}
-  m_Name: Trailer_Drone
+  m_Name: Trailer_NeonSpark
   m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioTrack
   m_Version: 3
   m_AnimClip: {fileID: 0}
@@ -60,12 +273,12 @@ MonoBehaviour:
   - m_Version: 1
     m_Start: 2
     m_ClipIn: 0
-    m_Asset: {fileID: -2306419247490833739}
-    m_Duration: 3.999999999999
+    m_Asset: {fileID: -7617453625508931554}
+    m_Duration: 1
     m_TimeScale: 1
-    m_ParentTrack: {fileID: -7955451003181283165}
-    m_EaseInDuration: 1.5
-    m_EaseOutDuration: 0.4999999999989999
+    m_ParentTrack: {fileID: 1061038707592148169}
+    m_EaseInDuration: 0.05
+    m_EaseOutDuration: 0.05
     m_BlendInDuration: -1
     m_BlendOutDuration: -1
     m_MixInCurve:
@@ -125,235 +338,14 @@ MonoBehaviour:
     m_PreExtrapolationMode: 0
     m_PostExtrapolationTime: 0
     m_PreExtrapolationTime: 0
-    m_DisplayName: Trailer_Drone
+    m_DisplayName: Trailer_NeonSpark
   m_Markers:
     m_Objects: []
   m_TrackProperties:
     volume: 1
     stereoPan: 0
     spatialBlend: 0
---- !u!114 &-7632102283322405200
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
-  m_Name: AudioPlayableAsset
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
-  m_Clip: {fileID: 8300000, guid: 31b032f3f575b1b4e9ca2b6d242596fe, type: 3}
-  m_Loop: 1
-  m_bufferingTime: 0
-  m_ClipProperties:
-    volume: 0.4
---- !u!114 &-5244356384397115256
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.33
-  type: 3
-  value: 1
-  duration: 0.1
-  target: /Environment/StreetLamps/StreetLamp_3
-  argument: 
---- !u!114 &-4645965003320438277
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2a16748d9461eae46a725db9776d5390, type: 3}
-  m_Name: Markers
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.MarkerTrack
-  m_Version: 3
-  m_AnimClip: {fileID: 0}
-  m_Locked: 0
-  m_Muted: 0
-  m_CustomPlayableFullTypename: 
-  m_Curves: {fileID: 0}
-  m_Parent: {fileID: 11400000}
-  m_Children: []
-  m_Clips: []
-  m_Markers:
-    m_Objects:
-    - {fileID: -1473125825993379644}
-    - {fileID: -1828888744425936974}
-    - {fileID: -600599783223905652}
-    - {fileID: 5895639848652952299}
-    - {fileID: -2848710752042006896}
-    - {fileID: -5244356384397115256}
-    - {fileID: -8400978850267881762}
-    - {fileID: 8234094400819558099}
-    - {fileID: 8894273814440997622}
-    - {fileID: 4115826088922903571}
-    - {fileID: 7513492795360611005}
-    - {fileID: -463726469544840642}
-    - {fileID: -8352159785787623357}
-    - {fileID: 7687543052438451618}
-    - {fileID: 3756373556810680946}
---- !u!114 &-2848710752042006896
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.07
-  type: 3
-  value: 1
-  duration: 0.13
-  target: /Environment/StreetLamps/StreetLamp_3
-  argument: 
---- !u!114 &-2306419247490833739
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
-  m_Name: AudioPlayableAsset
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
-  m_Clip: {fileID: 8300000, guid: 1cfa1075f20c36948b82166770b3ab0c, type: 3}
-  m_Loop: 1
-  m_bufferingTime: 0
-  m_ClipProperties:
-    volume: 0.7
---- !u!114 &-1884661510993352590
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
-  m_Name: AudioPlayableAsset
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
-  m_Clip: {fileID: 8300000, guid: 2784c217ed7a8d446ad980f3004f7ef9, type: 3}
-  m_Loop: 1
-  m_bufferingTime: 0
-  m_ClipProperties:
-    volume: 1
---- !u!114 &-1828888744425936974
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.2
-  type: 3
-  value: 1
-  duration: 0.07
-  target: /Environment/StreetLamps/StreetLamp_4
-  argument: 
---- !u!114 &-1473125825993379644
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2
-  type: 3
-  value: 1
-  duration: 0.1
-  target: /Environment/StreetLamps/StreetLamp_4
-  argument: 
---- !u!114 &-600599783223905652
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.47
-  type: 3
-  value: 1
-  duration: 0.27
-  target: /Environment/StreetLamps/StreetLamp_4
-  argument: 
---- !u!114 &-463726469544840642
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.93
-  type: 3
-  value: 1
-  duration: 0
-  target: /Environment/StreetLamps/StreetLamp_5
-  argument: 
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bfda56da833e2384a9677cd3c976a436, type: 3}
-  m_Name: Trailer_P05_Visiteur
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.TimelineAsset
-  m_Version: 0
-  m_Tracks:
-  - {fileID: 3505840034100631668}
-  - {fileID: 8222040222785463331}
-  - {fileID: -7955451003181283165}
-  - {fileID: 3831619637007730201}
-  m_FixedDuration: 6
-  m_EditorSettings:
-    m_Framerate: 30
-    m_ScenePreview: 1
-  m_DurationMode: 1
-  m_MarkerTrack: {fileID: -4645965003320438277}
---- !u!114 &3505840034100631668
+--- !u!114 &1349597505416245007
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -377,10 +369,10 @@ MonoBehaviour:
   - m_Version: 1
     m_Start: 1
     m_ClipIn: 0
-    m_Asset: {fileID: -1884661510993352590}
+    m_Asset: {fileID: -8340647924190896916}
     m_Duration: 4.999999999999
     m_TimeScale: 1
-    m_ParentTrack: {fileID: 3505840034100631668}
+    m_ParentTrack: {fileID: 1349597505416245007}
     m_EaseInDuration: 0
     m_EaseOutDuration: 0.4999999999989999
     m_BlendInDuration: -1
@@ -449,88 +441,7 @@ MonoBehaviour:
     volume: 1
     stereoPan: 0
     spatialBlend: 0
---- !u!114 &3756373556810680946
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Fade
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 5.5
-  type: 1
-  value: 1
-  duration: 0.46666667
-  target: 
-  argument: 
---- !u!114 &3831619637007730201
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b22792c3b570444eb18cb78c2af3a74, type: 3}
-  m_Name: Music
-  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioTrack
-  m_Version: 3
-  m_AnimClip: {fileID: 0}
-  m_Locked: 0
-  m_Muted: 0
-  m_CustomPlayableFullTypename: 
-  m_Curves: {fileID: 0}
-  m_Parent: {fileID: 11400000}
-  m_Children: []
-  m_Clips: []
-  m_Markers:
-    m_Objects: []
-  m_TrackProperties:
-    volume: 1
-    stereoPan: 0
-    spatialBlend: 0
---- !u!114 &4115826088922903571
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.4
-  type: 3
-  value: 1
-  duration: 0.2
-  target: /Environment/StreetLamps/StreetLamp_5
-  argument: 
---- !u!114 &5895639848652952299
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.9
-  type: 3
-  value: 1
-  duration: 0.1
-  target: /Environment/StreetLamps/StreetLamp_4
-  argument: 
---- !u!114 &7513492795360611005
+--- !u!114 &2018269178078968981
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -548,7 +459,114 @@ MonoBehaviour:
   duration: 0.07
   target: /Environment/StreetLamps/StreetLamp_5
   argument: 
---- !u!114 &7687543052438451618
+--- !u!114 &2106230570808499461
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 3
+  type: 3
+  value: 1
+  duration: 0
+  target: /Environment/StreetLamps/StreetLamp_3
+  argument: 
+--- !u!114 &2334351955131362182
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Action
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2
+  type: 4
+  value: 1
+  duration: 0
+  target: Visitor
+  argument: Cloud
+--- !u!114 &2537241416273075420
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.47
+  type: 3
+  value: 1
+  duration: 0.27
+  target: /Environment/StreetLamps/StreetLamp_4
+  argument: 
+--- !u!114 &2710021593625982577
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.9
+  type: 3
+  value: 1
+  duration: 0.1
+  target: /Environment/StreetLamps/StreetLamp_4
+  argument: 
+--- !u!114 &6436387225469614598
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f10dd60657c6004587f237a7e90f8e4, type: 3}
+  m_Name: AudioPlayableAsset
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioPlayableAsset
+  m_Clip: {fileID: 8300000, guid: 272accc1d4fea4244a0b06e4abf0e605, type: 3}
+  m_Loop: 1
+  m_bufferingTime: 0
+  m_ClipProperties:
+    volume: 0.7
+--- !u!114 &7277730937769808311
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2
+  type: 3
+  value: 1
+  duration: 0.1
+  target: /Environment/StreetLamps/StreetLamp_4
+  argument: 
+--- !u!114 &8644836764467837504
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -566,7 +584,25 @@ MonoBehaviour:
   duration: 0
   target: Visitor
   argument: Silhouette
---- !u!114 &8222040222785463331
+--- !u!114 &8992923676272476349
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
+  m_Name: Lights
+  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
+  m_Time: 2.2
+  type: 3
+  value: 1
+  duration: 0.07
+  target: /Environment/StreetLamps/StreetLamp_4
+  argument: 
+--- !u!114 &9222528339112582450
 MonoBehaviour:
   m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
@@ -576,7 +612,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8b22792c3b570444eb18cb78c2af3a74, type: 3}
-  m_Name: Trailer_Geiger
+  m_Name: Trailer_Drone
   m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AudioTrack
   m_Version: 3
   m_AnimClip: {fileID: 0}
@@ -590,12 +626,12 @@ MonoBehaviour:
   - m_Version: 1
     m_Start: 2
     m_ClipIn: 0
-    m_Asset: {fileID: -7632102283322405200}
-    m_Duration: 1
+    m_Asset: {fileID: 6436387225469614598}
+    m_Duration: 3.999999999999
     m_TimeScale: 1
-    m_ParentTrack: {fileID: 8222040222785463331}
-    m_EaseInDuration: 0.05
-    m_EaseOutDuration: 0.05
+    m_ParentTrack: {fileID: 9222528339112582450}
+    m_EaseInDuration: 1.5
+    m_EaseOutDuration: 0.4999999999989999
     m_BlendInDuration: -1
     m_BlendOutDuration: -1
     m_MixInCurve:
@@ -655,46 +691,10 @@ MonoBehaviour:
     m_PreExtrapolationMode: 0
     m_PostExtrapolationTime: 0
     m_PreExtrapolationTime: 0
-    m_DisplayName: Trailer_Geiger
+    m_DisplayName: Trailer_Drone
   m_Markers:
     m_Objects: []
   m_TrackProperties:
     volume: 1
     stereoPan: 0
     spatialBlend: 0
---- !u!114 &8234094400819558099
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 3
-  type: 3
-  value: 1
-  duration: 0
-  target: /Environment/StreetLamps/StreetLamp_3
-  argument: 
---- !u!114 &8894273814440997622
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ffbb9c1d2f0c55047bd54e76cb17860b, type: 3}
-  m_Name: Lights
-  m_EditorClassIdentifier: Harmont.Trailer::Harmont.Trailer.TrailerEventMarker
-  m_Time: 2.13
-  type: 3
-  value: 1
-  duration: 0.07
-  target: /Environment/StreetLamps/StreetLamp_5
-  argument: 

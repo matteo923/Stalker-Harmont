@@ -75,7 +75,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/TrailerRevealAction.cs` — ITrailerAction : shot (éclair blanc au bord du cadre, étincelles de ShotEffects sans tir, lumière rouge du logo), fall (pancarte : sursaut, pivot autour d’un anneau, chute hors champ en 0,6 s de temps de jeu, poussière), tagline (accroche TextMeshPro) ; balancement du début ; pose calculée par formule, sans physique
 - `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent ; objets à masquer par HiddenDecor ; utilitaires communs Find, HierarchyPath, GroundHeight, SetCurve, AddCamera et CreateBoltMaterial
 - `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
-- `Scripts/Trailer/Editor/TrailerAudioBuilder.cs` — sons du trailer, lancé par Build All : génère les WAV absents de Audio/Trailer/ (jamais réécrits), pose sur chaque plan une piste Audio par son (table Cues : départ, fin, volume, fondus) et la piste Music
+- `Scripts/Trailer/Editor/TrailerAudioBuilder.cs` — sons du trailer, lancé par Build All : génère les WAV absents de Audio/Trailer/ (jamais réécrits), prend d’abord ceux de Audio/Trailer/Private/ (hors git, sous licence), pose sur chaque plan une piste Audio par son (table Cues : départ, fin, volume, fondus) et la piste Music
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe
 - `Scripts/Trailer/Editor/TrailerP00Events.cs` — plan d'essai P00 des événements, 6 s de Harmont_Street : Lights 1 s, SlowMo 2 s, Shake 3,5 s, Action 4 s, Fade 4,5 s
@@ -94,7 +94,7 @@ Tests/{EditMode,PlayMode}.
 - `Scenes/Trailer/Trailer_P05_Visiteur.unity`, `Scenes/Trailer/Trailer_P05_Visiteur.playable` — scène et Timeline du plan 5 (générées par Build All)
 - `Scenes/Trailer/Trailer_P06_Revelation.unity`, `Scenes/Trailer/Trailer_P06_Revelation.playable` — scène et Timeline du plan 6 (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
-- `Audio/Trailer/Trailer_*.wav` — 8 sons du trailer (Wind, Geiger, Heartbeat, Drone, BoltWhistle, Gunshot, Impact, WoodCrack), remplaçables par un fichier du même nom
+- `Audio/Trailer/Trailer_*.wav` — 7 sons du trailer (Wind, Geiger, Heartbeat, Drone, Impact, WoodCrack générés ; Gunshot : AK-47 réel, Freesound 855843, CC0), remplaçables par un fichier du même nom
 - `Audio/Trailer/Music/` — musique du trailer, hors git : Music_P01 à Music_P06 (.wav, .ogg, .mp3, .aif), posées par Build All
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)

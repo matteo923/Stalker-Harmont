@@ -14,7 +14,8 @@ namespace Harmont.Trailer.Editor
     /// <summary>
     /// Sons du trailer, lancé par Build All. <see cref="CreateMissingSounds"/> génère dans Audio/Trailer/ les WAV absents
     /// (44,1 kHz, mono, 16 bits) : un fichier déjà là n'est jamais réécrit, il peut donc être remplacé par un vrai son du
-    /// même nom ; le supprimer rend le son généré. <see cref="AddAudio"/> pose sur la Timeline d'un plan une piste Audio par
+    /// même nom ; le supprimer rend le son généré. Un son de même nom dans Audio/Trailer/Private/ (hors git : licence qui
+    /// interdit de le redistribuer) passe avant ; dans un clone sans ce dossier, relancer Build All pose les sons du dépôt. <see cref="AddAudio"/> pose sur la Timeline d'un plan une piste Audio par
     /// son (deux clips qui se chevauchent sur une même piste se fondraient l'un dans l'autre), et la piste Music, remplie
     /// par Audio/Trailer/Music/Music_P01 à Music_P06 (.wav, .ogg, .mp3, .aif), s'ils existent.
     /// </summary>
@@ -23,15 +24,17 @@ namespace Harmont.Trailer.Editor
     {
         public const string Folder = "Assets/_Project/Audio/Trailer";
         public const string MusicFolder = Folder + "/Music";
+        public const string PrivateFolder = Folder + "/Private";
 
         const string Wind = "Trailer_Wind";
         const string Geiger = "Trailer_Geiger";
         const string Heartbeat = "Trailer_Heartbeat";
         const string Drone = "Trailer_Drone";
-        const string BoltWhistle = "Trailer_BoltWhistle";
         const string Gunshot = "Trailer_Gunshot";
         const string Impact = "Trailer_Impact";
         const string WoodCrack = "Trailer_WoodCrack";
+        const string DoorCreak = "Trailer_DoorCreak";
+        const string NeonSpark = "Trailer_NeonSpark";
 
         const int SampleRate = 44100;
         const double TwoPi = Math.PI * 2d;
@@ -43,7 +46,15 @@ namespace Harmont.Trailer.Editor
         static readonly (string name, Func<float[]> generate)[] Sounds =
         {
             (Wind, GenerateWind), (Geiger, GenerateGeiger), (Heartbeat, GenerateHeartbeat), (Drone, GenerateDrone),
-            (BoltWhistle, GenerateBoltWhistle), (Gunshot, GenerateGunshot), (Impact, GenerateImpact), (WoodCrack, GenerateWoodCrack),
+            (Gunshot, GenerateGunshot), (Impact, GenerateImpact), (WoodCrack, GenerateWoodCrack),
+        };
+
+        /// <summary>Sons sans version générée : remplacés par un autre s'ils manquent.</summary>
+        static string Substitute(string name) => name switch
+        {
+            DoorCreak => WoodCrack,
+            NeonSpark => Geiger,
+            _ => name,
         };
 
         /// <summary>Un son sur la Timeline : bouclé jusqu'à sa fin, ou joué une fois (fin au plus tard à celle du plan).</summary>
@@ -78,18 +89,17 @@ namespace Harmont.Trailer.Editor
                 case "P01": // rue : vent, l'enseigne crépite à chaque coupure
                     yield return Cue.Between(Wind, 0.7f, 0d, end, 0.5d);
                     foreach ((double time, float duration) in Shot01Builder.SignCuts)
-                        yield return Cue.Between(Geiger, 1f, time, time + duration, 0d, 0.02d);
+                        yield return Cue.Between(NeonSpark, 1f, time, time + duration, 0d, 0.02d);
                     break;
 
                 case "P02": // bar : la porte grince et laisse entrer le vent, puis drone sur le boulon
                     yield return Cue.Between(Wind, 0.5f, 0d, Shot02Builder.CutTime + 0.3d, 1.5d, 0.3d);
-                    yield return Cue.Once(WoodCrack, 0.4f, Shot02Builder.OpenTime);
+                    yield return Cue.Once(DoorCreak, 0.5f, Shot02Builder.OpenTime);
                     yield return Cue.Between(Drone, 0.5f, Shot02Builder.CutTime, end, 1d);
                     break;
 
-                case "P03": // boulon : sifflement en vol, le compteur s'affole, drone dans l'anomalie (le choc au sol est celui du jeu)
+                case "P03": // boulon : muet en vol, le compteur s'affole, drone dans l'anomalie (le choc au sol est celui du jeu)
                     yield return Cue.Between(Wind, 0.5f, 0d, Shot03Builder.EntryTime, 0.3d, 0.2d);
-                    yield return Cue.Between(BoltWhistle, 0.7f, Shot03Builder.LaunchTime, Shot03Builder.EntryTime, 0d, 0.1d);
                     yield return Cue.Between(Geiger, 0.7f, Shot03Builder.LaunchTime, end, 1.5d, 0.2d);
                     yield return Cue.Between(Drone, 0.8f, Shot03Builder.EntryTime, end, 0.3d, 0.2d);
                     break;
@@ -102,7 +112,7 @@ namespace Harmont.Trailer.Editor
 
                 case "P05": // Visiteur : silence, coeur, puis drone avec le nuage et crépitement des lampadaires
                     yield return Cue.Between(Heartbeat, 1f, Shot05Builder.HeartbeatTime, end, 0d, end - Shot05Builder.FadeTime);
-                    yield return Cue.Between(Geiger, 0.4f, Shot05Builder.CloudTime, Shot05Builder.SilhouetteTime);
+                    yield return Cue.Between(NeonSpark, 0.4f, Shot05Builder.CloudTime, Shot05Builder.SilhouetteTime);
                     yield return Cue.Between(Drone, 0.7f, Shot05Builder.CloudTime, end, 1.5d, end - Shot05Builder.FadeTime);
                     break;
 
@@ -136,8 +146,9 @@ namespace Harmont.Trailer.Editor
             foreach (IGrouping<string, Cue> sound in cues.GroupBy(cue => cue.Sound))
             {
                 AudioTrack track = AddTrack(sound.Key, root.transform, timeline, director);
-                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundPath(sound.Key))
-                    ?? throw new InvalidOperationException($"[Harmont] Trailer : {SoundPath(sound.Key)} illisible.");
+                string path = UsedPath(sound.Key);
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (clip == null) throw new InvalidOperationException($"[Harmont] Trailer : {path} illisible.");
                 foreach (Cue cue in sound)
                 {
                     double cueEnd = Math.Min(end, cue.Loop ? cue.End : cue.Start + clip.length);
@@ -187,23 +198,34 @@ namespace Harmont.Trailer.Editor
 
         static string SoundPath(string name) => $"{Folder}/{name}.wav";
 
-        /// <summary>Génère les WAV absents et le dossier de la musique (hors git) ; ne réécrit aucun fichier.</summary>
+        /// <summary>Le fichier posé : celui du dossier Private, sinon celui du dépôt, sinon le son de remplacement.</summary>
+        static string UsedPath(string name)
+        {
+            string path = $"{PrivateFolder}/{name}.wav";
+            if (File.Exists(path)) return path;
+            path = SoundPath(name);
+            return File.Exists(path) ? path : SoundPath(Substitute(name));
+        }
+
+        /// <summary>Génère les WAV absents et les dossiers hors git (musique, sons privés) ; ne réécrit aucun fichier.</summary>
         public static void CreateMissingSounds()
         {
             Directory.CreateDirectory(MusicFolder);
-            List<string> created = new List<string>();
+            Directory.CreateDirectory(PrivateFolder);
+            List<string> imported = Directory.GetFiles(PrivateFolder, "*.wav").Select(path => path.Replace('\\', '/')).ToList();
             foreach ((string name, Func<float[]> generate) in Sounds)
             {
                 string path = SoundPath(name);
                 if (File.Exists(path)) continue;
                 WriteWav(path, generate());
-                created.Add(path);
+                imported.Add(path);
             }
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            foreach (string path in created)
+            foreach (string path in imported)
             {
                 var importer = (AudioImporter)AssetImporter.GetAtPath(path);
                 AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+                if (settings.compressionFormat == AudioCompressionFormat.PCM && settings.loadType == AudioClipLoadType.DecompressOnLoad) continue;
                 settings.loadType = AudioClipLoadType.DecompressOnLoad; // départ immédiat, à l'image près
                 settings.compressionFormat = AudioCompressionFormat.PCM;
                 importer.defaultSampleSettings = settings;
@@ -316,23 +338,6 @@ namespace Harmont.Trailer.Editor
                 foreach ((double frequency, double gain) in partials) sum += gain * Math.Sin(TwoPi * frequency * t);
                 return Math.Tanh(sum * (1d + 0.25d * Math.Sin(TwoPi * 0.25d * t)));
             }, 0.85f);
-        }
-
-        /// <summary>Boulon en vol : sifflement qui descend, haché par sa rotation, et souffle d'air (1,5 s).</summary>
-        static float[] GenerateBoltWhistle()
-        {
-            const double length = 1.5d;
-            var random = new Random(19);
-            double phase = 0d, y1 = 0d, y2 = 0d;
-            return Render(length, t =>
-            {
-                double u = t / length, pitch = 1500d - 650d * u;
-                phase += TwoPi * pitch / SampleRate;
-                double spin = 0.6d + 0.4d * Math.Sin(TwoPi * 14d * t);
-                double air = Resonate(Noise(random), pitch * 1.5d, 500d, ref y1, ref y2);
-                double envelope = Math.Min(1d, t / 0.03d) * (0.45d + 0.55d * u) * Math.Min(1d, (length - t) / 0.08d);
-                return envelope * spin * (0.45d * Math.Sin(phase) + 0.12d * Math.Sin(2d * phase) + 1.2d * air);
-            }, 0.7f);
         }
 
         /// <summary>Coup de feu : claquement, corps grave, puis échos étouffés dans le vide (2 s).</summary>

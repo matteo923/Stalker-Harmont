@@ -1,5 +1,4 @@
 using Harmont.Anomalies;
-using Harmont.Items;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -24,8 +23,6 @@ namespace Harmont.Trailer.Editor
         static readonly Vector3 StalkerStart = new Vector3(-4.9f, 0f, 0.7f);
         static readonly Vector3 StalkerEnd = new Vector3(-3.2f, 0f, 0.7f);
         const float StalkerSpeed = 1f;
-        // Le cookie de Flashlight ne laisse passer qu’un dixième de la lumière : à 25 (jeu), le faisceau ne se lirait pas.
-        const float LampIntensity = 200f;
 
         // Par-dessus l'épaule droite, côté lampe.
         static readonly Vector3 CameraStart = new Vector3(-6.2f, 1.75f, 0.1f);
@@ -88,10 +85,6 @@ namespace Harmont.Trailer.Editor
             puppet.FindProperty("speed").floatValue = StalkerSpeed;
             puppet.FindProperty("lampOn").boolValue = true;
             puppet.ApplyModifiedPropertiesWithoutUndo();
-
-            var lamp = new SerializedObject(stalker.GetComponentInChildren<Flashlight>(true));
-            lamp.FindProperty("intensity").floatValue = LampIntensity;
-            lamp.ApplyModifiedPropertiesWithoutUndo();
 
             var activation = timeline.CreateTrack<ActivationTrack>("Stalker");
             activation.postPlaybackState = ActivationTrack.PostPlaybackState.LeaveAsIs;

@@ -1449,7 +1449,7 @@ MonoBehaviour:
   range: 18
   outerAngle: 55
   innerAngle: 35
-  intensity: 25
+  intensity: 8
   color: {r: 1, g: 0.95, b: 0.85, a: 1}
   startOn: 0
   aimFollowRate: 12

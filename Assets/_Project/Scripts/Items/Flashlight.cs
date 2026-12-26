@@ -25,7 +25,7 @@ namespace Harmont.Items
         [SerializeField, Min(0.1f)] float range = 18f;
         [SerializeField, Range(1f, 179f)] float outerAngle = 55f;
         [SerializeField, Range(0f, 179f)] float innerAngle = 35f;
-        [SerializeField, Min(0f)] float intensity = 25f;
+        [SerializeField, Min(0f)] float intensity = 8f;
         [SerializeField] Color color = new Color(1f, 0.95f, 0.85f);
         [SerializeField] bool startOn;
 
@@ -246,12 +246,12 @@ namespace Harmont.Items
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
 
                     float hotspot = Mathf.Exp(-r * r * 9f);
-                    float halo = 0.45f * (1f - Mathf.SmoothStep(0.3f, 0.95f, r));
+                    float halo = 0.45f * (1f - Smoothstep(0.3f, 0.95f, r));
                     float ring = 0.25f * Mathf.Exp(-Mathf.Pow((r - 0.55f) / 0.05f, 2f));
                     float dirt = 0.85f + 0.15f * Mathf.PerlinNoise(x * 0.06f + 7.3f, y * 0.06f + 2.1f);
 
                     float v = Mathf.Clamp01((hotspot + halo + ring) * dirt);
-                    v *= 1f - Mathf.SmoothStep(0.9f, 1f, r); // bord à zéro
+                    v *= 1f - Smoothstep(0.9f, 1f, r); // bord à zéro
                     byte b = (byte)(v * 255f);
                     pixels[y * CookieSize + x] = new Color32(b, b, b, b);
                 }
@@ -260,6 +260,13 @@ namespace Harmont.Items
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
             return tex;
+        }
+
+        /// <summary>Smoothstep du GLSL : 0 sous from, 1 au-delà de to. Mathf.SmoothStep, lui, interpole de from à to.</summary>
+        static float Smoothstep(float from, float to, float x)
+        {
+            float t = Mathf.InverseLerp(from, to, x);
+            return t * t * (3f - 2f * t);
         }
     }
 }

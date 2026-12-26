@@ -204,6 +204,15 @@ namespace Harmont.Trailer.Editor
         protected static string HierarchyPath(Transform transform) =>
             (transform.parent != null ? HierarchyPath(transform.parent) : string.Empty) + "/" + transform.name;
 
+        /// <summary>Hauteur du sol du décor sous un point ; exception s'il n'y en a pas.</summary>
+        protected static float GroundHeight(Scene scene, Vector3 position)
+        {
+            Physics.SyncTransforms();
+            if (scene.GetPhysicsScene().Raycast(new Vector3(position.x, 10f, position.z), Vector3.down, out RaycastHit hit, 20f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return hit.point.y;
+            throw new System.InvalidOperationException($"[Harmont] Trailer : pas de sol en {position} dans {scene.path}.");
+        }
+
         /// <summary>Courbe d'un Transform ; le chemin part de l'Animator lié à la piste.</summary>
         protected static void SetCurve(AnimationClip clip, string path, string property, AnimationCurve curve) =>
             AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), property), curve);

@@ -1,4 +1,3 @@
-using System;
 using Harmont.Core.Rendering;
 using Unity.Cinemachine;
 using UnityEditor;
@@ -102,14 +101,6 @@ namespace Harmont.Trailer.Editor
             {
                 EditorSceneManager.ClosePreviewScene(decor);
             }
-        }
-
-        static float GroundHeight(Scene scene, Vector3 position)
-        {
-            Physics.SyncTransforms();
-            if (scene.GetPhysicsScene().Raycast(new Vector3(position.x, 10f, position.z), Vector3.down, out RaycastHit hit, 20f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return hit.point.y;
-            throw new InvalidOperationException($"[Harmont] Trailer P01_Rue : pas de sol en {position}.");
         }
 
         /// <summary>Le chariot porte l'Animator, la caméra est son enfant : ses courbes restent en coordonnées du monde.</summary>

@@ -7,6 +7,7 @@ using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.Visitors;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -328,7 +329,8 @@ namespace Harmont.Editor
             foreach (GameObject root in scene.GetRootGameObjects())
                 foreach (MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true))
                 {
-                    if (behaviour is not (WorldItem or LootContainer or Door or NPCHealth or ArtifactSpawner or ShopManager)) continue;
+                    if (behaviour is not (WorldItem or LootContainer or Door or NPCHealth or ArtifactSpawner or ShopManager
+                        or VisitorScriptedEncounter)) continue;
                     GameObject go = behaviour.gameObject;
                     if (go.TryGetComponent(out UniqueId _)) continue; // PNJ : aussi un conteneur
 

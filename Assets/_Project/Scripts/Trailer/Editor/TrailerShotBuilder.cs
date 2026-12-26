@@ -23,6 +23,9 @@ namespace Harmont.Trailer.Editor
     {
         public const string SceneFolder = "Assets/_Project/Scenes/Trailer";
         const string ScenePrefix = "Trailer_";
+        protected const string BoltModelPath = "Assets/_Project/Art/Models/SM_BoltHero.fbx";
+        const string BoltTexturePath = "Assets/_Project/Art/Textures/T_BoltHero.png";
+        const string RetroLitShader = "Harmont/RetroLit";
 
         const float BackgroundDepth = -100f;
         const int BackgroundLayer = 1; // TransparentFX : seule la caméra noire y lit les Volumes
@@ -36,6 +39,8 @@ namespace Harmont.Trailer.Editor
         protected abstract double Duration { get; }
         /// <summary>Chemin de la scène de décor chargée en additif ; null si le plan n'en a pas.</summary>
         protected abstract string DecorScenePath { get; }
+        /// <summary>Objets du décor (nom ou chemin) masqués dans ce plan seulement.</summary>
+        protected virtual string[] HiddenDecor => System.Array.Empty<string>();
 
         public string ScenePath => $"{SceneFolder}/{ScenePrefix}{ShotId}.unity";
         string TimelinePath => $"{SceneFolder}/{ScenePrefix}{ShotId}.playable";
@@ -72,6 +77,9 @@ namespace Harmont.Trailer.Editor
             loader.FindProperty("director").objectReferenceValue = director;
             loader.FindProperty("shotCamera").objectReferenceValue = shotCamera;
             loader.FindProperty("decorScenePath").stringValue = DecorScenePath ?? string.Empty;
+            SerializedProperty hidden = loader.FindProperty("hiddenDecor");
+            hidden.arraySize = HiddenDecor.Length;
+            for (int i = 0; i < HiddenDecor.Length; i++) hidden.GetArrayElementAtIndex(i).stringValue = HiddenDecor[i];
             loader.ApplyModifiedPropertiesWithoutUndo();
 
             var letterbox = new SerializedObject(shot.AddComponent<TrailerLetterbox>());
@@ -212,6 +220,28 @@ namespace Harmont.Trailer.Editor
             vcam.Lens = lens;
             go.AddComponent<CinemachineImpulseListener>();
             return vcam;
+        }
+
+        /// <summary>Plan de caméra sur la piste Cinemachine.</summary>
+        protected static void AddCamera(CinemachineTrack track, PlayableDirector director, CinemachineCamera camera, double start, double duration)
+        {
+            TimelineClip clip = track.CreateClip<CinemachineShot>();
+            clip.displayName = camera.name;
+            clip.start = start;
+            clip.duration = duration;
+            var shot = (CinemachineShot)clip.asset;
+            shot.VirtualCamera.exposedName = camera.name; // nom fixe : même fichier à chaque construction
+            director.SetReferenceValue(shot.VirtualCamera.exposedName, camera);
+            EditorUtility.SetDirty(shot);
+        }
+
+        /// <summary>Matériau de SM_BoltHero, enregistré dans la scène du plan.</summary>
+        protected static Material CreateBoltMaterial(string name)
+        {
+            var material = new Material(Shader.Find(RetroLitShader)) { name = name };
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(BoltTexturePath));
+            material.SetFloat("_AffineAmount", 0f); // en gros plan, la texture affine se tordrait
+            return material;
         }
     }
 }

@@ -24,10 +24,7 @@ namespace Harmont.Trailer.Editor
         const string DoorGlassName = "SM_Bar_DoorGlass";
         const string WindowGlassName = "SM_Bar_Glass";
         const string CounterName = "SM_Bar_Counter";
-        const string BoltModelPath = "Assets/_Project/Art/Models/SM_BoltHero.fbx";
-        const string BoltTexturePath = "Assets/_Project/Art/Textures/T_BoltHero.png";
         const string GroundMaterialPath = "Assets/_Project/Art/Materials/M_Asphalt.mat";
-        const string RetroLitShader = "Harmont/RetroLit";
         const string ActionName = "Shot Door";
 
         const double CutTime = 2.5d;
@@ -235,11 +232,8 @@ namespace Harmont.Trailer.Editor
         {
             var bolt = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(BoltModelPath));
             bolt.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, BoltYaw, 0f));
-            var material = new Material(Shader.Find(RetroLitShader)) { name = "M_P02_BoltHero" };
-            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(BoltTexturePath));
-            material.SetFloat("_AffineAmount", 0f); // en gros plan, la texture affine se tordrait
             var renderer = bolt.GetComponentInChildren<MeshRenderer>();
-            renderer.sharedMaterial = material;
+            renderer.sharedMaterial = CreateBoltMaterial("M_P02_BoltHero");
 
             Vector3 toDoor = threshold - position;
             toDoor.y = 0f;
@@ -304,18 +298,6 @@ namespace Harmont.Trailer.Editor
             director.SetGenericBinding(cameras, brain);
             AddCamera(cameras, director, doorCamera, 0d, CutTime);
             AddCamera(cameras, director, boltCamera, CutTime, timeline.fixedDuration - CutTime);
-        }
-
-        static void AddCamera(CinemachineTrack track, PlayableDirector director, CinemachineCamera camera, double start, double duration)
-        {
-            TimelineClip clip = track.CreateClip<CinemachineShot>();
-            clip.displayName = camera.name;
-            clip.start = start;
-            clip.duration = duration;
-            var shot = (CinemachineShot)clip.asset;
-            shot.VirtualCamera.exposedName = camera.name; // nom fixe : même fichier à chaque construction
-            director.SetReferenceValue(shot.VirtualCamera.exposedName, camera);
-            EditorUtility.SetDirty(shot);
         }
 
         static VolumeProfile BuildBlur()

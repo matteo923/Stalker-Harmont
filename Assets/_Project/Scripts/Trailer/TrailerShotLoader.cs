@@ -19,6 +19,8 @@ namespace Harmont.Trailer
         [SerializeField] Camera shotCamera;
         [Tooltip("Chemin de la scène de décor (Assets/…/X.unity) ; vide si le plan n'en a pas.")]
         [SerializeField] string decorScenePath;
+        [Tooltip("Objets du décor (nom ou chemin) à masquer dans ce plan seulement.")]
+        [SerializeField] string[] hiddenDecor = System.Array.Empty<string>();
 
         IEnumerator Start()
         {
@@ -85,6 +87,13 @@ namespace Harmont.Trailer
             {
                 if (behaviour.gameObject.scene == gameObject.scene) continue;
                 if (types.Contains(behaviour.GetType().Name)) behaviour.gameObject.SetActive(false);
+            }
+
+            foreach (string hidden in hiddenDecor)
+            {
+                GameObject found = GameObject.Find(hidden);
+                if (found != null) found.SetActive(false);
+                else Debug.LogError($"[TrailerShotLoader] Objet « {hidden} » absent du décor.", this);
             }
         }
 

@@ -24,6 +24,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `.gitignore` — exclusions git (Library, Temp, Logs, UserSettings, projets IDE générés, .blend1, Builds)
 - `.gitattributes` — Git LFS : fbx, blend, png, wav, ogg
 - `**/.gitkeep` — garde les dossiers vides dans git (ignorés par Unity)
+- `Assets/TextMesh Pro/` — ressources de base de TextMeshPro (police LiberationSans, shaders, TMP Settings), importées du package ugui sans modification ; servent à l’accroche du plan 6 du trailer
 
 ## Blender/
 - `Blender/Scripts/harmont_common.py` — outils communs Blender : scène en mètres, transformations appliquées, origine au sol, préfixes SM_/SK_/T_/M_/COL_ et contrôle des noms, export_fbx (Unity : rotation 0, échelle 1, avant -Y Blender → +Z) ; export_fbx(animation=True) exporte l'action courante des armatures image par image

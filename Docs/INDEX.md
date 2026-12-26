@@ -57,10 +57,10 @@ Settings, Shaders, Scripts/{Core,Player,Items,Anomalies,Combat,AI,Morale,Visitor
 Tests/{EditMode,PlayMode}.
 - `Scripts/Harmont.Runtime.asmdef` — assembly runtime (réf. Unity.InputSystem, Unity.Cinemachine, Unity.AI.Navigation, Unity.VisualEffectGraph.Runtime, URP Core/Universal Runtime), couvre Scripts/ sauf Editor
 - `Scripts/Editor/Harmont.Editor.asmdef` — assembly Editor seulement (réf. Harmont.Runtime, Unity.InputSystem, UnityEngine.UI, Unity.Cinemachine, Unity.AI.Navigation, URP Core/Universal ; define HARMONT_URP si URP présent)
-- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, Unity.Cinemachine, UnityEngine.UI, RP Core), jamais référencé par le jeu ni par les tests
+- `Scripts/Trailer/Harmont.Trailer.asmdef` — assembly du trailer (réf. Harmont.Runtime, Unity.Timeline, Unity.Cinemachine, UnityEngine.UI, Unity.TextMeshPro, RP Core), jamais référencé par le jeu ni par les tests
 - `Scripts/Trailer/Editor/Harmont.Trailer.Editor.asmdef` — outils du trailer, Éditeur seul (réf. Harmont.Trailer, Harmont.Runtime, Harmont.Editor, Unity.Timeline, Unity.Cinemachine, UnityEngine.UI, RP Core/Universal, Unity.Recorder)
 - `Scripts/Trailer/AssemblyInfo.cs`, `Scripts/Trailer/Editor/AssemblyInfo.cs` — titres des deux assemblies du trailer (Unity ne compile pas une assembly sans script)
-- `Scripts/Trailer/TrailerSettings.cs` — ScriptableObject du trailer : noms des types dont l'objet est désactivé dans un décor (joueur, HUD, IA, directeurs), 30 FPS, format 2,39:1
+- `Scripts/Trailer/TrailerSettings.cs` — ScriptableObject du trailer : noms des types dont l'objet est désactivé dans un décor (joueur, HUD, IA, directeurs), 30 FPS, format 2,39:1, accroche du titre (taglineText, vide)
 - `Scripts/Trailer/TrailerShotLoader.cs` — démarre un plan : décor chargé en additif, types listés désactivés avant leurs Start (DontDestroyOnLoad compris), objets du décor masqués pour ce plan (hiddenDecor), puis PlayableDirector ; noir pendant le chargement et après la fin
 - `Scripts/Trailer/TrailerLetterbox.cs` — bandes noires : caméra de fond noire (Volume sans brouillard sur son layer) et Camera.rect du plan au format de TrailerSettings
 - `Scripts/Trailer/TrailerPuppet.cs` — marionnette d'un plan : suit des points (monde) à vitesse réglée dès l'activation de l'objet, tournée vers sa direction, ralentit aux virages et à l'arrivée ; AC_Player à la foulée du joueur (MoveX/MoveY amortis 0,1 s) ; bottes ramenées au niveau du sol et pas d'arrêt en IK (pied d'appui verrouillé) ; lampe à la main si lampOn
@@ -71,6 +71,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/TrailerDoorAction.cs` — ITrailerAction : ouvre la Door du plan à l’opposé de l’ouvreur ; masque au chargement du décor les objets que le plan remplace
 - `Scripts/Trailer/TrailerBoltAction.cs` — ITrailerAction : lance un BoltProjectile du BoltPool du décor, position et vitesse fixes, visuel remplaçable (SM_BoltHero) ; un repère le suit pour la caméra ; pas physique constant dès le lancer, SlowMo compris : même trajectoire à chaque lecture
 - `Scripts/Trailer/TrailerVisitorAction.cs` — ITrailerAction : Visitor_Entity à un point fixe, sans VisitorAI, VisitorWorldTrigger ni VisitorAudioPresence ; Cloud le crée en nuage qui se forme, Silhouette le resserre en silhouette nette et immobile (1 s) par VisitorVisualController
+- `Scripts/Trailer/TrailerRevealAction.cs` — ITrailerAction : shot (éclair blanc au bord du cadre, étincelles de ShotEffects sans tir, lumière rouge du logo), fall (pancarte : sursaut, pivot autour d’un anneau, chute hors champ en 0,6 s de temps de jeu, poussière), tagline (accroche TextMeshPro) ; balancement du début ; pose calculée par formule, sans physique
 - `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent ; objets à masquer par HiddenDecor ; utilitaires communs Find, HierarchyPath, GroundHeight, SetCurve, AddCamera et CreateBoltMaterial
 - `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
@@ -81,6 +82,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/Editor/Shot03Builder.cs` — plan 3, le boulon et la gravité, 6 s de AnomalyField : travelling latéral rattrapé par le boulon lancé à 2 s, entrée dans Gravity_2 à 3,5 s (vitesse calculée), gros plan et SlowMo 0,2 pendant 1,5 s, boulon plaqué au centre
 - `Scripts/Trailer/Editor/Shot04Builder.cs` — plan 4, les cheveux d’ange, 3 s de AnomalyField : TrailerStalker de dos, lampe balayée de gauche à droite (piste sur LampAim), AngelHair_2 révélée dès 1 s ; caméra lente par-dessus l’épaule droite ; ArtifactSpawner masqué
 - `Scripts/Trailer/Editor/Shot05Builder.cs` — plan 5, le Visiteur, 6 s de Harmont_Street : caméra fixe, TrailerStalker de dos sous StreetLamp_4, lampadaires vacillants dès 2 s (StreetLamp_3 et 5 finissent éteints), nuage à 2 s puis silhouette à 3 s derrière lui, fondu au noir à 5,5 s
+- `Scripts/Trailer/Editor/Shot06Builder.cs` — plan 6, la révélation du titre, 5 s sans décor : SM_SignRu devant SM_TitleLogo sur fond noir, brume de particules éclairées, tir et chute à 2,5 s, SlowMo 0,3 de 2,6 à 3,4 s, accroche à 4 s, fondu au noir à 4,8 s
 - `Scenes/Trailer/Trailer_P00_Events.unity`, `Scenes/Trailer/Trailer_P00_Events.playable` — scène et Timeline du plan d'essai des événements (générées par Build All)
 - `Scenes/Trailer/Trailer_P00_Test.unity`, `Scenes/Trailer/Trailer_P00_Test.playable` — scène et Timeline du plan d'essai (générées par Build All)
 - `Scenes/Trailer/Trailer_P01_Rue.unity`, `Scenes/Trailer/Trailer_P01_Rue.playable` — scène et Timeline du plan 1 (générées par Build All)
@@ -88,6 +90,7 @@ Tests/{EditMode,PlayMode}.
 - `Scenes/Trailer/Trailer_P03_Boulon.unity`, `Scenes/Trailer/Trailer_P03_Boulon.playable` — scène et Timeline du plan 3 (générées par Build All)
 - `Scenes/Trailer/Trailer_P04_Fils.unity`, `Scenes/Trailer/Trailer_P04_Fils.playable` — scène et Timeline du plan 4 (générées par Build All)
 - `Scenes/Trailer/Trailer_P05_Visiteur.unity`, `Scenes/Trailer/Trailer_P05_Visiteur.playable` — scène et Timeline du plan 5 (générées par Build All)
+- `Scenes/Trailer/Trailer_P06_Revelation.unity`, `Scenes/Trailer/Trailer_P06_Revelation.playable` — scène et Timeline du plan 6 (générées par Build All)
 - `ScriptableObjects/Trailer/TrailerSettings.asset` — réglages du trailer
 - `Scripts/Editor/ProjectSettingsBuilder.cs` — menu Tools/Harmont/Setup Project : Linear, layers, matrice de collision (réexécutable)
 - `Scripts/Editor/UrpSetupBuilder.cs` — menu Tools/Harmont/Setup URP : crée Harmont_URP + Renderer (Forward+, HDR, ombres douces, 40 m, features VolumetricFog, avec son shader, et Decals (décalques du sang), sous-assets), assigne Graphics et Quality (réexécutable)

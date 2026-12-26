@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Harmont.Trailer
 {
     /// <summary>
-    /// Réglages communs aux plans du trailer : ce qui est éteint dans un décor de jeu, cadence et format d'image.
+    /// Réglages communs aux plans du trailer : ce qui est éteint dans un décor de jeu, cadence, format d'image et accroche du titre.
     /// </summary>
     [CreateAssetMenu(menuName = "Harmont/Trailer/Trailer Settings", fileName = "TrailerSettings")]
     public sealed class TrailerSettings : ScriptableObject
@@ -22,9 +22,12 @@ namespace Harmont.Trailer
         [SerializeField, Min(1)] int frameRate = 30;
         [Tooltip("Format de l'image utile (largeur / hauteur) ; le reste est noir.")]
         [SerializeField, Min(0.1f)] float aspectRatio = 2.39f;
+        [Tooltip("Accroche sous le logo du titre (plan 6), affichée par TextMeshPro ; vide : aucune.")]
+        [SerializeField] string taglineText = "";
 
         public IReadOnlyList<string> DisabledTypes => disabledTypes ?? Array.Empty<string>();
         public int FrameRate => frameRate;
         public float AspectRatio => aspectRatio;
+        public string TaglineText => taglineText;
     }
 }

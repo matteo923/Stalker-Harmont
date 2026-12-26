@@ -6,6 +6,7 @@
         "Unity.Timeline",
         "Unity.Cinemachine",
         "UnityEngine.UI",
+        "Unity.TextMeshPro",
         "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],

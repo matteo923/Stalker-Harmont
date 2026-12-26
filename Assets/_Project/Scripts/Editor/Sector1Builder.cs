@@ -28,7 +28,8 @@ namespace Harmont.Editor
     /// Huit anomalies des trois types gardent les passages et les pièces, campement exclu.
     /// Butin gardé d'une visite à l'autre (UniqueId) : trois artefacts au bord d'anomalies (ArtifactSpawner, le long
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
-    /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes.
+    /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
+    /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -133,6 +134,7 @@ namespace Harmont.Editor
             new(-22.5f, 7.5f),      // entre les carcasses
             new(11.5f, 21.5f),      // entre la benne et le break de l'extraction
         };
+        const int LogGravity = 1; // garde le carnet de Kowalski : la plus proche du campement
         static readonly Vector2[] Jellies =
         {
             new(-21.6f, SouthWallZ), // passage cour – carcasses, ouest, près de la grande benne
@@ -307,7 +309,8 @@ namespace Harmont.Editor
             BuildFences(environment, layer);
             BuildPieces(environment, layer);
             BuildLights(environment);
-            List<Transform> notes = Sector1CampBuilder.Build(environment, layer, NorthWallZ + BarrierThickness * 0.5f);
+            List<Transform> notes = Sector1CampBuilder.Build(environment, layer, NorthWallZ + BarrierThickness * 0.5f,
+                new Vector3(Gravities[LogGravity].x, 0f, Gravities[LogGravity].y));
             if (notes == null) return;
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);

@@ -117,6 +117,13 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_KowalskiLog", Id = "kowalski_log", Name = "Carnet de Kowalski",
+                Description = "Couverture de toile, pages gonflées d'humidité. Le même signe revient partout : un cercle ouvert, deux traits. Le Receleur l'attend.",
+                WeightKg = 0.2f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawLog
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -501,6 +508,23 @@ namespace Harmont.Editor
                 FillRect(p, x, y + 28, x + 4, y + 37, steelDark);
                 FillRect(p, x + 9, y + 30, x + 13, y + 33, rust);
             }
+        }
+
+        static void DrawLog(Color32[] p)
+        {
+            var cover = new Color32(104, 98, 62, 255);
+            var coverDark = new Color32(70, 65, 40, 255);
+            var paper = new Color32(204, 188, 146, 255);
+            var ink = new Color32(38, 34, 30, 255);
+
+            FillRect(p, 16, 8, 52, 12, paper);        // tranche des pages
+            FillRect(p, 48, 8, 52, 54, paper);
+            FillRect(p, 12, 12, 48, 58, cover);
+            FillRect(p, 12, 12, 18, 58, coverDark);   // dos
+            Ring(p, 33, 36, 8, 9, ink);               // signe : cercle ouvert en haut, deux traits
+            FillRect(p, 29, 43, 38, 47, cover);
+            FillRect(p, 30, 23, 32, 50, ink);
+            FillRect(p, 35, 23, 37, 50, ink);
         }
 
         static void DrawConserve(Color32[] p)

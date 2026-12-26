@@ -195,10 +195,10 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: accord
-    text: 'Bien. Cherche son campement. Il notait tout dans un carnet : lis-le, et reviens me dire.'
+    text: 'Bien. Cherche son campement. Il notait tout dans un carnet : rapporte-le-moi.'
     choices: []
   - id: accord_avance
-    text: Compte-les dehors. Cherche son campement et lis son carnet. Et ne disparais pas, toi aussi.
+    text: Compte-les dehors. Cherche son campement et rapporte son carnet. Et ne disparais pas, toi aussi.
     choices: []
   - id: depart
     text: Tu ne m'as pas vu.

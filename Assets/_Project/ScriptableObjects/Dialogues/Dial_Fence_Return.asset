@@ -107,7 +107,7 @@ MonoBehaviour:
   - id: contrat
     text: Parle bas. Kowalski ?
     choices:
-    - text: Campement vide. Dans son carnet, quelque chose approchait.
+    - text: "Campement vide. Voil\xE0 son carnet."
       nextLineId: paye
       conditions:
       - type: 2
@@ -119,6 +119,24 @@ MonoBehaviour:
         quest: {fileID: 0}
         questState: 0
       effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 36877eeea08b31e4091ea0f546c7e59b, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: Act2Unlocked
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
       - type: 5
         moralDelta: 0
         moralReason: 
@@ -129,7 +147,7 @@ MonoBehaviour:
         questEndingId: paye
         money: 0
       repeatEffects: 0
-    - text: Campement vide. Dans son carnet, quelque chose approchait.
+    - text: "Campement vide. Voil\xE0 son carnet."
       nextLineId: solde
       conditions:
       - type: 2
@@ -141,6 +159,24 @@ MonoBehaviour:
         quest: {fileID: 0}
         questState: 0
       effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 36877eeea08b31e4091ea0f546c7e59b, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: Act2Unlocked
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
       - type: 5
         moralDelta: 0
         moralReason: 

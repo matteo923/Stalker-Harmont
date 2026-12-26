@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Harmont.Dialogue;
+using Harmont.Items;
 using Harmont.Quests;
 using Unity.Scripting.LifecycleManagement;
 
@@ -22,7 +23,7 @@ namespace Harmont.Editor
         /// <summary>Posé quand le Receleur a versé une avance : il ne doit plus que le reste.</summary>
         public const string AdvanceFlag = "main_act1_avance";
         const float AdvanceMoral = -3f;
-        const string NotebookReport = "Campement vide. Dans son carnet, quelque chose approchait.";
+        const string LogReport = "Campement vide. Voilà son carnet.";
 
         /// <summary>Accueil, nouvelles de la Zone et rumeur sur les Visiteurs ; chaque sujet ramène au comptoir.</summary>
         public static DialogueData SaveBarman() => QuestBuilderUtil.SaveDialogue(BarmanPath, dialogue =>
@@ -72,10 +73,13 @@ namespace Harmont.Editor
         /// <summary>
         /// Dialogues du Receleur selon l'état de <paramref name="contract"/>, la quête principale : offre, contrat en cours,
         /// retour, puis rien de neuf. Présentation et « Commercer » (sa boutique) restent offerts dans tous.
-        /// Null si un dialogue est invalide (erreur déjà signalée).
+        /// Au retour, rendre le carnet termine la quête et pose <see cref="MainQuestBuilder.Act2Flag"/>.
+        /// Null si le carnet manque ou si un dialogue est invalide (erreur déjà signalée).
         /// </summary>
         public static DialogueOption[] SaveFence(QuestData contract)
         {
+            ItemData log = MainQuestBuilder.LoadLog();
+            if (log == null) return null;
             DialogueData offer = SaveFenceDialogue(FencePath, "Doucement. On ne surprend pas un homme à sa table. Tu veux quoi ?",
                 QuestBuilderUtil.Line("contrat", $"Kowalski. Parti camper à la décharge, jamais revenu. Retrouve-le. {MainQuestBuilder.Reward} au retour.",
                     QuestBuilderUtil.Choice("J'accepte.", "accord", QuestBuilderUtil.StartQuest(contract)),
@@ -89,19 +93,19 @@ namespace Harmont.Editor
                         QuestBuilderUtil.StartQuest(contract)),
                     QuestBuilderUtil.Choice("Garde ton argent. J'accepte.", "accord", QuestBuilderUtil.StartQuest(contract)),
                     QuestBuilderUtil.Choice("Laisse-moi réfléchir.", "table")),
-                QuestBuilderUtil.Line("accord", "Bien. Cherche son campement. Il notait tout dans un carnet : lis-le, et reviens me dire."),
-                QuestBuilderUtil.Line("accord_avance", "Compte-les dehors. Cherche son campement et lis son carnet. Et ne disparais pas, toi aussi."));
+                QuestBuilderUtil.Line("accord", "Bien. Cherche son campement. Il notait tout dans un carnet : rapporte-le-moi."),
+                QuestBuilderUtil.Line("accord_avance", "Compte-les dehors. Cherche son campement et rapporte son carnet. Et ne disparais pas, toi aussi."));
 
             DialogueData inProgress = SaveFenceDialogue(FenceInProgressPath, "Déjà là ? Je ne te paie pas pour boire.",
-                QuestBuilderUtil.Line("contrat", "Kowalski, à la décharge. Trouve son campement, lis son carnet. Ensuite, on parle d'argent.",
+                QuestBuilderUtil.Line("contrat", "Kowalski, à la décharge. Trouve son campement, rapporte son carnet. Ensuite, on parle d'argent.",
                     QuestBuilderUtil.Choice("Autre chose.", "table"),
                     QuestBuilderUtil.Choice("J'y vais.", "depart")));
 
             DialogueData back = SaveFenceDialogue(FenceReturnPath, "Tu as de la boue de la décharge sur les bottes. Alors ?",
                 QuestBuilderUtil.Line("contrat", "Parle bas. Kowalski ?",
-                    QuestBuilderUtil.Choice(NotebookReport, "paye", QuestBuilderUtil.ResolveQuest(contract, MainQuestBuilder.FullPayEnding))
+                    QuestBuilderUtil.Choice(LogReport, "paye", HandOver(MainQuestBuilder.FullPayEnding))
                         .When(QuestBuilderUtil.FlagIs(AdvanceFlag, false)),
-                    QuestBuilderUtil.Choice(NotebookReport, "solde", QuestBuilderUtil.ResolveQuest(contract, MainQuestBuilder.BalanceEnding))
+                    QuestBuilderUtil.Choice(LogReport, "solde", HandOver(MainQuestBuilder.BalanceEnding))
                         .When(QuestBuilderUtil.FlagIs(AdvanceFlag, true)),
                     QuestBuilderUtil.Choice("Plus tard.", "table")),
                 QuestBuilderUtil.Line("paye", $"Alors il a filé à la gare. L'imbécile. {MainQuestBuilder.Reward}, comme convenu. Garde ça pour toi."),
@@ -120,6 +124,13 @@ namespace Harmont.Editor
                 QuestBuilderUtil.Option(inProgress, 1, QuestBuilderUtil.QuestIs(contract, DialogueQuestState.InProgress)),
                 QuestBuilderUtil.Option(back, 1, QuestBuilderUtil.QuestIs(contract, DialogueQuestState.AwaitingEnding)),
                 QuestBuilderUtil.Option(done, 0), // sans condition : sa boutique reste toujours accessible
+            };
+
+            DialogueEffect[] HandOver(string ending) => new[]
+            {
+                QuestBuilderUtil.RemoveItem(log),
+                QuestBuilderUtil.SetFlag(MainQuestBuilder.Act2Flag),
+                QuestBuilderUtil.ResolveQuest(contract, ending),
             };
         }
 

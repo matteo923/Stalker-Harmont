@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6116dd1dbaf7f0840a322b20da732a2b, type: 3}
   m_Name: Note_S1_Camp_1_Tente
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.NoteData
-  title: Carnet de Kowalski
-  text: "Troisi\xE8me nuit \xE0 la d\xE9charge.\n\nJe n'allume plus le r\xE9chaud. La flamme se voit de trop loin.\n\nHier, tous les bruits se sont \xE9teints d'un coup. Il y avait une silhouette pr\xE8s du pyl\xF4ne. Grise, sans visage. Elle ne bougeait pas. Elle me regardait.\n\nCe soir, elle est plus pr\xE8s."
+  title: Page de carnet
+  text: "Troisi\xE8me nuit \xE0 la d\xE9charge.\n\nJe n'allume plus le r\xE9chaud. La flamme se voit de trop loin.\n\nHier, tous les bruits se sont \xE9teints d'un coup. Il y avait une silhouette pr\xE8s du pyl\xF4ne. Grise, sans visage. Elle ne bougeait pas. Elle me regardait.\n\nCe soir, elle est plus pr\xE8s.\n\nJ'ai cach\xE9 le carnet derri\xE8re le mur, entre les carcasses, l\xE0 o\xF9 le gravier est aplati en rond. Lance un boulon, tends le bras, recule."
   recording: {fileID: 0}

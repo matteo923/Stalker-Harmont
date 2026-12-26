@@ -105,7 +105,7 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: contrat
-    text: "Kowalski, \xE0 la d\xE9charge. Trouve son campement, lis son carnet. Ensuite, on parle d'argent."
+    text: "Kowalski, \xE0 la d\xE9charge. Trouve son campement, rapporte son carnet. Ensuite, on parle d'argent."
     choices:
     - text: Autre chose.
       nextLineId: table

@@ -16,8 +16,8 @@ namespace Harmont.Editor
     /// <summary>
     /// Campement abandonné du secteur 1, posé par Build Sector 1 : tente de toile ouverte vers le feu, réchaud éteint
     /// sur une caisse, symbole gravé (décalque) sur le mur de briques et trois notes qui se suivent de l'un à l'autre
-    /// (ScriptableObjects/Items/Notes/Note_S1_Camp_*). Étapes « campement » (zone QuestZone_Camp) et « carnet » (note de la
-    /// tente) de la quête principale. Crée ou met à jour les notes, la toile, le papier et la gravure
+    /// (ScriptableObjects/Items/Notes/Note_S1_Camp_*). Étapes « campement » (zone QuestZone_Camp), « indice » (note de la
+    /// tente) et « carnet » de la quête principale : l'indice mène au carnet (Item_KowalskiLog), posé au centre d'une anomalie. Crée ou met à jour les notes, la toile, le papier et la gravure
     /// (Art/Textures, Art/Materials) ; les GUID sont conservés et le script fait foi. Après l'ajout d'une note, relancer
     /// Build Player : la sauvegarde ne retrouve que les notes de son catalogue.
     /// </summary>
@@ -35,12 +35,14 @@ namespace Harmont.Editor
         // Notes, dans l'ordre où le joueur les trouve : tente, réchaud, symbole.
         static readonly (string asset, string title, string text)[] Notes =
         {
-            ("Note_S1_Camp_1_Tente", "Carnet de Kowalski",
+            ("Note_S1_Camp_1_Tente", "Page de carnet",
                 "Troisième nuit à la décharge.\n\n"
                 + "Je n'allume plus le réchaud. La flamme se voit de trop loin.\n\n"
                 + "Hier, tous les bruits se sont éteints d'un coup. Il y avait une silhouette près du pylône. Grise, "
                 + "sans visage. Elle ne bougeait pas. Elle me regardait.\n\n"
-                + "Ce soir, elle est plus près."),
+                + "Ce soir, elle est plus près.\n\n"
+                + "J'ai caché le carnet derrière le mur, entre les carcasses, là où le gravier est aplati en rond. "
+                + "Lance un boulon, tends le bras, recule."),
             ("Note_S1_Camp_2_Rechaud", "Page arrachée",
                 "Quelqu'un a gravé un signe sur le mur de briques, au sud du camp. Un cercle ouvert, deux traits. "
                 + "Ce n'est pas moi.\n\n"
@@ -83,6 +85,11 @@ namespace Harmont.Editor
         static readonly Vector3 PaperSize = new(0.21f, 0.004f, 0.297f);
         static readonly Vector3 PaperReach = new(0.4f, 0.14f, 0.45f);     // collider plus large que la feuille, pour la viser
 
+        // Carnet : couverture de toile, pages un peu en retrait.
+        static readonly Vector3 LogSize = new(0.17f, 0.035f, 0.24f);
+        static readonly Vector3 LogReach = new(0.3f, 0.1f, 0.35f);
+        const float LogYaw = 25f;
+
         // Étape « campement » : couvre la tente, le réchaud, le feu et le mur gravé, sans déborder derrière ce mur.
         static readonly Vector3 QuestZoneCenter = new(-17f, 0.9f, 22f);
         const float QuestZoneRadius = 7.4f;
@@ -92,10 +99,11 @@ namespace Harmont.Editor
         const int SymbolTextureSize = 256;
 
         /// <summary>
-        /// Pose le campement sous <paramref name="parent"/> ; <paramref name="wallZ"/> est la face du mur gravé.
+        /// Pose le campement sous <paramref name="parent"/> ; <paramref name="wallZ"/> est la face du mur gravé,
+        /// <paramref name="logPosition"/> le centre au sol de l'anomalie qui garde le carnet.
         /// Renvoie les trois notes posées ; null, erreur signalée, s'il manque un prérequis.
         /// </summary>
-        public static List<Transform> Build(Transform parent, int layer, float wallZ)
+        public static List<Transform> Build(Transform parent, int layer, float wallZ, Vector3 logPosition)
         {
             int interactable = LayerMask.NameToLayer(InteractableLayer);
             var retroLit = Shader.Find(RetroLitShader);
@@ -145,12 +153,15 @@ namespace Harmont.Editor
             }
             QuestData contract = MainQuestBuilder.SaveAct1();
             if (contract == null) return null; // erreur déjà signalée
+            ItemData log = MainQuestBuilder.LoadLog();
+            if (log == null) return null;
+            BuildLog(camp, interactable, canvas, paper, log, logPosition);
             BuildQuestTriggers(contract, result[0].gameObject);
             return result;
         }
 
-        /// <summary>Quête principale : arrivée au campement, puis lecture du carnet laissé dans la tente.</summary>
-        static void BuildQuestTriggers(QuestData contract, GameObject notebook)
+        /// <summary>Quête principale : arrivée au campement, lecture de l'indice laissé dans la tente, puis carnet en poche.</summary>
+        static void BuildQuestTriggers(QuestData contract, GameObject clue)
         {
             var zone = new GameObject("QuestZone_Camp") { layer = IgnoreRaycastLayer };
             zone.transform.position = QuestZoneCenter;
@@ -158,7 +169,9 @@ namespace Harmont.Editor
             area.isTrigger = true;
             area.radius = QuestZoneRadius;
             zone.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Reach, MainQuestBuilder.CampTarget);
-            notebook.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Interact, MainQuestBuilder.NotebookTarget);
+            clue.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Interact, MainQuestBuilder.ClueTarget);
+            // Pas sur le carnet, détruit au ramassage.
+            new GameObject("QuestCollect_KowalskiLog").AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Collect);
         }
 
         static Vector3 OnGround(Vector2 offset) => new(offset.x, 0f, offset.y);
@@ -181,6 +194,28 @@ namespace Harmont.Editor
             so.FindProperty("note").objectReferenceValue = data;
             so.ApplyModifiedPropertiesWithoutUndo();
             return root.transform;
+        }
+
+        /// <summary>Carnet à ramasser, posé à plat.</summary>
+        static void BuildLog(Transform parent, int layer, Material cover, Material paper, ItemData log, Vector3 position)
+        {
+            var root = new GameObject("WorldItem_KowalskiLog") { layer = layer };
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, LogYaw, 0f));
+            var box = root.AddComponent<BoxCollider>();
+            box.center = Vector3.up * (LogReach.y * 0.5f);
+            box.size = LogReach;
+            const float board = 0.005f;
+            Part("Cover_Bottom", root.transform, layer, PrimitiveType.Cube, cover, Vector3.up * (board * 0.5f),
+                new Vector3(LogSize.x, board, LogSize.z));
+            Part("Pages", root.transform, layer, PrimitiveType.Cube, paper, Vector3.up * (LogSize.y * 0.5f),
+                new Vector3(LogSize.x - 0.012f, LogSize.y - board * 2f, LogSize.z - 0.012f));
+            Part("Cover_Top", root.transform, layer, PrimitiveType.Cube, cover, Vector3.up * (LogSize.y - board * 0.5f),
+                new Vector3(LogSize.x, board, LogSize.z));
+
+            var so = new SerializedObject(root.AddComponent<WorldItem>());
+            so.FindProperty("item").objectReferenceValue = log;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static Transform BuildTent(Transform parent, int layer, Material canvas, Material wood)

@@ -20,12 +20,14 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Quête principale Q_Main_Act1 dans Hub_BarBorscht (Build Hub) : prise par l'option « Contrat » du Receleur, avec ou
-    /// sans avance, puis payée 300 en tout au retour à sa table. Les étapes de la décharge sont franchies par code.
+    /// sans avance, puis payée 300 en tout quand le carnet est rendu à sa table, ce qui pose le drapeau Act2Unlocked. Les étapes de la décharge sont franchies par code.
     /// </summary>
     public sealed class ContractQuestPlayModeTests
     {
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
         const string QuestPath = "Assets/_Project/ScriptableObjects/Quests/Q_Main_Act1.asset";
+        const string LogPath = "Assets/_Project/ScriptableObjects/Items/Item_KowalskiLog.asset";
+        const string Act2Flag = "Act2Unlocked";
         const int Reward = 300;
         const float AdvanceMoral = -3f;
 
@@ -107,7 +109,11 @@ namespace Harmont.Tests
         IEnumerator ReturnAndReport()
         {
             Assert.IsTrue(QuestManager.TryAdvance(_quest, "campement"));
+            Assert.IsTrue(QuestManager.TryAdvance(_quest, "indice"));
             Assert.IsTrue(QuestManager.TryAdvance(_quest, "carnet"));
+            var log = AssetDatabase.LoadAssetAtPath<ItemData>(LogPath);
+            var inventory = _player.GetComponent<InventoryManager>();
+            Assert.IsTrue(inventory.TryAdd(log, 1));
             yield return new WaitForSeconds(0.2f);
             AssertStep("retour"); // le joueur est resté à l'entrée
 
@@ -119,8 +125,12 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(0.2f);
             Assert.IsTrue(QuestManager.IsAwaitingEnding(_quest), "Revenir à la table doit franchir l'étape « retour ».");
 
-            yield return Talk("Dial_Fence_Return", "Contrat", "Campement vide. Dans son carnet, quelque chose approchait.");
+            yield return Talk("Dial_Fence_Return", "Contrat", "Plus tard.", "Rien. Je repars.");
+            Assert.IsFalse(DialogueFlags.IsSet(Act2Flag), "L'acte 2 attend que le carnet soit rendu.");
+            yield return Talk("Dial_Fence_Return", "Contrat", "Campement vide. Voilà son carnet.");
             Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(_quest));
+            Assert.IsTrue(DialogueFlags.IsSet(Act2Flag), "Rendre le carnet ouvre l'acte 2.");
+            Assert.AreEqual(0, inventory.Count(log), "Le carnet est remis au Receleur.");
             yield return Talk("Dial_Fence_Done", "Contrat", "Je repasserai.");
         }
 

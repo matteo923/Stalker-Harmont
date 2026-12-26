@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Linq;
+using Harmont.Anomalies;
 using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
@@ -19,7 +20,8 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Campement abandonné de S1_IndustrialDump (Build Sector 1) : les trois notes se visent au réticule, se lisent en
-    /// entier dans le panneau et se retrouvent dans l'onglet Notes du PDA ; le réchaud n'éclaire pas.
+    /// entier dans le panneau et se retrouvent dans l'onglet Notes du PDA ; le réchaud n'éclaire pas. L'indice de la tente mène au carnet,
+    /// au centre d'une gravité, que l'on prend sans dommage si l'on ressort pendant la grâce.
     /// </summary>
     public sealed class Sector1CampPlayModeTests
     {
@@ -102,7 +104,7 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator MainQuest_AdvancesAtCamp_ThenWhenNotebookIsRead()
+        public IEnumerator MainQuest_AdvancesAtCamp_ThenClue_ThenLogTakenUnhurt()
         {
             var quest = UnityEditor.AssetDatabase.LoadAssetAtPath<QuestData>(QuestPath);
             Assert.IsNotNull(quest, "Q_Main_Act1 absente.");
@@ -113,14 +115,37 @@ namespace Harmont.Tests
             Assert.AreEqual("campement", QuestManager.GetCurrentStep(quest).id, "L'arrivée de la décharge est hors du campement.");
 
             player.GetComponent<PlayerCameraController>().enabled = false;
-            ReadableNote notebook = GameObject.Find(NotePrefix + "1_Tente").GetComponent<ReadableNote>();
-            yield return StandAndAim(player, Stands[0], notebook);
-            Assert.AreEqual("carnet", QuestManager.GetCurrentStep(quest).id, "Atteindre le campement doit franchir l'étape.");
+            ReadableNote clue = GameObject.Find(NotePrefix + "1_Tente").GetComponent<ReadableNote>();
+            yield return StandAndAim(player, Stands[0], clue);
+            Assert.AreEqual("indice", QuestManager.GetCurrentStep(quest).id, "Atteindre le campement doit franchir l'étape.");
 
-            Assert.AreSame(notebook, player.GetComponent<PlayerInteractor>().Current);
+            Assert.AreSame(clue, player.GetComponent<PlayerInteractor>().Current);
             yield return Press(Key.F);
-            Assert.AreEqual("retour", QuestManager.GetCurrentStep(quest).id, "Lire le carnet doit franchir l'étape.");
+            Assert.AreEqual("carnet", QuestManager.GetCurrentStep(quest).id, "Lire l'indice doit franchir l'étape.");
             yield return Press(Key.Escape);
+
+            var log = GameObject.Find("WorldItem_KowalskiLog").GetComponent<WorldItem>();
+            GravityAnomaly guard = Object.FindObjectsByType<GravityAnomaly>()
+                .OrderBy(g => Vector3.Distance(g.transform.position, log.transform.position)).First();
+            Assert.Less(Vector3.Distance(guard.transform.position, log.transform.position), 0.1f, "Le carnet est au centre de l'anomalie.");
+            ItemData item = log.Item;
+            var interactor = player.GetComponent<PlayerInteractor>();
+            Vector3 side = Vector3.ProjectOnPlane(Stands[0] - log.transform.position, Vector3.up).normalized;
+
+            yield return StandAndAim(player, log.transform.position + side * 2.4f, log);
+            Assert.IsNull(interactor.Current, "Le carnet ne se prend pas à distance sûre.");
+            float health = player.Current;
+            // Visée réglée d'abord, anomalie coupée : seul le geste compte pour la grâce.
+            guard.enabled = false;
+            yield return StandAndAim(player, log.transform.position + side * 1.3f, log);
+            Assert.AreSame(log, interactor.Current);
+            guard.enabled = true;
+            yield return Press(Key.F);
+            Teleport(player, guard.transform.position + side * 2.4f, -side);
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(1, player.GetComponent<InventoryManager>().Count(item));
+            Assert.AreEqual("retour", QuestManager.GetCurrentStep(quest).id, "Prendre le carnet doit franchir l'étape.");
+            Assert.AreEqual(health, player.Current, 0.001f, "Ressortir pendant la grâce évite les dégâts.");
         }
 
         [UnityTest]
@@ -133,15 +158,10 @@ namespace Harmont.Tests
             yield break;
         }
 
-        static IEnumerator StandAndAim(PlayerHealth player, Vector3 stand, ReadableNote note)
+        static IEnumerator StandAndAim(PlayerHealth player, Vector3 stand, Component aimed)
         {
-            Vector3 center = note.GetComponent<Collider>().bounds.center;
-            var controller = player.GetComponent<CharacterController>();
-            controller.enabled = false;
-            player.transform.SetPositionAndRotation(stand,
-                Quaternion.LookRotation(Vector3.ProjectOnPlane(center - stand, Vector3.up)));
-            controller.enabled = true;
-            Physics.SyncTransforms();
+            Vector3 center = aimed.GetComponent<Collider>().bounds.center;
+            Teleport(player, stand, center - stand);
             Transform target = player.transform.Find("CameraTarget");
             Camera camera = Camera.main;
             for (int i = 0; i < 40; i++)
@@ -149,6 +169,15 @@ namespace Harmont.Tests
                 target.rotation = Quaternion.LookRotation(center - camera.transform.position);
                 yield return null;
             }
+        }
+
+        static void Teleport(PlayerHealth player, Vector3 position, Vector3 facing)
+        {
+            var controller = player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            player.transform.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, Vector3.up)));
+            controller.enabled = true;
+            Physics.SyncTransforms();
         }
 
         IEnumerator Press(Key key)

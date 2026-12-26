@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Harmont.Dialogue;
+using Harmont.Quests;
 using Unity.Scripting.LifecycleManagement;
 
 namespace Harmont.Editor
@@ -12,7 +14,15 @@ namespace Harmont.Editor
     {
         public const string BarmanPath = QuestBuilderUtil.DialogueFolder + "/Dial_Barman.asset";
         public const string FencePath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence.asset";
+        public const string FenceInProgressPath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence_InProgress.asset";
+        public const string FenceReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence_Return.asset";
+        public const string FenceDonePath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence_Done.asset";
         public const string TomasPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas.asset";
+
+        /// <summary>Posé quand le Receleur a versé une avance : il ne doit plus que le reste.</summary>
+        public const string AdvanceFlag = "main_act1_avance";
+        const float AdvanceMoral = -3f;
+        const string NotebookReport = "Vivant quand il est parti. Son carnet parle de la gare.";
 
         /// <summary>Accueil, nouvelles de la Zone et rumeur sur les Visiteurs ; chaque sujet ramène au comptoir.</summary>
         public static DialogueData SaveBarman() => QuestBuilderUtil.SaveDialogue(BarmanPath, dialogue =>
@@ -60,31 +70,80 @@ namespace Harmont.Editor
         };
 
         /// <summary>
-        /// Présentation et deux services : « Commercer » ouvre sa boutique, « Contrat » a une réponse provisoire
-        /// en attendant les contrats (Sprint 17).
+        /// Dialogues du Receleur selon l'état de <paramref name="contract"/>, la quête principale : offre, contrat en cours,
+        /// retour, puis rien de neuf. Présentation et « Commercer » (sa boutique) restent offerts dans tous.
+        /// Null si un dialogue est invalide (erreur déjà signalée).
         /// </summary>
-        public static DialogueData SaveFence() => QuestBuilderUtil.SaveDialogue(FencePath, dialogue =>
+        public static DialogueOption[] SaveFence(QuestData contract)
         {
-            dialogue.speakerName = "Le Receleur";
-            dialogue.lines = new[]
-            {
-                QuestBuilderUtil.Line("accueil", "Doucement. On ne surprend pas un homme à sa table. Tu veux quoi ?", FenceTopics()),
-                QuestBuilderUtil.Line("table", "Autre chose ?", FenceTopics()),
+            DialogueData offer = SaveFenceDialogue(FencePath, "Doucement. On ne surprend pas un homme à sa table. Tu veux quoi ?",
+                QuestBuilderUtil.Line("contrat", $"Kowalski. Parti camper à la décharge, jamais revenu. Retrouve-le. {MainQuestBuilder.Reward} au retour.",
+                    QuestBuilderUtil.Choice("J'accepte.", "accord", QuestBuilderUtil.StartQuest(contract)),
+                    QuestBuilderUtil.Choice("Je veux une avance.", "avance"),
+                    QuestBuilderUtil.Choice("Pas maintenant.", "table")),
+                QuestBuilderUtil.Line("avance", $"Un homme a disparu, et toi, tu comptes. {MainQuestBuilder.Advance} maintenant, le reste au retour. Je m'en souviendrai.",
+                    QuestBuilderUtil.Choice($"Donne les {MainQuestBuilder.Advance}.", "accord_avance",
+                        QuestBuilderUtil.Moral(AdvanceMoral, "Contract: bargained for an advance"),
+                        QuestBuilderUtil.SetFlag(AdvanceFlag),
+                        QuestBuilderUtil.GiveMoney(MainQuestBuilder.Advance),
+                        QuestBuilderUtil.StartQuest(contract)),
+                    QuestBuilderUtil.Choice("Garde ton argent. J'accepte.", "accord", QuestBuilderUtil.StartQuest(contract)),
+                    QuestBuilderUtil.Choice("Laisse-moi réfléchir.", "table")),
+                QuestBuilderUtil.Line("accord", "Bien. Cherche son campement. Il notait tout dans un carnet : lis-le, et reviens me dire."),
+                QuestBuilderUtil.Line("accord_avance", "Compte-les dehors. Cherche son campement et lis son carnet. Et ne disparais pas, toi aussi."));
 
-                QuestBuilderUtil.Line("presentation", "Celui qui achète ce que les autres n'osent pas garder. Pas de nom. Ici, on dit le Receleur.",
-                    QuestBuilderUtil.Choice("D'où vient ta marchandise ?", "provenance"),
-                    QuestBuilderUtil.Choice("Autre chose.", "table")),
-                QuestBuilderUtil.Line("provenance", "De gens qui n'en ont plus besoin. Ne pose pas la question deux fois.",
+            DialogueData inProgress = SaveFenceDialogue(FenceInProgressPath, "Déjà là ? Je ne te paie pas pour boire.",
+                QuestBuilderUtil.Line("contrat", "Kowalski, à la décharge. Trouve son campement, lis son carnet. Ensuite, on parle d'argent.",
                     QuestBuilderUtil.Choice("Autre chose.", "table"),
-                    QuestBuilderUtil.Choice("Compris. Je repars.", "depart")),
+                    QuestBuilderUtil.Choice("J'y vais.", "depart")));
 
+            DialogueData back = SaveFenceDialogue(FenceReturnPath, "Tu as de la boue de la décharge sur les bottes. Alors ?",
+                QuestBuilderUtil.Line("contrat", "Parle bas. Kowalski ?",
+                    QuestBuilderUtil.Choice(NotebookReport, "paye", QuestBuilderUtil.ResolveQuest(contract, MainQuestBuilder.FullPayEnding))
+                        .When(QuestBuilderUtil.FlagIs(AdvanceFlag, false)),
+                    QuestBuilderUtil.Choice(NotebookReport, "solde", QuestBuilderUtil.ResolveQuest(contract, MainQuestBuilder.BalanceEnding))
+                        .When(QuestBuilderUtil.FlagIs(AdvanceFlag, true)),
+                    QuestBuilderUtil.Choice("Plus tard.", "table")),
+                QuestBuilderUtil.Line("paye", $"La gare... L'imbécile. {MainQuestBuilder.Reward}, comme convenu. Garde ça pour toi."),
+                QuestBuilderUtil.Line("solde",
+                    $"La gare... L'imbécile. {MainQuestBuilder.Reward - MainQuestBuilder.Advance}, le reste de ton dû. Garde ça pour toi."));
+
+            DialogueData done = SaveFenceDialogue(FenceDonePath, "Encore toi. Assieds-toi, ou achète.",
                 QuestBuilderUtil.Line("contrat", "Rien pour toi aujourd'hui. Reste en vie, j'aurai bientôt du travail.",
                     QuestBuilderUtil.Choice("Autre chose.", "table"),
-                    QuestBuilderUtil.Choice("Je repasserai.", "depart")),
+                    QuestBuilderUtil.Choice("Je repasserai.", "depart")));
 
-                QuestBuilderUtil.Line("depart", "Tu ne m'as pas vu."),
+            if (offer == null || inProgress == null || back == null || done == null) return null;
+            return new[]
+            {
+                QuestBuilderUtil.Option(offer, 1, QuestBuilderUtil.QuestIs(contract, DialogueQuestState.NotStarted)),
+                QuestBuilderUtil.Option(inProgress, 1, QuestBuilderUtil.QuestIs(contract, DialogueQuestState.InProgress)),
+                QuestBuilderUtil.Option(back, 1, QuestBuilderUtil.QuestIs(contract, DialogueQuestState.AwaitingEnding)),
+                QuestBuilderUtil.Option(done, 0), // sans condition : sa boutique reste toujours accessible
             };
-        });
+        }
+
+        /// <summary>Accueil, présentation et sujets communs, plus les répliques de l'option « Contrat » (la première : « contrat »).</summary>
+        static DialogueData SaveFenceDialogue(string path, string greeting, params DialogueLine[] contractLines) =>
+            QuestBuilderUtil.SaveDialogue(path, dialogue =>
+            {
+                dialogue.speakerName = "Le Receleur";
+                var lines = new List<DialogueLine>
+                {
+                    QuestBuilderUtil.Line("accueil", greeting, FenceTopics()),
+                    QuestBuilderUtil.Line("table", "Autre chose ?", FenceTopics()),
+
+                    QuestBuilderUtil.Line("presentation", "Celui qui achète ce que les autres n'osent pas garder. Pas de nom. Ici, on dit le Receleur.",
+                        QuestBuilderUtil.Choice("D'où vient ta marchandise ?", "provenance"),
+                        QuestBuilderUtil.Choice("Autre chose.", "table")),
+                    QuestBuilderUtil.Line("provenance", "De gens qui n'en ont plus besoin. Ne pose pas la question deux fois.",
+                        QuestBuilderUtil.Choice("Autre chose.", "table"),
+                        QuestBuilderUtil.Choice("Compris. Je repars.", "depart")),
+                };
+                lines.AddRange(contractLines);
+                lines.Add(QuestBuilderUtil.Line("depart", "Tu ne m'as pas vu."));
+                dialogue.lines = lines.ToArray();
+            });
 
         static DialogueChoice[] FenceTopics() => new[]
         {

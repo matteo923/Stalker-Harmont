@@ -811,6 +811,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Save.SaveManager
   items: {fileID: 11400000, guid: 9698cdda0cf641544aa2b551e6baa1de, type: 2}
   quests:
+  - {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
   - {fileID: 11400000, guid: ae49e978fcdf06c4bbfb51a7e755efd1, type: 2}
   notes:
   - {fileID: 11400000, guid: 555d0e77981d8f44cb70def8c058ba12, type: 2}

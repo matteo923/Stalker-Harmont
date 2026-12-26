@@ -97,6 +97,10 @@ namespace Harmont.Editor
         public static QuestEnding Ending(string id, string text, float moralDelta, string moralReason, params QuestItemReward[] items) =>
             new QuestEnding { id = id, text = text, moralDelta = moralDelta, moralReason = moralReason, items = items };
 
+        /// <summary>Choix final payé <paramref name="money"/>, sans effet sur la morale.</summary>
+        public static QuestEnding PaidEnding(string id, string text, int money) =>
+            new QuestEnding { id = id, text = text, money = money };
+
         public static QuestItemReward Reward(ItemData item, int amount = 1) => new QuestItemReward { item = item, amount = amount };
 
         // Répliques, choix, conditions et effets.
@@ -108,6 +112,17 @@ namespace Harmont.Editor
         public static DialogueChoice Choice(string text, string nextLineId, params DialogueEffect[] effects) =>
             new DialogueChoice { text = text, nextLineId = nextLineId, effects = effects };
 
+        /// <summary>Le même choix, masqué tant que toutes les conditions ne sont pas remplies.</summary>
+        public static DialogueChoice When(this DialogueChoice choice, params DialogueCondition[] conditions)
+        {
+            choice.conditions = conditions;
+            return choice;
+        }
+
+        /// <summary>Drapeau posé, ou pas encore posé si <paramref name="isSet"/> est faux.</summary>
+        public static DialogueCondition FlagIs(string flag, bool isSet) =>
+            new DialogueCondition { type = DialogueConditionType.Flag, flag = flag, negate = !isSet };
+
         public static DialogueCondition QuestIs(QuestData quest, DialogueQuestState state) =>
             new DialogueCondition { type = DialogueConditionType.QuestState, quest = quest, questState = state };
 
@@ -116,6 +131,13 @@ namespace Harmont.Editor
 
         public static DialogueEffect ResolveQuest(QuestData quest, string endingId) =>
             new DialogueEffect { type = DialogueEffectType.ResolveQuest, quest = quest, questEndingId = endingId };
+
+        public static DialogueEffect Moral(float delta, string reason) =>
+            new DialogueEffect { type = DialogueEffectType.Moral, moralDelta = delta, moralReason = reason };
+
+        public static DialogueEffect SetFlag(string flag) => new DialogueEffect { type = DialogueEffectType.SetFlag, flag = flag };
+
+        public static DialogueEffect GiveMoney(int money) => new DialogueEffect { type = DialogueEffectType.GiveMoney, money = money };
 
         /// <summary>Ouvre la boutique (ShopManager) du PNJ ; le choix doit finir le dialogue.</summary>
         public static DialogueEffect OpenShop() => new DialogueEffect { type = DialogueEffectType.OpenShop };

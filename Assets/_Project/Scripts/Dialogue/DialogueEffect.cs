@@ -7,9 +7,9 @@ using UnityEngine;
 
 namespace Harmont.Dialogue
 {
-    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag, StartQuest, ResolveQuest, OpenShop }
+    public enum DialogueEffectType { Moral, GiveItem, RemoveItem, SetFlag, StartQuest, ResolveQuest, OpenShop, GiveMoney }
 
-    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé, quête démarrée ou résolue, boutique du PNJ ouverte.</summary>
+    /// <summary>Effet d'un choix de dialogue : morale, objet donné au joueur ou retiré, drapeau posé, quête démarrée ou résolue, boutique du PNJ ouverte, argent versé au joueur.</summary>
     [Serializable]
     public sealed class DialogueEffect
     {
@@ -28,6 +28,8 @@ namespace Harmont.Dialogue
         public QuestData quest;
         [Tooltip("ResolveQuest : id du choix final. Sa morale et ses récompenses viennent de la quête : ne pas les répéter ici.")]
         public string questEndingId;
+        [Min(0), Tooltip("GiveMoney : argent versé au joueur.")]
+        public int money;
 
         int Amount => Mathf.Max(1, amount);
 
@@ -86,6 +88,12 @@ namespace Harmont.Dialogue
                     if (moral != null) moral.ModifyMoral(effect.moralDelta, effect.moralReason);
                     else Debug.LogWarning("[DialogueEffect] Aucun MoralManager : effet de morale ignoré.");
                 }
+                else if (effect.type == DialogueEffectType.GiveMoney)
+                {
+                    // Le portefeuille est sur le joueur, avec son inventaire.
+                    if (inventory != null && inventory.TryGetComponent(out PlayerWallet wallet)) wallet.Add(effect.money);
+                    else Debug.LogWarning($"[DialogueEffect] Aucun portefeuille : argent ignoré ({effect.money}).");
+                }
             }
             // En dernier : les abonnés à QuestStarted voient les objets et les drapeaux du choix.
             foreach (DialogueEffect effect in effects)
@@ -125,6 +133,7 @@ namespace Harmont.Dialogue
         public string FindProblem() => type switch
         {
             DialogueEffectType.GiveItem or DialogueEffectType.RemoveItem when item == null => "effet sans objet",
+            DialogueEffectType.GiveMoney when money <= 0 => "effet sans argent",
             DialogueEffectType.SetFlag when string.IsNullOrEmpty(flag) => "effet sans drapeau",
             DialogueEffectType.StartQuest or DialogueEffectType.ResolveQuest when quest == null => "effet sans quête",
             DialogueEffectType.StartQuest when quest.FindProblems().Count > 0 => $"quête '{quest.name}' invalide",

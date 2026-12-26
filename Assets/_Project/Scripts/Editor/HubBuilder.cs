@@ -3,6 +3,7 @@ using Harmont.Core;
 using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Morale;
+using Harmont.Quests;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
@@ -27,7 +28,8 @@ namespace Harmont.Editor
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
     /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
-    /// Dial_Barman), le Receleur à sa table (Dial_Fence, ShopManager sur Shop_Fence), Tomas à la sienne
+    /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
+    /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
     /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
     /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
@@ -57,6 +59,8 @@ namespace Harmont.Editor
         const string FenceName = "Receleur";
         const string FenceModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Receleur.fbx";
         const int FenceTable = 3;               // au fond de la salle, loin de la porte
+        const int IgnoreRaycastLayer = 2;
+        const float FenceZoneRadius = 2.5f;     // portée d'interaction ; l'entrée, à 3 m, reste dehors
         const string TomasName = "Tomas";
         const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
         const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
@@ -171,10 +175,14 @@ namespace Harmont.Editor
             if (!BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
                     BarDialoguesBuilder.SaveBarman())) return;
             ShopData fenceShop = ShopsBuilder.LoadOrCreateFence();
-            if (fenceShop == null) return; // erreur déjà signalée
+            QuestData contract = MainQuestBuilder.SaveAct1();
+            DialogueOption[] fenceDialogues = contract != null ? BarDialoguesBuilder.SaveFence(contract) : null;
+            if (fenceShop == null || fenceDialogues == null) return; // erreur déjà signalée
             GameObject fence = BuildPatron(FenceName, FenceModelPath, spawns.Find(s => s.name == TableSpawnName(FenceTable)),
-                BarDialoguesBuilder.SaveFence());
+                fenceDialogues[0].dialogue);
             if (!fence) return;
+            fence.GetComponent<DialogueNPC>().Setup(fenceDialogues);
+            BuildContractTriggers(fence, contract);
             fence.AddComponent<ShopManager>().Initialize(fenceShop);
             if (!BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
                     BarDialoguesBuilder.SaveTomas())) return;
@@ -553,6 +561,19 @@ namespace Harmont.Editor
 
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
             return root;
+        }
+
+        /// <summary>Étapes de la quête principale au bar : dialogue conclu avec le Receleur, puis retour à sa table.</summary>
+        static void BuildContractTriggers(GameObject fence, QuestData contract)
+        {
+            fence.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Talk, MainQuestBuilder.FenceTarget);
+
+            var zone = new GameObject("QuestZone_Fence") { layer = IgnoreRaycastLayer };
+            zone.transform.position = fence.transform.position + Vector3.up * (BodyHeight * 0.5f);
+            var table = zone.AddComponent<SphereCollider>();
+            table.isTrigger = true;
+            table.radius = FenceZoneRadius;
+            zone.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Reach, MainQuestBuilder.FenceTableTarget);
         }
 
         /// <summary>Client1 à Client3, chacun avec un dialogue par état moral (BarPatronNPC).</summary>

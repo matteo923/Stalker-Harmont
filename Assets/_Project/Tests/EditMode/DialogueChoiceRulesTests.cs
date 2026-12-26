@@ -103,6 +103,18 @@ namespace Harmont.Tests
         }
 
         [Test]
+        public void GiveMoney_PaidToPlayerWallet_AmountRequired()
+        {
+            var wallet = inventory.gameObject.AddComponent<PlayerWallet>();
+            var pay = new DialogueEffect { type = DialogueEffectType.GiveMoney, money = 100 };
+
+            Assert.IsNull(pay.FindProblem());
+            Assert.IsTrue(DialogueEffect.TryApplyAll(new[] { pay }, moral, inventory));
+            Assert.AreEqual(100, wallet.Balance);
+            Assert.IsNotNull(new DialogueEffect { type = DialogueEffectType.GiveMoney }.FindProblem());
+        }
+
+        [Test]
         public void Effects_AllApplied()
         {
             inventory.TryAdd(can, 2); // plein : la conserve retirée libère la place de la trousse

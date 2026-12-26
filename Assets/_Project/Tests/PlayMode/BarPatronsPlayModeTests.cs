@@ -237,6 +237,9 @@ namespace Harmont.Tests
                 Assert.IsTrue(CanEnd(dialogue, line), $"Réplique « {line.id} » sans issue.");
                 for (int i = 0; i < Mathf.Max(1, line.choices.Length); i++)
                 {
+                    // Un choix déjà pris a pu démarrer une quête, qui change le dialogue du PNJ.
+                    QuestManager.Clear();
+                    DialogueFlags.Clear();
                     npc.Interact(player);
                     Assert.IsTrue(manager.IsOpen, "Dialogue refusé.");
                     yield return null;

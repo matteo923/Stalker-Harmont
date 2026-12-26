@@ -34,6 +34,7 @@ MonoBehaviour:
         flag: 
         quest: {fileID: 0}
         questEndingId: 
+        money: 0
       repeatEffects: 0
     - text: Contrat
       nextLineId: contrat
@@ -65,6 +66,7 @@ MonoBehaviour:
         flag: 
         quest: {fileID: 0}
         questEndingId: 
+        money: 0
       repeatEffects: 0
     - text: Contrat
       nextLineId: contrat
@@ -103,18 +105,101 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: contrat
-    text: "Rien pour toi aujourd'hui. Reste en vie, j'aurai bient\xF4t du travail."
+    text: "Kowalski. Parti camper \xE0 la d\xE9charge, jamais revenu. Retrouve-le. 300 au retour."
     choices:
-    - text: Autre chose.
+    - text: J'accepte.
+      nextLineId: accord
+      conditions: []
+      effects:
+      - type: 4
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
+        questEndingId: 
+        money: 0
+      repeatEffects: 0
+    - text: Je veux une avance.
+      nextLineId: avance
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Pas maintenant.
       nextLineId: table
       conditions: []
       effects: []
       repeatEffects: 0
-    - text: Je repasserai.
-      nextLineId: depart
+  - id: avance
+    text: Un homme a disparu, et toi, tu comptes. 100 maintenant, le reste au retour. Je m'en souviendrai.
+    choices:
+    - text: Donne les 100.
+      nextLineId: accord_avance
+      conditions: []
+      effects:
+      - type: 0
+        moralDelta: -3
+        moralReason: 'Contract: bargained for an advance'
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: main_act1_avance
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 7
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 100
+      - type: 4
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
+        questEndingId: 
+        money: 0
+      repeatEffects: 0
+    - text: Garde ton argent. J'accepte.
+      nextLineId: accord
+      conditions: []
+      effects:
+      - type: 4
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
+        questEndingId: 
+        money: 0
+      repeatEffects: 0
+    - text: "Laisse-moi r\xE9fl\xE9chir."
+      nextLineId: table
       conditions: []
       effects: []
       repeatEffects: 0
+  - id: accord
+    text: 'Bien. Cherche son campement. Il notait tout dans un carnet : lis-le, et reviens me dire.'
+    choices: []
+  - id: accord_avance
+    text: Compte-les dehors. Cherche son campement et lis son carnet. Et ne disparais pas, toi aussi.
+    choices: []
   - id: depart
     text: Tu ne m'as pas vu.
     choices: []

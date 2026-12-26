@@ -102,6 +102,8 @@ namespace Harmont.Editor
         const string EnclosureSurface = "CorrugatedSheet";
         const string BarrierSurface = "Brick";
         const int SurfaceSeed = 6;
+        /// <summary>Budget de triangles des sols et murs du champ, tous ensemble.</summary>
+        public const int MaxSurfaceTriangles = 3000;
         const string NightProfilePath = "Assets/_Project/Settings/Volume_Harmont_Night.asset";
         const string FogProfilePath = "Assets/_Project/Settings/Volume_Harmont_FieldFog.asset";
         // Brouillard plus léger que celui de la rue (0,05) : filaments, flaques et distorsions restent lisibles.
@@ -183,6 +185,7 @@ namespace Harmont.Editor
             var environment = new GameObject("Environment") { layer = environmentLayer };
             BuildGround(environment.transform, environmentLayer);
             BuildBarriers(environment.transform, environmentLayer);
+            if (!CheckSurfaceTriangles(environment.transform)) return;
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.position = PlayerSpawn;
@@ -227,6 +230,21 @@ namespace Harmont.Editor
             CreateWall("Wall_South", walls, layer, sheet, new Vector3(0f, y, -half), new Vector3(outer, WallHeight, WallThickness));
             CreateWall("Wall_East", walls, layer, sheet, new Vector3(half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
             CreateWall("Wall_West", walls, layer, sheet, new Vector3(-half, y, 0f), new Vector3(WallThickness, WallHeight, FieldSize));
+        }
+
+        /// <summary>Refuse un découpage trop fin (_MaxCellSize) ; à appeler avant l'habillage : l'environnement n'a que sols et murs.</summary>
+        static bool CheckSurfaceTriangles(Transform environment)
+        {
+            int triangles = 0;
+            foreach (MeshFilter filter in environment.GetComponentsInChildren<MeshFilter>())
+                triangles += (int)filter.sharedMesh.GetIndexCount(0) / 3;
+            if (triangles <= MaxSurfaceTriangles)
+            {
+                Debug.Log($"[Harmont] Build Field : {triangles} triangles pour les sols et murs (maximum {MaxSurfaceTriangles}).");
+                return true;
+            }
+            Debug.LogError($"[Harmont] Build Field : {triangles} triangles pour les sols et murs, maximum {MaxSurfaceTriangles} (augmenter _MaxCellSize).");
+            return false;
         }
 
         static void CreateWall(string name, Transform parent, int layer, Material material, Vector3 position, Vector3 size)

@@ -17,8 +17,9 @@ Shader "Harmont/RetroLit"
         _SnapResolution ("Accrochage des sommets (lignes écran, 0 = désactivé)", Float) = 0
         _AffineAmount ("Texture affine", Range(0, 1)) = 0.3
         [ToggleUI] _UseVertexColor ("Couleur de sommet", Float) = 0
-        // Lu par SurfaceMeshFactory à la création des sols et murs, jamais par le shader.
+        // Lus par SurfaceMeshFactory à la création des sols et murs, jamais par le shader.
         _TexelsPerMeter ("Pixels par mètre des sols et murs (relancer le builder)", Float) = 128
+        _MaxCellSize ("Cellule maximale des sols et murs, en mètres (relancer le builder)", Float) = 2
     }
 
     SubShader

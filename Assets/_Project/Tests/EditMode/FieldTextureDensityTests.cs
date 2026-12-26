@@ -10,7 +10,8 @@ namespace Harmont.Tests
     /// <summary>
     /// Mesure dans les scènes générées (AnomalyField, Dev_TextureLab) la densité de texture de chaque sol et mur, sur
     /// chaque triangle et dans les deux directions de la texture : à ±5 % de la cible du matériau. Vérifie aussi que
-    /// chaque collider a la taille de son maillage, et que SurfaceMeshFactory décale les UV de pixels entiers, à graine fixe.
+    /// chaque collider a la taille de son maillage, que les cellules ne dépassent pas _MaxCellSize (2 m), que les sols et
+    /// murs du champ tiennent dans leur budget de triangles, et que SurfaceMeshFactory décale les UV de pixels entiers, à graine fixe.
     /// </summary>
     public class FieldTextureDensityTests
     {
@@ -31,11 +32,16 @@ namespace Harmont.Tests
             {
                 List<MeshRenderer> surfaces = FindSurfaces(scene);
                 Assert.AreEqual(expectedCount, surfaces.Count, $"Sols et murs trouvés dans {scenePath}.");
+                int triangles = 0;
                 foreach (MeshRenderer surface in surfaces)
                 {
                     CheckDensity(surface);
                     CheckCollider(surface);
+                    CheckCells(surface);
+                    triangles += (int)surface.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3;
                 }
+                if (scenePath == FieldPath)
+                    Assert.LessOrEqual(triangles, AnomalyFieldBuilder.MaxSurfaceTriangles, "Triangles des sols et murs du champ.");
             }
             finally
             {
@@ -127,6 +133,21 @@ namespace Harmont.Tests
             Bounds mesh = surface.GetComponent<MeshFilter>().sharedMesh.bounds;
             Assert.That(Vector3.Distance(mesh.size, box.size), Is.LessThan(1e-3f), $"{surface.name} : taille du collider.");
             Assert.That(Vector3.Distance(mesh.center, box.center), Is.LessThan(1e-3f), $"{surface.name} : centre du collider.");
+        }
+
+        /// <summary>Côtés des cellules, le long des axes du pavé : au plus 2 m. La diagonale d'une cellule peut les dépasser.</summary>
+        static void CheckCells(MeshRenderer surface)
+        {
+            Assert.AreEqual(2f, SurfaceMeshFactory.MaxCellSize(surface.sharedMaterial), $"{surface.name} : _MaxCellSize.");
+            Mesh mesh = surface.GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                Vector3 edge = vertices[triangles[i]] - vertices[triangles[i % 3 == 2 ? i - 2 : i + 1]];
+                for (int axis = 0; axis < 3; axis++)
+                    Assert.LessOrEqual(Mathf.Abs(edge[axis]), 2f + 1e-3f, $"{surface.name}, triangle {i / 3} : cellule trop grande.");
+            }
         }
 
         static void CheckOutwardFaces(Mesh mesh)

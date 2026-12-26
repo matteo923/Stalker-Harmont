@@ -481,7 +481,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Zone trigger posée au sol, avec sa dalle verte et ses deux poteaux.</summary>
-        static GameObject CreateExitZone(string name, Vector3 position, Vector3 size)
+        internal static GameObject CreateExitZone(string name, Vector3 position, Vector3 size)
         {
             var go = new GameObject(name) { layer = IgnoreRaycastLayer };
             go.transform.position = position;
@@ -635,7 +635,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Volume global de nuit et brouillard léger du champ (profils créés si absents).</summary>
-        static bool BuildVolumes()
+        internal static bool BuildVolumes()
         {
 #if HARMONT_URP
             var night = AssetDatabase.LoadAssetAtPath<VolumeProfile>(NightProfilePath);

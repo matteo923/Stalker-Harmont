@@ -1,0 +1,580 @@
+using System.Collections.Generic;
+using Harmont.Core;
+using Unity.AI.Navigation;
+using Unity.Scripting.LifecycleManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
+
+namespace Harmont.Editor
+{
+    /// <summary>
+    /// Construit Scenes/S1_IndustrialDump.unity : décharge industrielle close de 58,5 × 60 m, du sud au nord :
+    /// chemin d'arrivée, grillage et portail entrouvert, cour, puis carcasses (ouest) et pylône effondré (est),
+    /// enfin campement (ouest) et extraction vers le bar (est, SceneExit vers Hub_BarBorscht). Huit passages
+    /// relient les cinq zones en boucles. NavMesh cuite, points d'apparition (SpawnPoints) : arrivée, hôte du
+    /// campement, hostiles par zone, devant l'extraction.
+    /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
+    /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points. Réexécutable : écrase la scène.
+    /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
+    public static class Sector1Builder
+    {
+        const string MenuPath = "Tools/Harmont/Build Sector 1";
+        const string LogPrefix = "[Harmont] Build Sector 1 : ";
+        const string SceneFolder = "Assets/_Project/Scenes";
+        public const string SceneName = "S1_IndustrialDump";
+        public const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
+        const string NavMeshFolder = SceneFolder + "/" + SceneName;
+        const string NavMeshPath = NavMeshFolder + "/NavMesh-" + SceneName + ".asset";
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
+        const string MaterialFolder = "Assets/_Project/Art/Materials";
+        const string SectorFolder = "Assets/_Project/Art/Models/Sector1/SM_Sector1_";
+        const string PropFolder = "Assets/_Project/Art/Models/Props/SM_Prop_";
+        const string EnvironmentLayer = "Environment";
+
+        // Matériaux : les pièces du secteur ont leur ombrage et leurs teintes en couleurs de sommet.
+        const string SectorSurface = "BarRustedMetal";
+        const string FloorSurface = "M_Earth";
+        const string EnclosureSurface = "M_CorrugatedSheet";
+        const string BarrierSurface = "M_Brick";
+        const string MetalSurface = "M_RustedMetal";
+        const string WoodSurface = "M_Wood";
+        const int SurfaceSeed = 17;
+
+        // Enceinte : la demi-largeur vaut un demi-portail et neuf travées de grillage.
+        const float FenceBay = 3f;
+        const float GateHalf = 2.25f;
+        const int EntranceBays = 9;
+        const float HalfX = GateHalf + EntranceBays * FenceBay;
+        const float HalfZ = 30f;
+        const float WallHeight = 3f;
+        const float WallThickness = 0.2f;
+        const float BarrierHeight = 2.5f;
+        const float BarrierThickness = 0.4f;
+
+        // Grillage d'entrée ; l'axe des poteaux du portail est devant son origine (gen_sector1_b.py).
+        const float EntranceZ = -21f;
+        const float GatePostOffset = 0.998f;
+        const float GatePassageX = 0.95f;       // milieu du vantail ouvert, portail tourné vers le sud
+
+        // Murs est-ouest (cour / milieu, milieu / fond) et grillages nord-sud (milieu, fond).
+        const float SouthWallZ = -8f;
+        const float NorthWallZ = 14f;
+        const float MiddleFenceX = 4f;
+        const float BackFenceX = 6f;
+
+        /// <summary>Passages entre zones, au sol (x, z, largeur, profondeur). En fermer un ne doit isoler aucun point.</summary>
+        static readonly (string name, Rect area)[] Passages =
+        {
+            ("cour – carcasses, ouest", Rect.MinMaxRect(-23f, SouthWallZ - 0.5f, -18f, SouthWallZ + 0.5f)),
+            ("cour – carcasses, centre", Rect.MinMaxRect(-4f, SouthWallZ - 0.5f, 2f, SouthWallZ + 0.5f)),
+            ("cour – pylône", Rect.MinMaxRect(15f, SouthWallZ - 0.5f, 20f, SouthWallZ + 0.5f)),
+            ("carcasses – campement, ouest", Rect.MinMaxRect(-25f, NorthWallZ - 0.5f, -20f, NorthWallZ + 0.5f)),
+            ("carcasses – campement, centre", Rect.MinMaxRect(-3f, NorthWallZ - 0.5f, 2f, NorthWallZ + 0.5f)),
+            ("pylône – extraction", Rect.MinMaxRect(17f, NorthWallZ - 0.5f, 22f, NorthWallZ + 0.5f)),
+            ("carcasses – pylône", Rect.MinMaxRect(MiddleFenceX - 0.5f, 1f, MiddleFenceX + 0.5f, 5f)),
+            ("campement – extraction", Rect.MinMaxRect(BackFenceX - 0.5f, 20f, BackFenceX + 0.5f, 24f)),
+        };
+
+        /// <summary>Pièces de la décharge : (zone, modèle, x, z, cap en degrés). L'avant des modèles est +Z.</summary>
+        static readonly (string zone, string piece, float x, float z, float yaw)[] SectorPieces =
+        {
+            ("Yard", "CarWagon", -10f, -14f, 60f),
+            ("Yard", "SkipLarge", -25f, -14f, 90f),
+            ("Yard", "SkipSmall", 12f, -14f, -30f),
+            ("Yard", "CarFlipped", 24.5f, -15f, 15f),
+
+            ("Wrecks", "CarWagon", -26.5f, 0.5f, 8f),
+            ("Wrecks", "CarFlipped", -27f, 7f, -12f),
+            ("Wrecks", "CarWagon", -15.5f, -4f, 95f),
+            ("Wrecks", "CarFlipped", -15f, 1f, 80f),
+            ("Wrecks", "CarFlipped", -18.5f, 10f, 30f),
+            ("Wrecks", "SkipLarge", -9f, 9.5f, 90f),
+            ("Wrecks", "SkipSmall", -8.5f, -4f, 15f),
+            ("Wrecks", "CarWagon", -7.5f, 3f, -20f),
+            ("Wrecks", "CarFlipped", 1.7f, 9f, 5f),
+
+            ("Pylon", "Pylon", 16f, 3f, 90f),
+            ("Pylon", "SkipSmall", 7.5f, -4f, 0f),
+            ("Pylon", "SkipLarge", 26f, 7f, 180f),
+            ("Pylon", "CarWagon", 25.5f, -3.5f, 20f),
+
+            ("Camp", "Shelter", -14f, 26.5f, 180f),
+            ("Camp", "Shelter", -22.5f, 21f, 90f),
+            ("Camp", "SkipSmall", -4.5f, 26.5f, 75f),
+            ("Camp", "CarWagon", 1.5f, 21f, 10f),
+
+            ("Extraction", "SkipSmall", 10f, 17f, 90f),
+            ("Extraction", "CarWagon", 12f, 27f, 100f),
+        };
+
+        /// <summary>Petits objets : (zone, modèle, matériau, x, z, cap).</summary>
+        static readonly (string zone, string piece, string surface, float x, float z, float yaw)[] Props =
+        {
+            ("Approach", "CarWreck", MetalSurface, -9f, -26f, 80f),
+            ("Approach", "Barrel", MetalSurface, 4.5f, -22f, 0f),
+            ("Approach", "Barrel", MetalSurface, 5.2f, -22.4f, 40f),
+            ("Yard", "Crate", WoodSurface, 7.5f, -19.5f, 10f),
+            ("Yard", "Barrel", MetalSurface, -5f, -9f, 0f),
+            ("Wrecks", "CarWreck", MetalSurface, -21.5f, 3f, -15f),
+            ("Wrecks", "Pipe", MetalSurface, -13f, 5.5f, 25f),
+            ("Wrecks", "Barrel", MetalSurface, -11.5f, -6.8f, 0f),
+            ("Pylon", "CarWreck", MetalSurface, 9f, 10.5f, 70f),
+            ("Pylon", "Barrel", MetalSurface, 13.8f, -7f, 0f),
+            ("Pylon", "Pipe", MetalSurface, 14f, 12.8f, 0f),
+            ("Camp", "Barrel", MetalSurface, CampFireX, CampFireZ, 0f),
+            ("Camp", "Bench", WoodSurface, -12.3f, 20.5f, -90f),
+            ("Camp", "Crate", WoodSurface, -17f, 23.4f, 20f),
+            ("Camp", "Crate", WoodSurface, -10.8f, 25.8f, -10f),
+            ("Camp", "Crate", WoodSurface, -10.9f, 26.8f, 15f),
+            ("Extraction", "Barrel", MetalSurface, 27.8f, 21f, 0f),
+            ("Extraction", "Crate", WoodSurface, 20.5f, 28.5f, 15f),
+        };
+
+        /// <summary>Lampadaires (x, z, cap de la tête) : portail, passage du pylône, extraction.</summary>
+        static readonly Vector3[] Lamps = { new(-3.5f, -23.5f, 90f), new(22.5f, -6f, -90f), new(27.8f, 26f, -90f) };
+
+        // Feu du campement : lueur au-dessus d'un fût.
+        const float CampFireX = -15f;
+        const float CampFireZ = 20.5f;
+        const float CampFireHeight = 1.3f;
+        const float CampFireIntensity = 6f;
+        const float CampFireRange = 11f;
+        static readonly Color CampFireColor = new(1f, 0.55f, 0.22f);
+
+        // Extraction : zone contre le mur nord.
+        static readonly Vector3 ExitPosition = new(24f, 0f, 28.5f);
+        static readonly Vector3 ExitSize = new(3f, 2.5f, 2f);
+
+        public const string EntranceSpawnId = "S1_Entrance";
+        public const string ExtractionSpawnId = "S1_Extraction";
+
+        /// <summary>
+        /// Points d'apparition (nom, x, z, cap), l'arrivée du joueur en premier. Les noms des deux points d'arrivée
+        /// entre scènes sont ceux de leur composant SpawnPoint.
+        /// </summary>
+        static readonly (string name, float x, float z, float yaw)[] Spawns =
+        {
+            (EntranceSpawnId, GatePassageX, -27.5f, 0f),
+            (ExtractionSpawnId, 24f, 25f, 180f),
+            ("Spawn_Camp_Host", -14f, 23.6f, 200f),
+            ("Spawn_Hostile_Yard", 18f, -12f, 230f),
+            ("Spawn_Hostile_Wrecks_1", -20f, -2f, 150f),
+            ("Spawn_Hostile_Wrecks_2", -11.5f, 6.5f, 180f),
+            ("Spawn_Hostile_Wrecks_3", -1f, 4f, 200f),
+            ("Spawn_Hostile_Pylon_1", 13f, 9f, 180f),
+            ("Spawn_Hostile_Pylon_2", 22f, 8.5f, 200f),
+            ("Spawn_Hostile_Extraction_1", 16f, 22f, 180f),
+            ("Spawn_Hostile_Extraction_2", 19.5f, 25.5f, 220f),
+        };
+
+        // NavMesh : contours précis ; écarte les toits et les dessus de bennes, inaccessibles.
+        const float NavVoxelSize = 0.1f;
+        const float NavMinRegionArea = 12f;
+
+        // Contrôle du parcours : gabarit et marche du joueur (PlayerMotorConfig, Player.prefab).
+        const float BodyRadius = 0.3f;
+        const float BodyHeight = 1.8f;
+        const float MaxStep = 0.3f;
+        const float ProbeSkin = 0.02f;
+        const float CellSize = 0.2f;
+        const float ReachTolerance = 0.3f;
+
+        [MenuItem(MenuPath)]
+        public static void Run()
+        {
+            int layer = LayerMask.NameToLayer(EnvironmentLayer);
+            if (layer < 0)
+            {
+                Debug.LogError(LogPrefix + "layer Environment manquant (Tools/Harmont/Setup Project).");
+                return;
+            }
+            if (!CheckAssets()) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            TestRoomBuilder.EnsureFolder(NavMeshFolder);
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            TestRoomBuilder.SetupLighting();
+            if (!AnomalyFieldBuilder.BuildVolumes()) return; // nuit et brouillard léger d'extérieur
+
+            var environment = new GameObject("Environment") { layer = layer }.transform;
+            BuildGround(environment, layer);
+            BuildBarriers(environment, layer);
+            BuildFences(environment, layer);
+            BuildPieces(environment, layer);
+            BuildLights(environment);
+            List<Transform> spawns = BuildSpawnPoints();
+            BuildExtraction(spawns[1]);
+
+            Physics.SyncTransforms();
+            BakeNavMesh(environment.gameObject, layer);
+            bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
+
+            // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
+            var player = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(PlayerPrefabPath), scene);
+            player.transform.SetPositionAndRotation(spawns[0].position, spawns[0].rotation);
+            CheckpointSystem checkpoints = TestRoomBuilder.BuildPersistentRoot(player);
+            TestRoomBuilder.BuildBoltPool();
+            TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", spawns[0].position);
+
+            TestRoomBuilder.AssignUniqueIds(scene);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                Debug.LogError(LogPrefix + $"échec de l'enregistrement de {ScenePath}.");
+                return;
+            }
+            AddToBuildScenes();
+            AssetDatabase.SaveAssets();
+            if (walkable)
+                Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles.");
+        }
+
+        // --- Assets -------------------------------------------------------------------------------
+
+        static T Load<T>(string path) where T : Object => AssetDatabase.LoadAssetAtPath<T>(path);
+        static Material Surface(string name) => Load<Material>($"{MaterialFolder}/{name}.mat");
+        static string SectorPath(string piece) => $"{SectorFolder}{piece}.fbx";
+        static string PropPath(string piece) => $"{PropFolder}{piece}.fbx";
+
+        static bool CheckAssets()
+        {
+            if (Load<GameObject>(StreetLampBuilder.PrefabPath) == null) StreetLampBuilder.Run();
+
+            var paths = new HashSet<string> { PlayerPrefabPath, StreetLampBuilder.PrefabPath, SectorPath("Fence"), SectorPath("Gate") };
+            foreach (var piece in SectorPieces) paths.Add(SectorPath(piece.piece));
+            foreach (var prop in Props) paths.Add(PropPath(prop.piece));
+            foreach (string surface in new[] { SectorSurface, FloorSurface, EnclosureSurface, BarrierSurface, MetalSurface, WoodSurface })
+                paths.Add($"{MaterialFolder}/{surface}.mat");
+
+            bool ok = true;
+            foreach (string path in paths)
+            {
+                if (Load<Object>(path) != null) continue;
+                Debug.LogError(LogPrefix + $"{path} introuvable (Build Player, Build Materials, Build Hub ou scripts Blender/Scripts/gen_*.py).");
+                ok = false;
+            }
+            return ok;
+        }
+
+        // --- Décor --------------------------------------------------------------------------------
+
+        static void BuildGround(Transform parent, int layer)
+        {
+            SurfaceMeshFactory.Create("Floor", parent, layer, Surface(FloorSurface), new Vector3(0f, -0.1f, 0f),
+                new Vector3(HalfX * 2f, 0.2f, HalfZ * 2f), SurfaceTurns.Quarter, SurfaceSeed);
+
+            Transform walls = Group("Enclosure", parent, layer);
+            float x = HalfX + WallThickness * 0.5f, z = HalfZ + WallThickness * 0.5f;
+            var alongX = new Vector3((HalfX + WallThickness) * 2f, WallHeight, WallThickness);
+            var alongZ = new Vector3(WallThickness, WallHeight, HalfZ * 2f);
+            Wall("Wall_North", walls, layer, EnclosureSurface, new Vector3(0f, WallHeight * 0.5f, z), alongX);
+            Wall("Wall_South", walls, layer, EnclosureSurface, new Vector3(0f, WallHeight * 0.5f, -z), alongX);
+            Wall("Wall_East", walls, layer, EnclosureSurface, new Vector3(x, WallHeight * 0.5f, 0f), alongZ);
+            Wall("Wall_West", walls, layer, EnclosureSurface, new Vector3(-x, WallHeight * 0.5f, 0f), alongZ);
+        }
+
+        static void Wall(string name, Transform parent, int layer, string surface, Vector3 position, Vector3 size)
+        {
+            SurfaceMeshFactory.Create(name, parent, layer, Surface(surface), position, size, SurfaceTurns.Half, SurfaceSeed);
+        }
+
+        /// <summary>Deux murs est-ouest d'un bord à l'autre, interrompus par les passages qui les coupent.</summary>
+        static void BuildBarriers(Transform parent, int layer)
+        {
+            Transform group = Group("Barriers", parent, layer);
+            foreach (float z in new[] { SouthWallZ, NorthWallZ })
+            {
+                string side = z < 0f ? "South" : "North";
+                float from = -HalfX;
+                int index = 1;
+                foreach (var (_, area) in Passages) // de l'ouest à l'est pour un même mur
+                {
+                    if (!Mathf.Approximately(area.center.y, z)) continue;
+                    Segment(area.xMin);
+                    from = area.xMax;
+                }
+                Segment(HalfX);
+
+                void Segment(float to) => Wall($"Barrier_{side}_{index++}", group, layer, BarrierSurface,
+                    new Vector3((from + to) * 0.5f, BarrierHeight * 0.5f, z), new Vector3(to - from, BarrierHeight, BarrierThickness));
+            }
+        }
+
+        /// <summary>Grillage d'entrée et son portail, puis les deux grillages nord-sud ; leurs ouvertures sont des passages.</summary>
+        static void BuildFences(Transform parent, int layer)
+        {
+            Transform entrance = Group("Entrance", parent, layer);
+            // Avant du portail vers le sud : le vantail ouvert donne dans la cour.
+            Place(SectorPath("Gate"), SectorSurface, "Gate", entrance, layer, 0f, EntranceZ + GatePostOffset, 180f);
+            for (int i = 0; i < EntranceBays; i++)
+            {
+                float x = GateHalf + (i + 0.5f) * FenceBay;
+                Place(SectorPath("Fence"), SectorSurface, $"Fence_W_{i + 1}", entrance, layer, -x, EntranceZ, 180f);
+                Place(SectorPath("Fence"), SectorSurface, $"Fence_E_{i + 1}", entrance, layer, x, EntranceZ, 180f);
+            }
+
+            Transform inner = Group("InnerFences", parent, layer);
+            FenceLine("Middle", MiddleFenceX, SouthWallZ, 1f);
+            FenceLine("Middle", MiddleFenceX, 5f, NorthWallZ);
+            FenceLine("Back", BackFenceX, NorthWallZ, 20f);
+            FenceLine("Back", BackFenceX, 24f, HalfZ);
+
+            void FenceLine(string name, float x, float from, float to)
+            {
+                for (float z = from + FenceBay * 0.5f; z < to; z += FenceBay)
+                    Place(SectorPath("Fence"), SectorSurface, $"Fence_{name}_{z:0}", inner, layer, x, z, 90f);
+            }
+        }
+
+        static void BuildPieces(Transform parent, int layer)
+        {
+            var zones = new Dictionary<string, Transform>();
+            Transform Zone(string name)
+            {
+                if (!zones.TryGetValue(name, out Transform zone)) zones[name] = zone = Group("Zone_" + name, parent, layer);
+                return zone;
+            }
+            for (int i = 0; i < SectorPieces.Length; i++)
+            {
+                var (zone, piece, x, z, yaw) = SectorPieces[i];
+                Place(SectorPath(piece), SectorSurface, $"{piece}_{i + 1}", Zone(zone), layer, x, z, yaw);
+            }
+            for (int i = 0; i < Props.Length; i++)
+            {
+                var (zone, piece, surface, x, z, yaw) = Props[i];
+                Place(PropPath(piece), surface, $"{piece}_{i + 1}", Zone(zone), layer, x, z, yaw);
+            }
+        }
+
+        static void Place(string path, string surface, string name, Transform parent, int layer, float x, float z, float yaw)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(path), parent);
+            go.name = name;
+            go.transform.SetPositionAndRotation(new Vector3(x, 0f, z), Quaternion.Euler(0f, yaw, 0f));
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = layer;
+                t.gameObject.isStatic = true;
+            }
+            Material material = Surface(surface);
+            foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>(true)) renderer.sharedMaterial = material;
+        }
+
+        static void BuildLights(Transform parent)
+        {
+            Transform lamps = Group("StreetLamps", parent, parent.gameObject.layer);
+            for (int i = 0; i < Lamps.Length; i++)
+            {
+                var lamp = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(StreetLampBuilder.PrefabPath), lamps);
+                lamp.name = $"StreetLamp_{i + 1}";
+                lamp.transform.SetPositionAndRotation(new Vector3(Lamps[i].x, 0f, Lamps[i].y), Quaternion.Euler(0f, Lamps[i].z, 0f));
+            }
+
+            var fire = new GameObject("CampFire").AddComponent<Light>();
+            fire.transform.SetParent(parent, false);
+            fire.transform.position = new Vector3(CampFireX, CampFireHeight, CampFireZ);
+            fire.type = LightType.Point;
+            fire.color = CampFireColor;
+            fire.intensity = CampFireIntensity;
+            fire.range = CampFireRange;
+            fire.shadows = LightShadows.None; // une lumière ponctuelle ombrée prendrait six cases de l'atlas
+        }
+
+        static Transform Group(string name, Transform parent, int layer)
+        {
+            var go = new GameObject(name) { layer = layer };
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        // --- Points d'apparition et extraction ----------------------------------------------------
+
+        static List<Transform> BuildSpawnPoints()
+        {
+            var group = new GameObject("SpawnPoints").transform;
+            var result = new List<Transform>();
+            foreach (var (name, x, z, yaw) in Spawns)
+            {
+                var spawn = new GameObject(name).transform;
+                spawn.SetParent(group, false);
+                spawn.SetPositionAndRotation(new Vector3(x, 0f, z), Quaternion.Euler(0f, yaw, 0f));
+                result.Add(spawn);
+                if (name != EntranceSpawnId && name != ExtractionSpawnId) continue;
+                var so = new SerializedObject(spawn.gameObject.AddComponent<SpawnPoint>());
+                so.FindProperty("id").stringValue = name;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            return result;
+        }
+
+        /// <summary>Zone d'extraction : ramène à l'entrée du bar.</summary>
+        static void BuildExtraction(Transform front)
+        {
+            var exit = AnomalyFieldBuilder.CreateExitZone("SceneExit_Bar", ExitPosition, ExitSize).AddComponent<SceneExit>();
+            var so = new SerializedObject(exit);
+            so.FindProperty("targetScene").stringValue = HubBuilder.SceneName;
+            so.FindProperty("targetSpawnId").stringValue = HubBuilder.PlayerSpawnId;
+            so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
+            so.FindProperty("spawnPoint").objectReferenceValue = front;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// NavMesh des colliders du décor, à la hauteur de marche des personnages (0,3 m) : celle de l'agent du projet
+        /// ferait passer les chemins sur les capots, les caisses et les bancs.
+        /// </summary>
+        static void BakeNavMesh(GameObject environment, int layer)
+        {
+            var surface = environment.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = 1 << layer;
+
+            NavMeshBuildSettings settings = surface.GetBuildSettings();
+            settings.agentClimb = MaxStep;
+            settings.minRegionArea = NavMinRegionArea;
+            settings.overrideVoxelSize = true;
+            settings.voxelSize = NavVoxelSize;
+
+            var sources = new List<NavMeshBuildSource>();
+            NavMeshBuilder.CollectSources(environment.transform, surface.layerMask, surface.useGeometry, 0,
+                new List<NavMeshBuildMarkup>(), sources);
+            var bounds = new Bounds(Vector3.up * WallHeight, new Vector3(HalfX * 2f, WallHeight * 2f + 1f, HalfZ * 2f));
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            data.name = "NavMesh-" + SceneName;
+
+            AssetDatabase.DeleteAsset(NavMeshPath);
+            AssetDatabase.CreateAsset(data, NavMeshPath);
+            surface.navMeshData = data;
+            surface.AddData();
+        }
+
+        // --- Contrôles ----------------------------------------------------------------------------
+
+        /// <summary>
+        /// Inonde le sol depuis l'arrivée avec la capsule du joueur, au-dessus de la hauteur de marche : chaque point
+        /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
+        /// </summary>
+        static bool CheckWalkable(List<Transform> spawns)
+        {
+            Vector3 start = spawns[0].position;
+            var links = new Dictionary<Vector2Int, List<Vector2Int>>();
+            Vector3 Cell(Vector2Int c) => start + new Vector3(c.x * CellSize, 0f, c.y * CellSize);
+
+            var targets = new List<(string name, Vector3 position)> { ("Extraction", ExitPosition) };
+            foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position));
+
+            bool ok = true;
+            HashSet<Vector2Int> reached = Flood(null);
+            foreach (Vector2Int cell in reached)
+            {
+                Vector3 p = Cell(cell);
+                if (Mathf.Abs(p.x) <= HalfX && Mathf.Abs(p.z) <= HalfZ) continue;
+                Debug.LogError(LogPrefix + $"le joueur sort de l'enceinte en ({p.x:0.0}, {p.z:0.0}).");
+                ok = false;
+                break;
+            }
+            ok &= CheckTargets(reached, "");
+            foreach (var (name, area) in Passages)
+            {
+                bool open = false;
+                foreach (Vector2Int cell in reached) open |= area.Contains(new Vector2(Cell(cell).x, Cell(cell).z));
+                if (!open)
+                {
+                    Debug.LogError(LogPrefix + $"passage « {name} » obstrué.");
+                    ok = false;
+                }
+                ok &= CheckTargets(Flood(area), $" quand le passage « {name} » est fermé");
+            }
+            return ok;
+
+            HashSet<Vector2Int> Flood(Rect? closed)
+            {
+                var seen = new HashSet<Vector2Int> { Vector2Int.zero };
+                var queue = new Queue<Vector2Int>();
+                queue.Enqueue(Vector2Int.zero);
+                while (queue.Count > 0)
+                {
+                    Vector2Int cell = queue.Dequeue();
+                    Vector3 from = Cell(cell);
+                    // Hors de l'enceinte : fuite signalée, inutile d'aller plus loin.
+                    if (Mathf.Abs(from.x) > HalfX + 1f || Mathf.Abs(from.z) > HalfZ + 1f) continue;
+                    if (!links.TryGetValue(cell, out List<Vector2Int> next)) links[cell] = next = Neighbours(cell);
+                    foreach (Vector2Int n in next)
+                    {
+                        Vector3 to = Cell(n);
+                        if (closed.HasValue && closed.Value.Contains(new Vector2(to.x, to.z))) continue;
+                        if (seen.Add(n)) queue.Enqueue(n);
+                    }
+                }
+                return seen;
+            }
+
+            List<Vector2Int> Neighbours(Vector2Int cell)
+            {
+                var result = new List<Vector2Int>(4);
+                foreach (Vector2Int d in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+                    if (IsOpen(Cell(cell), Cell(cell + d))) result.Add(cell + d);
+                return result;
+            }
+
+            bool CheckTargets(HashSet<Vector2Int> cells, string when)
+            {
+                bool all = true;
+                foreach (var (name, position) in targets)
+                {
+                    float nearest = float.MaxValue;
+                    foreach (Vector2Int cell in cells) nearest = Mathf.Min(nearest, Vector3.Distance(Cell(cell), position));
+                    if (nearest <= ReachTolerance) continue;
+                    Debug.LogError(LogPrefix + $"{name} inaccessible (à {nearest:0.0} m){when}.");
+                    all = false;
+                }
+                return all;
+            }
+        }
+
+        /// <summary>La capsule du joueur passe d'une case à l'autre ; les obstacles sous la hauteur de marche sont franchis.</summary>
+        static bool IsOpen(Vector3 from, Vector3 to)
+        {
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            Vector3 low = Vector3.up * (MaxStep + BodyRadius), high = Vector3.up * (BodyHeight - BodyRadius);
+            return !Physics.CapsuleCast(from + low, from + high, BodyRadius, to - from, CellSize, ~0, ignore)
+                && !Physics.CheckCapsule(to + low, to + high, BodyRadius, ~0, ignore);
+        }
+
+        /// <summary>Chaque point est dégagé, au sol, et relié à l'arrivée par un chemin complet de NavMesh.</summary>
+        static bool CheckNavMesh(List<Transform> spawns)
+        {
+            bool ok = true;
+            var path = new NavMeshPath();
+            Vector3 low = Vector3.up * (BodyRadius + ProbeSkin), high = Vector3.up * (BodyHeight - BodyRadius);
+            foreach (Transform spawn in spawns)
+            {
+                Vector3 p = spawn.position;
+                if (Physics.CheckCapsule(p + low, p + high, BodyRadius, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    Debug.LogError(LogPrefix + $"{spawn.name} obstrué.", spawn);
+                    ok = false;
+                }
+                if (NavMesh.SamplePosition(p, out NavMeshHit hit, ReachTolerance, NavMesh.AllAreas)
+                    && NavMesh.CalculatePath(spawns[0].position, hit.position, NavMesh.AllAreas, path)
+                    && path.status == NavMeshPathStatus.PathComplete) continue;
+                Debug.LogError(LogPrefix + $"{spawn.name} n'est pas relié à l'arrivée par la NavMesh.", spawn);
+                ok = false;
+            }
+            return ok;
+        }
+
+        /// <summary>Ajoute la scène à la liste des scènes du build si elle en est absente.</summary>
+        static void AddToBuildScenes()
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (scenes.Exists(s => s.path == ScenePath)) return;
+            scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

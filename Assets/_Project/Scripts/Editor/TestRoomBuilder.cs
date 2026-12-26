@@ -638,7 +638,8 @@ namespace Harmont.Editor
         /// Caisse : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
         /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de <paramref name="items"/>.
         /// </summary>
-        internal static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items)
+        internal static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items,
+            string displayName = CrateDisplayName)
         {
             EnsureFolder(ItemsConfigFolder);
             var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
@@ -681,7 +682,7 @@ namespace Harmont.Editor
 
             var container = crate.AddComponent<LootContainer>();
             var so = new SerializedObject(container);
-            so.FindProperty("displayName").stringValue = CrateDisplayName;
+            so.FindProperty("displayName").stringValue = displayName;
             var contents = so.FindProperty("contents");
             contents.ClearArray();
             foreach (var (asset, amount) in items)

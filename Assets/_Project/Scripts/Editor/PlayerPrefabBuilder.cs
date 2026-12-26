@@ -26,6 +26,7 @@ namespace Harmont.Editor
         const string MotorConfigPath = ConfigFolder + "/PlayerMotorConfig.asset";
         const string CameraConfigPath = ConfigFolder + "/CameraConfig.asset";
         const string ItemsConfigFolder = "Assets/_Project/ScriptableObjects/Items";
+        const string BoltPackPath = ItemsConfigFolder + "/Item_Bolts.asset";
         const string ItemDatabasePath = ItemsConfigFolder + "/ItemDatabase.asset";
         const string FlashlightConfigPath = ItemsConfigFolder + "/FlashlightConfig.asset";
         const string ModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker.fbx";
@@ -214,6 +215,10 @@ namespace Harmont.Editor
 
             // Sacoche de boulons (20 au départ, 30 max).
             var pouch = root.AddComponent<BoltPouch>();
+            // Paquets de boulons utilisés depuis l'inventaire : versés dans la sacoche.
+            SetReferences(root.AddComponent<BoltPackUser>(),
+                ("pouch", pouch),
+                ("pack", AssetDatabase.LoadAssetAtPath<ItemData>(BoltPackPath)));
 
             // Portefeuille : argent de départ d'EconomyConfig, puis récompenses de quête et ventes.
             var wallet = root.AddComponent<PlayerWallet>();

@@ -26,6 +26,8 @@ namespace Harmont.Editor
     /// campement, hostiles par zone, devant l'extraction. Ciel gris rouillé, brouillard volumétrique (profil
     /// Volume_Harmont_Sector1Fog) et trois repères lumineux visibles de l'un à l'autre jusqu'au campement.
     /// Huit anomalies des trois types gardent les passages et les pièces, campement exclu.
+    /// Butin gardé d'une visite à l'autre (UniqueId) : trois artefacts au bord d'anomalies (ArtifactSpawner, le long
+    /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -141,6 +143,30 @@ namespace Harmont.Editor
             new(17.6f, 3.2f),       // sous le fût du pylône, accrochés à son embase
             new(0.7f, NorthWallZ),  // passage carcasses – campement, centre, accrochés au bout du mur
         };
+
+        // Butin : trois artefacts tirés à graine fixe au bord des anomalies que l'on rejoint en ligne droite du chemin sûr.
+        const float ArtifactChance = 0.5f;
+        const int ArtifactSeed = 34; // un par type d'anomalie, tous au sol (certaines graines en posent sur un mur)
+
+        /// <summary>Chemin sûr de l'arrivée à l'extraction, par le passage du centre, le pylône et son passage nord.</summary>
+        static readonly Vector3[] SafeRoute =
+        {
+            new(GatePassageX, 0f, -27.5f), new(GatePassageX, 0f, -18.5f), new(0.6f, 0f, -10.5f), new(0.6f, 0f, -5f),
+            new(2f, 0f, 2.5f), new(5.3f, 0f, 3.3f), new(5.5f, 0f, 6f), new(13f, 0f, 9f), new(20.8f, 0f, 11f),
+            new(20.8f, 0f, 17f), new(21f, 0f, 22f), new(24f, 0f, 25f), new(24f, 0f, 27.5f),
+        };
+
+        const string BoltCrate = "Caisse de boulons";
+        const string AmmoCrate = "Caisse de munitions";
+        /// <summary>Caisses fouillables, contre un mur : (nom, titre, x, z, cap, contenu).</summary>
+        static readonly (string name, string title, float x, float z, float yaw, (string asset, int amount)[] items)[] LootCrates =
+        {
+            ("LootCrate_Yard_Bolts", BoltCrate, 10f, -20.3f, 5f, new[] { ("Item_Bolts", 2) }),
+            ("LootCrate_Wrecks_Ammo", AmmoCrate, -28.5f, -7f, -8f, new[] { ("Item_PistolAmmo", 24), ("Item_ShotgunShells", 8) }),
+            ("LootCrate_Pylon_Bolts", BoltCrate, 28.5f, -7f, 6f, new[] { ("Item_Bolts", 3) }),
+            ("LootCrate_Extraction_Ammo", AmmoCrate, 28.5f, 15.1f, -5f, new[] { ("Item_RifleAmmo", 30), ("Item_ShotgunShells", 6) }),
+        };
+        const float CrateReach = 1.2f; // de l'axe du joueur au centre de la caisse, sous la portée d'interaction (2 m)
 
         /// <summary>Petits objets : (zone, modèle, matériau, x, z, cap).</summary>
         static readonly (string zone, string piece, string surface, float x, float z, float yaw)[] Props =
@@ -282,6 +308,10 @@ namespace Harmont.Editor
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
             AnomalyFieldBuilder.BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
+            AnomalyFieldBuilder.BuildSafePath(SafeRoute);
+            if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
+            foreach (var (name, title, x, z, yaw, items) in LootCrates)
+                TestRoomBuilder.BuildLootCrate(name, new Vector3(x, 0f, z), yaw, items, title);
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
@@ -304,7 +334,7 @@ namespace Harmont.Editor
             AssetDatabase.SaveAssets();
             if (walkable)
                 Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
-                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables.");
+                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses.");
         }
 
         // --- Assets -------------------------------------------------------------------------------
@@ -638,8 +668,9 @@ namespace Harmont.Editor
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
             Vector3 Cell(Vector2Int c) => start + new Vector3(c.x * CellSize, 0f, c.y * CellSize);
 
-            var targets = new List<(string name, Vector3 position)> { ("Extraction", ExitPosition) };
-            foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position));
+            var targets = new List<(string name, Vector3 position, float reach)> { ("Extraction", ExitPosition, ReachTolerance) };
+            foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position, ReachTolerance));
+            foreach (var crate in LootCrates) targets.Add((crate.name, new Vector3(crate.x, 0f, crate.z), CrateReach));
 
             bool ok = true;
             HashSet<Vector2Int> reached = Flood(_ => false);
@@ -731,11 +762,11 @@ namespace Harmont.Editor
             bool CheckTargets(HashSet<Vector2Int> cells, string when)
             {
                 bool all = true;
-                foreach (var (name, position) in targets)
+                foreach (var (name, position, reach) in targets)
                 {
                     float nearest = float.MaxValue;
                     foreach (Vector2Int cell in cells) nearest = Mathf.Min(nearest, Vector3.Distance(Cell(cell), position));
-                    if (nearest <= ReachTolerance) continue;
+                    if (nearest <= reach) continue;
                     Debug.LogError(LogPrefix + $"{name} inaccessible (à {nearest:0.0} m){when}.");
                     all = false;
                 }

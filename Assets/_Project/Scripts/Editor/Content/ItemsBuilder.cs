@@ -110,6 +110,13 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_Bolts", Id = "bolt_pack", Name = "Paquet de boulons",
+                Description = "Poignée de boulons noués dans un chiffon. Utiliser le paquet les verse dans la sacoche, s'il y reste assez de place.",
+                WeightKg = 0.25f, Size = 1, MaxStack = 6, Category = ItemCategory.Divers, SellValue = 10,
+                DrawIcon = DrawBolts
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -477,6 +484,23 @@ namespace Harmont.Editor
             FillRect(p, 9, 44, 27, 48, steelDark);
             FillCircle(p, 18, 46, 4, Clear);
             Ring(p, 18, 46, 7, 7, steel);
+        }
+
+        static void DrawBolts(Color32[] p)
+        {
+            var steel = new Color32(150, 152, 150, 255);
+            var steelDark = new Color32(90, 92, 94, 255);
+            var rust = new Color32(140, 74, 38, 255);
+
+            // Trois boulons debout : tige filetée, puis tête.
+            foreach (var (x, y) in new[] { (8, 16), (25, 10), (42, 18) })
+            {
+                FillRect(p, x + 4, y, x + 10, y + 28, steel);
+                for (int thread = y + 2; thread < y + 22; thread += 4) FillRect(p, x + 4, thread, x + 10, thread + 1, steelDark);
+                FillRect(p, x, y + 28, x + 14, y + 37, steel);
+                FillRect(p, x, y + 28, x + 4, y + 37, steelDark);
+                FillRect(p, x + 9, y + 30, x + 13, y + 33, rust);
+            }
         }
 
         static void DrawConserve(Color32[] p)

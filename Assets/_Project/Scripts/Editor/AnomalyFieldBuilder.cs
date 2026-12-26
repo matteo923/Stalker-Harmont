@@ -196,10 +196,10 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", StartCheckpointPosition);
 
             BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
-            BuildSafePath();
+            BuildSafePath(SafePathPoints);
             BuildExit();
             BuildStreetReturn();
-            if (!BuildArtifactSpawner(environmentLayer)) return;
+            if (!BuildArtifactSpawner(environmentLayer, ArtifactChance, ArtifactSeed)) return;
             BuildDressing(environment.transform, environmentLayer, lampPrefab);
             if (!BuildVolumes()) return;
             if (!CheckClearance(environment.transform)) return;
@@ -394,15 +394,15 @@ namespace Harmont.Editor
             return material;
         }
 
-        static void BuildSafePath()
+        internal static void BuildSafePath(Vector3[] route)
         {
             var path = new GameObject("SafePath").AddComponent<SafePath>();
             var so = new SerializedObject(path);
             so.FindProperty("width").floatValue = SafePathWidth;
             var points = so.FindProperty("points");
-            points.arraySize = SafePathPoints.Length;
-            for (int i = 0; i < SafePathPoints.Length; i++)
-                points.GetArrayElementAtIndex(i).vector3Value = SafePathPoints[i];
+            points.arraySize = route.Length;
+            for (int i = 0; i < route.Length; i++)
+                points.GetArrayElementAtIndex(i).vector3Value = route[i];
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -410,7 +410,7 @@ namespace Harmont.Editor
         /// ArtifactSpawner : chaque config d'anomalie reçoit le prefab d'artefact de même origine
         /// (Prefabs/Artifacts, construits par Build Artifact Prefabs s'ils manquent).
         /// </summary>
-        static bool BuildArtifactSpawner(int environmentLayer)
+        internal static bool BuildArtifactSpawner(int environmentLayer, float chance, int seed)
         {
             var byOrigin = LoadArtifactPrefabs();
             if (byOrigin.Count == 0)
@@ -443,8 +443,8 @@ namespace Harmont.Editor
                     AssetDatabase.LoadAssetAtPath<AnomalyConfig>(configs[i].path);
                 entry.FindPropertyRelative("prefab").objectReferenceValue = byOrigin[configs[i].origin];
             }
-            so.FindProperty("chance").floatValue = ArtifactChance;
-            so.FindProperty("seed").intValue = ArtifactSeed;
+            so.FindProperty("chance").floatValue = chance;
+            so.FindProperty("seed").intValue = seed;
             so.FindProperty("obstacleMask").intValue = 1 << environmentLayer;
             so.ApplyModifiedPropertiesWithoutUndo();
             return true;

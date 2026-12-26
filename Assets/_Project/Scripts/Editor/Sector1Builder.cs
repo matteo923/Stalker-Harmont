@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Harmont.Anomalies;
 using Harmont.Core;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
@@ -8,6 +10,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 #if HARMONT_URP
 using Harmont.Core.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -22,8 +25,10 @@ namespace Harmont.Editor
     /// relient les cinq zones en boucles. NavMesh cuite, points d'apparition (SpawnPoints) : arrivée, hôte du
     /// campement, hostiles par zone, devant l'extraction. Ciel gris rouillé, brouillard volumétrique (profil
     /// Volume_Harmont_Sector1Fog) et trois repères lumineux visibles de l'un à l'autre jusqu'au campement.
+    /// Huit anomalies des trois types gardent les passages et les pièces, campement exclu.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
-    /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points. Réexécutable : écrase la scène.
+    /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
+    /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class Sector1Builder
@@ -115,6 +120,26 @@ namespace Harmont.Editor
 
             ("Extraction", "SkipSmall", 10f, 17f, 90f),
             ("Extraction", "CarWagon", 12f, 27f, 100f),
+        };
+
+        // Anomalies au sol (x, z), volumes du champ : 3 × 3 m (gravité), 2,5 × 2,5 m (gelée, cheveux d'ange).
+        // Dans un passage, elles sont poussées contre un bord et laissent l'autre libre.
+        static readonly Vector2[] Gravities =
+        {
+            new(-2.3f, SouthWallZ), // passage cour – carcasses, centre, sous le premier repère
+            new(-22.5f, 7.5f),      // entre les carcasses
+            new(11.5f, 21.5f),      // entre la benne et le break de l'extraction
+        };
+        static readonly Vector2[] Jellies =
+        {
+            new(-21.6f, SouthWallZ), // passage cour – carcasses, ouest, près de la grande benne
+            new(8f, 3f),             // devant la tête du pylône, après le passage carcasses – pylône
+            new(18.4f, NorthWallZ),  // passage pylône – extraction, au bout du tuyau
+        };
+        static readonly Vector2[] AngelHairs =
+        {
+            new(17.6f, 3.2f),       // sous le fût du pylône, accrochés à son embase
+            new(0.7f, NorthWallZ),  // passage carcasses – campement, centre, accrochés au bout du mur
         };
 
         /// <summary>Petits objets : (zone, modèle, matériau, x, z, cap).</summary>
@@ -221,6 +246,11 @@ namespace Harmont.Editor
         const float CellSize = 0.2f;
         const float ReachTolerance = 0.3f;
 
+        // Contournement : distance gardée aux volumes d'anomalie (bande sûre de 1,5 m), zone de franchissement d'un passage.
+        const float SafeClearance = 0.75f;
+        const float CrossingReach = 3f;
+        const float CrossingMargin = 1.5f;
+
         [MenuItem(MenuPath)]
         public static void Run()
         {
@@ -231,6 +261,12 @@ namespace Harmont.Editor
                 return;
             }
             if (!CheckAssets()) return;
+            var jellyShader = Shader.Find(AnomalyFieldBuilder.JellyShaderName);
+            if (jellyShader == null)
+            {
+                Debug.LogError(LogPrefix + $"shader {AnomalyFieldBuilder.JellyShaderName} introuvable.");
+                return;
+            }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             TestRoomBuilder.EnsureFolder(NavMeshFolder);
@@ -245,6 +281,7 @@ namespace Harmont.Editor
             BuildLights(environment);
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
+            AnomalyFieldBuilder.BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
@@ -266,7 +303,8 @@ namespace Harmont.Editor
             AddToBuildScenes();
             AssetDatabase.SaveAssets();
             if (walkable)
-                Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles.");
+                Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
+                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables.");
         }
 
         // --- Assets -------------------------------------------------------------------------------
@@ -592,6 +630,7 @@ namespace Harmont.Editor
         /// <summary>
         /// Inonde le sol depuis l'arrivée avec la capsule du joueur, au-dessus de la hauteur de marche : chaque point
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
+        /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
         static bool CheckWalkable(List<Transform> spawns)
         {
@@ -603,7 +642,7 @@ namespace Harmont.Editor
             foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position));
 
             bool ok = true;
-            HashSet<Vector2Int> reached = Flood(null);
+            HashSet<Vector2Int> reached = Flood(_ => false);
             foreach (Vector2Int cell in reached)
             {
                 Vector3 p = Cell(cell);
@@ -622,26 +661,59 @@ namespace Harmont.Editor
                     Debug.LogError(LogPrefix + $"passage « {name} » obstrué.");
                     ok = false;
                 }
-                ok &= CheckTargets(Flood(area), $" quand le passage « {name} » est fermé");
+                ok &= CheckTargets(Flood(p => area.Contains(new Vector2(p.x, p.z))), $" quand le passage « {name} » est fermé");
+            }
+
+            var anomalies = new List<Bounds>();
+            foreach (var anomaly in Object.FindObjectsByType<AnomalyBase>())
+                anomalies.Add(anomaly.GetComponent<BoxCollider>().bounds);
+            bool Dangerous(Vector3 p) =>
+                anomalies.Exists(b => b.SqrDistance(p + Vector3.up * SafeClearance) <= SafeClearance * SafeClearance);
+
+            HashSet<Vector2Int> safe = Flood(Dangerous);
+            ok &= CheckTargets(safe, " sans traverser d'anomalie");
+            foreach (var (name, area) in Passages)
+            {
+                if (IsCrossable(area)) continue;
+                Debug.LogError(LogPrefix + $"passage « {name} » infranchissable sans traverser d'anomalie.");
+                ok = false;
             }
             return ok;
 
-            HashSet<Vector2Int> Flood(Rect? closed)
+            // D'un côté à l'autre du mur sans quitter les abords du passage : un détour par un autre ne compte pas.
+            bool IsCrossable(Rect area)
             {
-                var seen = new HashSet<Vector2Int> { Vector2Int.zero };
-                var queue = new Queue<Vector2Int>();
-                queue.Enqueue(Vector2Int.zero);
+                bool alongZ = area.width > area.height;
+                Vector2 half = alongZ
+                    ? new Vector2(area.width * 0.5f + CrossingMargin, CrossingReach)
+                    : new Vector2(CrossingReach, area.height * 0.5f + CrossingMargin);
+                var near = new Rect(area.center - half, half * 2f);
+                float Side(Vector3 p) => alongZ ? p.z - area.center.y : p.x - area.center.x;
+                const float far = CrossingReach - CellSize * 2f;
+
+                var from = new List<Vector2Int>();
+                foreach (Vector2Int cell in safe)
+                    if (near.Contains(new Vector2(Cell(cell).x, Cell(cell).z)) && Side(Cell(cell)) < -far) from.Add(cell);
+                foreach (Vector2Int cell in Flood(p => !near.Contains(new Vector2(p.x, p.z)) || Dangerous(p), from))
+                    if (Side(Cell(cell)) > far) return true;
+                return false;
+            }
+
+            HashSet<Vector2Int> Flood(Predicate<Vector3> closed, List<Vector2Int> from = null)
+            {
+                from ??= new List<Vector2Int> { Vector2Int.zero };
+                var seen = new HashSet<Vector2Int>(from);
+                var queue = new Queue<Vector2Int>(from);
                 while (queue.Count > 0)
                 {
                     Vector2Int cell = queue.Dequeue();
-                    Vector3 from = Cell(cell);
+                    Vector3 at = Cell(cell);
                     // Hors de l'enceinte : fuite signalée, inutile d'aller plus loin.
-                    if (Mathf.Abs(from.x) > HalfX + 1f || Mathf.Abs(from.z) > HalfZ + 1f) continue;
+                    if (Mathf.Abs(at.x) > HalfX + 1f || Mathf.Abs(at.z) > HalfZ + 1f) continue;
                     if (!links.TryGetValue(cell, out List<Vector2Int> next)) links[cell] = next = Neighbours(cell);
                     foreach (Vector2Int n in next)
                     {
-                        Vector3 to = Cell(n);
-                        if (closed.HasValue && closed.Value.Contains(new Vector2(to.x, to.z))) continue;
+                        if (closed(Cell(n))) continue;
                         if (seen.Add(n)) queue.Enqueue(n);
                     }
                 }

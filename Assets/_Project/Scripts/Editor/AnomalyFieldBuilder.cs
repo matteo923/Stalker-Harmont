@@ -42,7 +42,7 @@ namespace Harmont.Editor
 
         const string MaterialFolder = "Assets/_Project/Art/Materials";
         const string JellyMaterialPath = MaterialFolder + "/WitchJelly.mat";
-        const string JellyShaderName = "Harmont/Anomalies/WitchJelly";
+        internal const string JellyShaderName = "Harmont/Anomalies/WitchJelly";
         // Matériau asset : sans référence dans la scène, le shader de particules URP serait retiré du build.
         const string SmokeMaterialPath = MaterialFolder + "/WitchJellySmoke.mat";
         const string SmokeShaderName = "Universal Render Pipeline/Particles/Unlit";
@@ -195,7 +195,7 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildBoltPool();
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", StartCheckpointPosition);
 
-            BuildAnomalies(jellyShader);
+            BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
             BuildSafePath();
             BuildExit();
             BuildStreetReturn();
@@ -273,7 +273,8 @@ namespace Harmont.Editor
                 new Vector3(xMax - xMin, BarrierHeight, BarrierThickness));
         }
 
-        static void BuildAnomalies(Shader jellyShader)
+        /// <summary>Groupe Anomalies : les trois types, posés au sol en (x, z), avec les configs du champ.</summary>
+        internal static void BuildAnomalies(Shader jellyShader, Vector2[] gravities, Vector2[] jellies, Vector2[] angelHairs)
         {
             var root = new GameObject("Anomalies");
             AnomalyConfig gravityConfig = LoadOrCreateConfig(GravityConfigPath, GravityVolume);
@@ -282,15 +283,15 @@ namespace Harmont.Editor
             Material puddle = LoadOrCreateJellyMaterial(jellyShader);
             Material smoke = LoadOrCreateSmokeMaterial();
 
-            for (int i = 0; i < Gravities.Length; i++)
+            for (int i = 0; i < gravities.Length; i++)
             {
-                var gravity = CreateAnomaly<GravityAnomaly>($"Gravity_{i + 1}", root.transform, Gravities[i], gravityConfig);
+                var gravity = CreateAnomaly<GravityAnomaly>($"Gravity_{i + 1}", root.transform, gravities[i], gravityConfig);
                 SetFloat(gravity, "diameter", GravityDiameter);
             }
 
-            for (int i = 0; i < Jellies.Length; i++)
+            for (int i = 0; i < jellies.Length; i++)
             {
-                var jelly = CreateAnomaly<WitchJellyAnomaly>($"WitchJelly_{i + 1}", root.transform, Jellies[i], jellyConfig);
+                var jelly = CreateAnomaly<WitchJellyAnomaly>($"WitchJelly_{i + 1}", root.transform, jellies[i], jellyConfig);
                 SetFloat(jelly, "diameter", JellyDiameter);
                 if (smoke != null)
                 {
@@ -311,8 +312,8 @@ namespace Harmont.Editor
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
-            for (int i = 0; i < AngelHairs.Length; i++)
-                CreateAnomaly<AngelHairAnomaly>($"AngelHair_{i + 1}", root.transform, AngelHairs[i], angelConfig);
+            for (int i = 0; i < angelHairs.Length; i++)
+                CreateAnomaly<AngelHairAnomaly>($"AngelHair_{i + 1}", root.transform, angelHairs[i], angelConfig);
         }
 
         static T CreateAnomaly<T>(string name, Transform parent, Vector2 position, AnomalyConfig config) where T : AnomalyBase

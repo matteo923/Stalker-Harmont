@@ -34,7 +34,10 @@ Material:
     m_Ints: []
     m_Floats:
     - _AffineAmount: 0.3
+    - _MaxCellSize: 2
+    - _MipBias: 0
     - _SnapResolution: 0
+    - _TexelsPerMeter: 128
     - _UseVertexColor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}

@@ -1,9 +1,10 @@
 // Shader opaque éclairé du projet : texture de base × couleur, émission, diffus de Lambert seul
 // (aucun spéculaire), ambiance par harmoniques sphériques. Lumière principale et lumières
 // additionnelles ombrées, y compris en Forward+ (boucle LIGHT_LOOP_BEGIN), cookies de lumière
-// (lampe torche) et brouillard Unity. Effets rétro réglables, tous neutres à 0 :
+// (lampe torche) et brouillard Unity. Effets rétro réglables, tous coupés net à 0 :
 // accrochage des sommets à une grille écran (_SnapResolution, lignes virtuelles), textures
 // affines sans correction de perspective (_AffineAmount) et couleur de sommet (_UseVertexColor).
+// _MipBias s'ajoute au biais de mipmap d'URP : positif, il calme le scintillement au loin.
 // L'accrochage est appliqué aussi aux passes de profondeur pour rester cohérent. Toutes les propriétés sont dans UnityPerMaterial,
 // identique dans chaque passe : compatible SRP Batcher.
 Shader "Harmont/RetroLit"
@@ -16,6 +17,7 @@ Shader "Harmont/RetroLit"
         [HDR] _EmissionColor ("Émission", Color) = (0, 0, 0, 1)
         _SnapResolution ("Accrochage des sommets (lignes écran, 0 = désactivé)", Float) = 0
         _AffineAmount ("Texture affine", Range(0, 1)) = 0.3
+        _MipBias ("Biais de mipmap (positif = plus stable au loin, plus flou)", Range(-2, 3)) = 0
         [ToggleUI] _UseVertexColor ("Couleur de sommet", Float) = 0
         // Lus par SurfaceMeshFactory à la création des sols et murs, jamais par le shader.
         _TexelsPerMeter ("Pixels par mètre des sols et murs (relancer le builder)", Float) = 128
@@ -43,6 +45,7 @@ Shader "Harmont/RetroLit"
             float _SnapResolution;
             half _AffineAmount;
             half _UseVertexColor;
+            half _MipBias;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -158,8 +161,13 @@ Shader "Harmont/RetroLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                float2 uv = lerp(input.uv, input.affineUV.xy / input.affineUV.z, _AffineAmount);
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv) * _BaseColor * input.color;
+                // À 0, l'UV corrigée en perspective est prise telle quelle, sans passer par le rapport affine.
+                float2 uv = input.uv;
+                if (_AffineAmount > 0.0)
+                {
+                    uv = lerp(input.uv, input.affineUV.xy / input.affineUV.z, _AffineAmount);
+                }
+                half4 albedo = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, uv, _MipBias) * _BaseColor * input.color;
                 half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
 
                 // InputData : requis par LIGHT_LOOP_BEGIN en Forward+ (positionWS, UV écran).
@@ -212,7 +220,8 @@ Shader "Harmont/RetroLit"
                     diffuse += input.vertexLight;
                 #endif
 
-                half3 emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, uv * _EmissionMap_ST.xy + _EmissionMap_ST.zw).rgb
+                half3 emission = SAMPLE_TEXTURE2D_BIAS(_EmissionMap, sampler_EmissionMap,
+                    uv * _EmissionMap_ST.xy + _EmissionMap_ST.zw, _MipBias).rgb
                     * _EmissionColor.rgb;
 
                 half3 color = albedo.rgb * diffuse + emission;

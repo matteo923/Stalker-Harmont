@@ -9,6 +9,7 @@ Une ligne par fichier : `chemin` — rôle. Chemins de code relatifs à `Assets/
 - `Docs/INDEX.md` — cet index
 - `Docs/texture_diagnostic.md` — causes vérifiées de l'étirement (UV 0-1 du cube), du glissement (_AffineAmount) et du scintillement au loin (mips trop fins, biais URP) des textures
 - `Docs/trailer_plan.md` — plan du trailer : 6 plans (P01 à P06), départs et durées, 30 s au total
+- `Docs/assemble_trailer.md` — assemblage du trailer avec ffmpeg : contrôle des clips, mise bout à bout, musique avec fondus, export MP4 H.264, version verticale 9:16
 - `Docs/textures_preview.png` — planche des textures générées, chacune répétée 3 × 3 (gen_textures.py)
 - `Docs/kit_walls_preview.png` — planche du kit de murs : les 4 pièces en ombrage ambiant seul et une pièce 4 × 4 m assemblée et texturée (gen_kit_walls.py)
 - `Docs/kit_ground_preview.png` — planche du kit de sol : les 5 pièces en ombrage ambiant seul et une rue de 4 m assemblée et texturée (gen_kit_ground.py)
@@ -75,6 +76,7 @@ Tests/{EditMode,PlayMode}.
 - `Scripts/Trailer/TrailerRevealAction.cs` — ITrailerAction : shot (éclair blanc au bord du cadre, étincelles de ShotEffects sans tir, lumière rouge du logo), fall (pancarte : sursaut, pivot autour d’un anneau, chute hors champ en 0,6 s de temps de jeu, poussière), tagline (accroche TextMeshPro) ; balancement du début ; pose calculée par formule, sans physique
 - `Scripts/Trailer/Editor/TrailerShotBuilder.cs` — classe de base d'un plan : scène Trailer_<ShotId>, Timeline vide à durée fixe (GUID conservé), Brain Cinemachine, RetroResolution, chargeur, bandes, récepteur d'événements, voile et source de secousses ; contenu du plan dans BuildContent, événements par AddEvent ; objets à masquer par HiddenDecor ; utilitaires communs Find, HierarchyPath, GroundHeight, SetCurve, AddCamera et CreateBoltMaterial
 - `Scripts/Trailer/Editor/TrailerBuilder.cs` — menus Tools/Harmont/Trailer/Build All (crée TrailerSettings, contrôle les noms de types, reconstruit TrailerStalker.prefab puis tous les plans dérivés) et Play Shot (plan ouvert, sinon sélectionné, sinon le premier)
+- `Scripts/Trailer/Editor/TrailerRecorder.cs` — menu Tools/Harmont/Trailer/Record Trailer : joue chaque plan (hors P00) et l’enregistre dans Builds/Trailer/ (1920 × 1080, 30 images/s, son) ; MP4 H.264, WebM VP8 sous Linux, suite PNG + WAV si l’encodeur échoue
 - `Scripts/Trailer/Editor/TrailerAudioBuilder.cs` — sons du trailer, lancé par Build All : génère les WAV absents de Audio/Trailer/ (jamais réécrits), prend d’abord ceux de Audio/Trailer/Private/ (hors git, sous licence), pose sur chaque plan une piste Audio par son (table Cues : départ, fin, volume, fondus) et la piste Music
 - `Scripts/Trailer/Editor/TrailerStalkerBuilder.cs` — (ré)écrit Prefabs/Trailer/TrailerStalker.prefab, lancé par Build All (vitesses naturelles lues dans AC_Player)
 - `Scripts/Trailer/Editor/TrailerP00Test.cs` — plan d'essai P00 : 2 s de Harmont_Street, caméra fixe

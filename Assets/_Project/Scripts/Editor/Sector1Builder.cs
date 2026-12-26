@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Core;
+using Harmont.Items;
 using Harmont.Visitors;
 using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
@@ -31,8 +32,9 @@ namespace Harmont.Editor
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
-    /// Rencontre scriptée (VisitorScriptedEncounter), jouée une fois : à l'entrée dans la cour, un Visiteur traverse au
-    /// loin le passage du centre, sous le premier repère, d'un mur à l'autre.
+    /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
+    /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
+    /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -245,11 +247,33 @@ namespace Harmont.Editor
         static readonly Vector3 ExitPosition = new(24f, 0f, 28.5f);
         static readonly Vector3 ExitSize = new(3f, 2.5f, 2f);
 
-        // Rencontre scriptée : zone passé le portail, bien plus large que lui ; trajet derrière le mur sud, d'est en
+        // Dans ce brouillard, le nuage d'un Visiteur ne se distingue qu'à 6 ou 7 m : les zones sont près des trajets.
+        // Première rencontre : zone passé le portail, bien plus large que lui ; trajet derrière le mur sud, d'est en
         // ouest. Le Visiteur se forme et se dissipe caché par le mur : la cour ne le voit que dans l'ouverture.
-        static readonly Vector3 EncounterZone = new(0f, 1.25f, -18.5f);
-        static readonly Vector3 EncounterZoneSize = new(18f, 2.5f, 2.2f);
-        static readonly Vector3[] EncounterPath = { new(3.2f, 0f, -6f), new(-6f, 0f, -6f) };
+        static readonly Vector3 YardZone = new(0f, 1.25f, -16.1f);
+        static readonly Vector3 YardZoneSize = new(18f, 2.5f, 2.2f);
+        static readonly Vector3[] YardPath = { new(3.2f, 0f, -5.5f), new(-6f, 0f, -5.5f) };
+
+        // Seconde rencontre : zone entre la benne et le grillage, 7 m avant la grille, le temps qu'elle se ferme même
+        // devant un joueur qui court. Le Visiteur se forme derrière la grille, la ferme, puis longe le grillage jusqu'au mur.
+        static readonly Vector3 GateZone = new(-1f, 1.25f, 7.5f);
+        static readonly Vector3 GateZoneSize = new(9.6f, 2.5f, 2f);
+        static readonly Vector3[] GatePath = { new(-2.6f, 0f, 15f), new(-2.2f, 0f, 15f), new(3.6f, 0f, 15f) };
+        const int GateClosingPoint = 1;
+
+        // Grille du passage carcasses – campement, centre : vantail à l'ouest, qui s'ouvre vers le campement ; une travée
+        // de grillage ferme le reste, sous les cheveux d'ange. Fermée, elle est coincée.
+        const float GrilleWest = -3f;
+        const float GrilleEast = 2f;
+        const float GrilleHeight = 2.4f;
+        const float GrilleGap = 0.06f;
+        const float GrilleGround = 0.08f;
+        const float GrilleBar = 0.05f;
+        const float GrillePost = 0.1f;
+        const int GrilleBars = 9;
+        const float GrilleOpenAngle = -95f;
+        const string GrillePrompt = "Grille coincée";
+        const string InteractableLayer = "Interactable";
 
         public const string EntranceSpawnId = "S1_Entrance";
         public const string ExtractionSpawnId = "S1_Extraction";
@@ -329,11 +353,19 @@ namespace Harmont.Editor
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
                 TestRoomBuilder.BuildLootCrate(name, new Vector3(x, 0f, z), yaw, items, title);
 
-            VisitorScriptedEncounter encounter = BuildEncounter();
+            // Ouverte pour les contrôles ; le passage fermé, ils exigent déjà un détour vers chaque point.
+            Door grille = BuildGrille(environment, layer, out Transform hinge);
+            hinge.localRotation = Quaternion.Euler(0f, GrilleOpenAngle, 0f);
+            var encounters = new[]
+            {
+                BuildEncounter("VisitorEncounter_Yard", YardZone, YardZoneSize, YardPath),
+                BuildEncounter("VisitorEncounter_Gate", GateZone, GateZoneSize, GatePath, grille, GateClosingPoint, GrilleOpenAngle),
+            };
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns, notes) & CheckNavMesh(spawns);
+            hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
             var player = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(PlayerPrefabPath), scene);
@@ -343,8 +375,9 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildCheckpoint(checkpoints, "Checkpoint_Start", spawns[0].position);
 
             TestRoomBuilder.AssignUniqueIds(scene);
-            if (encounter.FindProblem() is { } problem)
+            foreach (VisitorScriptedEncounter encounter in encounters)
             {
+                if (encounter.FindProblem() is not { } problem) continue;
                 Debug.LogError(LogPrefix + $"{encounter.name} : {problem}.");
                 return;
             }
@@ -648,25 +681,84 @@ namespace Harmont.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Visiteur aperçu en entrant dans la cour ; aucune grille à fermer, le vantail du portail est fixe.</summary>
-        static VisitorScriptedEncounter BuildEncounter()
+        /// <summary>Rencontre jouée quand le joueur entre dans la zone ; le Visiteur ferme la grille donnée, s'il y en a une.</summary>
+        static VisitorScriptedEncounter BuildEncounter(string name, Vector3 center, Vector3 size, Vector3[] path,
+            Door gate = null, int gatePoint = 0, float gateOpenAngle = 0f)
         {
-            var go = new GameObject("VisitorEncounter_Yard") { layer = LayerMask.NameToLayer("Ignore Raycast") };
-            go.transform.position = EncounterZone;
+            var go = new GameObject(name) { layer = LayerMask.NameToLayer("Ignore Raycast") };
+            go.transform.position = center;
             var zone = go.AddComponent<BoxCollider>();
             zone.isTrigger = true;
-            zone.size = EncounterZoneSize;
+            zone.size = size;
 
-            var points = new Transform[EncounterPath.Length];
+            var points = new Transform[path.Length];
             for (int i = 0; i < points.Length; i++)
             {
                 points[i] = new GameObject($"Point_{i + 1}").transform;
                 points[i].SetParent(go.transform, false);
-                points[i].position = EncounterPath[i];
+                points[i].position = path[i];
             }
             var encounter = go.AddComponent<VisitorScriptedEncounter>();
-            encounter.Setup(Load<GameObject>(VisitorEntityBuilder.PrefabPath), points);
+            encounter.Setup(Load<GameObject>(VisitorEntityBuilder.PrefabPath), points, gate, gatePoint, gateOpenAngle);
             return encounter;
+        }
+
+        /// <summary>
+        /// Grille du passage du centre vers le campement : travée et poteau fixes dans le décor, vantail à barreaux (Door)
+        /// hors du décor, pour rester absent de la NavMesh cuite ; il la découpe lui-même là où il se trouve.
+        /// </summary>
+        static Door BuildGrille(Transform environment, int layer, out Transform hinge)
+        {
+            Transform frame = Group("Grille", environment, layer);
+            Place(SectorPath("Fence"), SectorSurface, "Fence_Grille", frame, layer, GrilleEast - FenceBay * 0.5f, NorthWallZ, 0f);
+            const float postX = GrilleEast - FenceBay - GrillePost * 0.5f;
+            Wall("Grille_Post", frame, layer, MetalSurface, new Vector3(postX, GrilleHeight * 0.5f, NorthWallZ),
+                new Vector3(GrillePost, GrilleHeight, GrillePost));
+
+            var root = new GameObject("Grille_Camp");
+            root.transform.position = new Vector3(GrilleWest + GrilleGap, 0f, NorthWallZ);
+            hinge = new GameObject("Hinge").transform;
+            hinge.SetParent(root.transform, false);
+            var body = hinge.gameObject.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+
+            const float width = postX - GrillePost * 0.5f - GrilleGap - (GrilleWest + GrilleGap);
+            const float height = GrilleHeight - GrilleGround;
+            var leaf = new GameObject("Leaf") { layer = LayerMask.NameToLayer(InteractableLayer) };
+            leaf.transform.SetParent(hinge, false);
+            leaf.transform.localPosition = new Vector3(width * 0.5f, GrilleGround + height * 0.5f, 0f);
+            var box = leaf.AddComponent<BoxCollider>();
+            box.size = new Vector3(width, height, GrilleBar);
+            var obstacle = leaf.AddComponent<NavMeshObstacle>();
+            obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.size = box.size;
+            obstacle.carving = true;
+
+            for (int i = 0; i < GrilleBars; i++)
+                Bar($"Bar_{i + 1}", new Vector3(Mathf.Lerp(-0.5f, 0.5f, i / (GrilleBars - 1f)) * (width - GrilleBar), 0f, 0f),
+                    new Vector3(GrilleBar, height, GrilleBar));
+            for (int i = 0; i < 3; i++)
+                Bar($"Rail_{i + 1}", new Vector3(0f, (i - 1) * 0.5f * (height - GrilleBar), 0f),
+                    new Vector3(width, GrilleBar, GrilleBar * 0.8f));
+
+            var door = root.AddComponent<Door>();
+            var so = new SerializedObject(door);
+            so.FindProperty("hinge").objectReferenceValue = hinge;
+            so.FindProperty("leaf").objectReferenceValue = box;
+            so.FindProperty("lockedPrompt").stringValue = GrillePrompt;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return door;
+
+            // Barreau sans collider : celui du vantail suffit.
+            void Bar(string name, Vector3 local, Vector3 size)
+            {
+                GameObject bar = SurfaceMeshFactory.Create(name, leaf.transform, leaf.layer, Surface(MetalSurface),
+                    leaf.transform.TransformPoint(local), size, SurfaceTurns.Half, SurfaceSeed);
+                bar.isStatic = false;
+                Object.DestroyImmediate(bar.GetComponent<BoxCollider>());
+            }
         }
 
         /// <summary>

@@ -29,22 +29,30 @@ namespace Harmont.Visitors
         [SerializeField] Door gate;
         [Tooltip("Indice du point du trajet où il la ferme (0 = dès l'apparition).")]
         [SerializeField, Min(0)] int gatePoint;
+        [Tooltip("Angle où la grille attend, ouverte et coincée, que le Visiteur la ferme ; elle reste ensuite coincée "
+            + "(degrés, le signe donne le côté ; 0 = grille laissée telle quelle).")]
+        [SerializeField, Range(-170f, 170f)] float gateOpenAngle;
 
         bool _played;
 
         /// <summary>Configure la rencontre (scripts de construction, tests).</summary>
-        public void Setup(GameObject prefab, Transform[] points, Door gateToClose = null, int gatePointIndex = 0)
+        public void Setup(GameObject prefab, Transform[] points, Door gateToClose = null, int gatePointIndex = 0,
+            float gateAngle = 0f)
         {
             visitorPrefab = prefab;
             path = points ?? Array.Empty<Transform>();
             gate = gateToClose;
             gatePoint = gatePointIndex;
+            gateOpenAngle = gateAngle;
         }
 
         void Start()
         {
             string problem = FindProblem();
             if (problem != null) Debug.LogError($"[Visitors] VisitorScriptedEncounter {name} : {problem}.", this);
+
+            // Rencontre déjà jouée : le WorldState a retiré le déclencheur avant ce Start, la grille garde son état.
+            if (gate != null && gateOpenAngle != 0f) gate.RestoreState(new DoorState(true, true, gateOpenAngle));
         }
 
         /// <summary>Défaut de réglage, ou null si la rencontre peut se jouer.</summary>

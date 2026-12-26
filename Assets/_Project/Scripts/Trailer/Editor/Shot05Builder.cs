@@ -31,9 +31,10 @@ namespace Harmont.Trailer.Editor
         const float LookHeight = 1.3f;
         const float FieldOfView = 26f;
 
-        const double CloudTime = 2d;
-        const double SilhouetteTime = 3d;
-        const double FadeTime = 5.5d;
+        internal const double HeartbeatTime = 1d; // silence avant
+        internal const double CloudTime = 2d;
+        internal const double SilhouetteTime = 3d;
+        internal const double FadeTime = 5.5d;
 
         const float UntilEnd = 0f; // durée d'une coupure qui tient jusqu'à la fin du plan
 

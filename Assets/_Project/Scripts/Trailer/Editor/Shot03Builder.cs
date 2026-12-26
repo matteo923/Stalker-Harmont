@@ -22,8 +22,8 @@ namespace Harmont.Trailer.Editor
         const string AnomalyName = "Gravity_2";     // couloir sud, dégagé sur 20 m vers l'est
         const string ActionName = "Shot Bolt";
 
-        const double LaunchTime = 2d;
-        const double EntryTime = 3.5d;
+        internal const double LaunchTime = 2d;
+        internal const double EntryTime = 3.5d;
         const float SlowMoScale = 0.2f;
         const float SlowMoDuration = 1.5f;
 

@@ -95,6 +95,7 @@ namespace Harmont.Trailer.Editor
             receiver.ApplyModifiedPropertiesWithoutUndo();
 
             BuildContent(timeline, director, shotCamera.GetComponent<CinemachineBrain>());
+            TrailerAudioBuilder.AddAudio(ShotId, timeline, director);
             EditorUtility.SetDirty(timeline);
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))

@@ -28,14 +28,15 @@ namespace Harmont.Trailer.Editor
         const string ActionName = "Title Sign";
 
         // Chronologie (s de plan).
-        const float FadeInDuration = 0.3f;
-        const double ShotTime = 2.5d;
-        const double FallTime = 2.55d;
-        const double SlowStart = 2.6d;
+        internal const float FadeInDuration = 0.3f;
+        internal const double WindEndTime = 1.5d; // silence jusqu'au tir
+        internal const double ShotTime = 2.5d;
+        internal const double FallTime = 2.55d;
+        internal const double SlowStart = 2.6d;
         const double SlowEnd = 3.4d;
         const float SlowScale = 0.3f;
         const double TaglineTime = 4d;
-        const double FadeOutTime = 4.8d;
+        internal const double FadeOutTime = 4.8d;
         const float ShakeForce = 0.12f;
         const float ShakeDuration = 0.2f;
 

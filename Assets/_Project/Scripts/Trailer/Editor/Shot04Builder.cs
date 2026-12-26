@@ -31,6 +31,8 @@ namespace Harmont.Trailer.Editor
         static readonly Vector3 LookEnd = new Vector3(0f, 1.1f, -0.3f);
         const float FieldOfView = 40f;
 
+        internal const double RevealTime = 1d; // les fils entrent dans le faisceau (voir Sweep)
+
         /// <summary>
         /// Balayage : cap de la lampe (degrés, positif vers la droite) selon l'instant. Les fils n'entrent dans le faisceau
         /// qu'après 1 s : l'anomalie cherche une lampe une fois par seconde, elle a alors trouvé celle du plan.

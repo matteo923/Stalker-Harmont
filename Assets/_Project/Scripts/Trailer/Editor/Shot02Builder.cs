@@ -27,10 +27,10 @@ namespace Harmont.Trailer.Editor
         const string GroundMaterialPath = "Assets/_Project/Art/Materials/M_Asphalt.mat";
         const string ActionName = "Shot Door";
 
-        const double CutTime = 2.5d;
+        internal const double CutTime = 2.5d;
 
         // Porte.
-        const double OpenTime = 0.3d;
+        internal const double OpenTime = 0.3d;
         const float OpenSpeed = 70f;            // degrés/s : ouverte vers 1,7 s
         const float OpenAngle = 100f;
 

@@ -45,7 +45,7 @@ namespace Harmont.Trailer.Editor
         const float FadeDuration = 0.5f;
 
         /// <summary>Grésillement : (instant, durée) de chaque coupure de l'enseigne.</summary>
-        static readonly (double time, float duration)[] SignCuts =
+        internal static readonly (double time, float duration)[] SignCuts =
         {
             (3d, 0.1f), (3.2d, 0.07f), (3.37d, 0.3f), (3.77d, 0.07f),
         };

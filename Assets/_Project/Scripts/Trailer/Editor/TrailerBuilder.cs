@@ -31,6 +31,7 @@ namespace Harmont.Trailer.Editor
             CheckTypeNames(LoadOrCreateSettings());
 
             if (!TrailerStalkerBuilder.Build()) return;
+            TrailerAudioBuilder.CreateMissingSounds();
 
             int built = 0;
             List<TrailerShotBuilder> shots = FindShots();

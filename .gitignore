@@ -40,6 +40,10 @@ crashlytics-build.properties
 *.aab
 *.unitypackage
 
+# Musique du trailer (déposée par chacun)
+/Assets/_Project/Audio/Trailer/Music/
+/Assets/_Project/Audio/Trailer/Music.meta
+
 # Blender
 *.blend1
 *.blend2

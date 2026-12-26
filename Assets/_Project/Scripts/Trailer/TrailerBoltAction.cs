@@ -8,6 +8,7 @@ namespace Harmont.Trailer
     /// lumières) l'accompagne ensuite. Le visuel du pool peut être remplacé par un modèle à l'échelle réelle.
     /// Dès le lancer, le pas physique est fixe, même au début et à la fin d'un SlowMo (TrailerEventReceiver le change
     /// alors, à une image près) : la trajectoire est la même à chaque lecture, quel que soit le découpage en images.
+    /// Le tintement de ses chocs (BoltImpact) est coupé : au ralenti, il sonnait faux.
     /// </summary>
     [DefaultExecutionOrder(100)] // LateUpdate après celui de TrailerEventReceiver
     public sealed class TrailerBoltAction : MonoBehaviour, ITrailerAction
@@ -27,6 +28,7 @@ namespace Harmont.Trailer
 
         GameObject _visual;
         Renderer _hidden;
+        AudioSource _muted;
         float _projectStep;
 
         /// <summary>Boulon en vol ; null avant le lancer.</summary>
@@ -44,6 +46,7 @@ namespace Harmont.Trailer
             Bolt = pool.Launch(launchPosition, Quaternion.Euler(launchRotation), launchVelocity, angularVelocity);
             if (Bolt == null) return;
             Time.fixedDeltaTime = physicsStep;
+            if (Bolt.TryGetComponent(out _muted)) _muted.mute = true;
             if (visualPrefab != null) ReplaceVisual();
             Track();
         }
@@ -61,6 +64,7 @@ namespace Harmont.Trailer
         void OnDestroy()
         {
             Time.fixedDeltaTime = _projectStep;
+            if (_muted != null) _muted.mute = false;
             RestoreVisual();
         }
 

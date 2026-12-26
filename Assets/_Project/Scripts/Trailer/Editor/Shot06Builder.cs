@@ -12,8 +12,9 @@ using UnityEngine.Timeline;
 namespace Harmont.Trailer.Editor
 {
     /// <summary>
-    /// Plan 6, la révélation du titre (5 s), sans décor de jeu : la pancarte russe se balance devant le noir ; à 2,5 s un
-    /// coup de feu hors champ la décroche et dévoile le logo, éclairé en rouge ; accroche à 4 s, fondu au noir à 4,8 s.
+    /// Plan 6, la révélation du titre (10 s), sans décor de jeu : la pancarte russe se balance devant le noir ; à 2,5 s un
+    /// coup de feu hors champ la décroche et dévoile le logo, éclairé en rouge ; accroche à 4 s, titre tenu
+    /// jusqu'au fondu au noir à 9,8 s.
     /// Repère du plan : centre de la pancarte à l'origine, caméra dans l'axe -Z regardant vers +Z.
     /// </summary>
     public sealed class Shot06Builder : TrailerShotBuilder
@@ -36,7 +37,7 @@ namespace Harmont.Trailer.Editor
         const double SlowEnd = 3.4d;
         const float SlowScale = 0.3f;
         const double TaglineTime = 4d;
-        internal const double FadeOutTime = 4.8d;
+        internal const double FadeOutTime = 9.8d;
         const float ShakeForce = 0.12f;
         const float ShakeDuration = 0.2f;
 
@@ -82,7 +83,7 @@ namespace Harmont.Trailer.Editor
         const float FogPriority = 20f;
 
         public override string ShotId => "P06_Revelation";
-        protected override double Duration => 5d;
+        protected override double Duration => 10d;
         protected override string DecorScenePath => null;
 
         protected override void BuildContent(TimelineAsset timeline, PlayableDirector director, CinemachineBrain brain)

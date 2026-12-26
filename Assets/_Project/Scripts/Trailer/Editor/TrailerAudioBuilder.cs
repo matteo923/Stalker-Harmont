@@ -98,7 +98,7 @@ namespace Harmont.Trailer.Editor
                     yield return Cue.Between(Drone, 0.5f, Shot02Builder.CutTime, end, 1d);
                     break;
 
-                case "P03": // boulon : muet en vol, le compteur s'affole, drone dans l'anomalie (le choc au sol est celui du jeu)
+                case "P03": // boulon : muet en vol, le compteur s'affole, drone dans l'anomalie (chocs au sol muets, voir TrailerBoltAction)
                     yield return Cue.Between(Wind, 0.5f, 0d, Shot03Builder.EntryTime, 0.3d, 0.2d);
                     yield return Cue.Between(Geiger, 0.7f, Shot03Builder.LaunchTime, end, 1.5d, 0.2d);
                     yield return Cue.Between(Drone, 0.8f, Shot03Builder.EntryTime, end, 0.3d, 0.2d);

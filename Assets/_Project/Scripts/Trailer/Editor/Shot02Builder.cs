@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using Harmont.Core.Rendering;
 using Harmont.Items;
 using Unity.Cinemachine;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -15,9 +17,11 @@ namespace Harmont.Trailer.Editor
     /// <summary>
     /// Plan 2, le bar (5 s). De 0 à 2,5 s : la porte s'ouvre vers la salle sur le Stalker à contre-jour ; un projecteur froid
     /// derrière lui traverse les vitres dès la première image, face aux suspensions ambrées. De 2,5 à 5 s : gros plan sur
-    /// le boulon posé sur le comptoir, la caméra tourne lentement autour, porte ouverte au fond.
+    /// le boulon couché dans un petit bol de métal sur le comptoir, la caméra tourne lentement autour, porte ouverte au fond.
+    /// Les clients, debout en jeu, sont assis pour ce plan (TrailerSeating) ; le barman reste debout.
     /// La porte et les vitres du décor, opaques et sans Door, sont remplacées par des copies (TrailerDoorAction).
     /// </summary>
+    [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public sealed class Shot02Builder : TrailerShotBuilder
     {
         const string DoorName = "SM_Bar_Door";
@@ -37,12 +41,23 @@ namespace Harmont.Trailer.Editor
         // Écarts au seuil : x monde, y hauteur, z vers la rue (négatif : dans la salle).
         static readonly Vector3 DoorCamera = new Vector3(-0.35f, 1.35f, -4.7f);
         static readonly Vector3 DoorAim = new Vector3(0f, 1.2f, 0f);
-        const float DoorFieldOfView = 33f;
+        const float DoorFieldOfView = 36f;      // clients assis près des tables compris
         static readonly Vector3 StalkerOffset = new Vector3(0f, 0f, 0.95f);
         static readonly Vector3 ProjectorOffset = new Vector3(0.25f, 2.6f, 4.5f);
         static readonly Vector3 ProjectorAim = new Vector3(0f, 1f, -1f);
         static readonly Vector2 GroundSize = new Vector2(24f, 14f);
         const float GroundDrop = 0.02f;         // m sous le sol du bar
+
+        // Clients assis : personnage, tabouret le plus proche côté allée, meuble devant lui.
+        const string BarParts = "SM_Bar_";
+        static readonly (string character, string stool, string surface, bool handOnThigh)[] Seats =
+        {
+            ("Tomas", "Stool_04", "Table_02", true),
+            ("Client1", "Stool_02", "Table_01", false),
+            ("Receleur", "Stool_08", "Table_03", true),
+            ("Client3", "Stool_10", "Table_04", false),
+            ("Client2", "BarStool_05", "Counter", false),
+        };
 
         // Lumière froide.
         static readonly Color ColdLight = new Color(0.32f, 0.6f, 1f);
@@ -54,11 +69,30 @@ namespace Harmont.Trailer.Editor
 
         // Boulon : sur le comptoir, entre la radio et le barman ; la porte est dans l'axe au fond.
         static readonly Vector2 BoltOffset = new Vector2(-0.5f, 0.1f); // du centre du comptoir (x, z)
-        const float BoltYaw = 200f;             // nœud vers la caméra
+        const float BoltTilt = 58f;             // degrés depuis la verticale : la tête repose au-delà du bord
+        const float BoltRadius = 0.0065f;       // tige filetée
+        const float BoltLeanYaw = 65f;          // degrés, de l'axe de la porte vers la droite de l'image
+        const float BowlShift = 0.018f;         // bol décalé : c'est le boulon qui est au centre du cadre
+
+        // Bol, tourné autour de Y : (rayon, hauteur) en mètres, dessous puis dedans.
+        const string BowlTexturePath = "Assets/_Project/Art/Textures/T_Concrete.png"; // grain neutre : teinté, étain terni
+        static readonly Color BowlColor = new Color(0.5f, 0.52f, 0.52f);
+        const float BowlTiling = 10f;           // répétitions par mètre
+        const int BowlSides = 40;
+        static readonly Vector2[] BowlOutside =
+        {
+            new Vector2(0f, 0f), new Vector2(0.024f, 0f), new Vector2(0.031f, 0.003f), new Vector2(0.037f, 0.009f),
+            new Vector2(0.041f, 0.016f), new Vector2(0.043f, 0.0195f),
+        };
+        static readonly Vector2[] BowlInside =
+        {
+            new Vector2(0.041f, 0.0195f), new Vector2(0.039f, 0.016f), new Vector2(0.035f, 0.01f), new Vector2(0.03f, 0.005f),
+            new Vector2(0.023f, 0.0025f), new Vector2(0f, 0.0025f),
+        };
         const float BoltAimHeight = 0.026f;
-        const float BoltDistance = 0.17f;
-        const float BoltPitch = 7f;
-        const float BoltFieldOfView = 28f;
+        const float BoltDistance = 0.18f;
+        const float BoltPitch = 10f;             // assez haut pour voir dans le bol
+        const float BoltFieldOfView = 30f;
         const float OrbitStart = 24f;           // degrés, depuis l'axe boulon-porte
         const float OrbitEnd = 4f;
 
@@ -107,6 +141,7 @@ namespace Harmont.Trailer.Editor
                 Material glass = BuildGlassMaterial();
                 door = BuildDoor(leaf, leafGlass, leafBounds, glass);
                 CopyRenderer(windows, null, glass);
+                BuildSeating(decor);
             }
             finally
             {
@@ -188,6 +223,27 @@ namespace Harmont.Trailer.Editor
             action.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        // --- Clients --------------------------------------------------------------------------------
+
+        static void BuildSeating(Scene decor)
+        {
+            var seating = new SerializedObject(new GameObject("Shot Seating").AddComponent<TrailerSeating>());
+            SerializedProperty seats = seating.FindProperty("seats");
+            seats.arraySize = Seats.Length;
+            for (int i = 0; i < Seats.Length; i++)
+            {
+                (string character, string stool, string surface, bool handOnThigh) = Seats[i];
+                Bounds seat = Find(decor, BarParts + stool).GetComponent<MeshRenderer>().bounds;
+                SerializedProperty data = seats.GetArrayElementAtIndex(i);
+                data.FindPropertyRelative("character").stringValue = HierarchyPath(Find(decor, character));
+                data.FindPropertyRelative("position").vector3Value = new Vector3(seat.center.x, seat.max.y, seat.center.z);
+                data.FindPropertyRelative("surfaceHeight").floatValue =
+                    Find(decor, BarParts + surface).GetComponent<MeshRenderer>().bounds.max.y;
+                data.FindPropertyRelative("handOnThigh").boolValue = handOnThigh;
+            }
+            seating.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         // --- Dehors ---------------------------------------------------------------------------------
 
         /// <summary>Un seul point de trajet : la marionnette reste sur place, à l'idle, lampe éteinte.</summary>
@@ -231,15 +287,74 @@ namespace Harmont.Trailer.Editor
         static void BuildBolt(Vector3 position, Vector3 threshold)
         {
             var bolt = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(BoltModelPath));
-            bolt.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, BoltYaw, 0f));
             var renderer = bolt.GetComponentInChildren<MeshRenderer>();
             renderer.sharedMaterial = CreateBoltMaterial("M_P02_BoltHero");
 
             Vector3 toDoor = threshold - position;
             toDoor.y = 0f;
             Quaternion axis = Quaternion.LookRotation(toDoor);
+            Vector3 lean = axis * Quaternion.Euler(0f, BoltLeanYaw, 0f) * Vector3.forward;
+            Vector3 bowl = position - lean * BowlShift;
+            BuildBowl(bowl);
+
+            // Le bas de la tige touche le fond, son dessous repose sur le bord ; le nœud (+Z du modèle) est au-dessus.
+            float tilt = BoltTilt * Mathf.Deg2Rad, floor = BowlInside[^1].y;
+            Vector2 rim = BowlInside[0];
+            float foot = rim.x - (rim.y - floor) * Mathf.Tan(tilt) - BoltRadius * Mathf.Cos(tilt);
+            bolt.transform.SetPositionAndRotation(bowl + lean * foot + Vector3.up * (floor + BoltRadius * Mathf.Sin(tilt)),
+                Quaternion.LookRotation(-lean) * Quaternion.Euler(-BoltTilt, 0f, 0f));
             BuildBoltLight("Bolt Key", position, axis * KeyOffset, AmberLight, KeyIntensity);
             BuildBoltLight("Bolt Rim", position, axis * RimOffset, ColdLight, RimIntensity);
+        }
+
+        static void BuildBowl(Vector3 position)
+        {
+            var bowl = new GameObject("Bolt Bowl");
+            bowl.transform.position = position;
+            bowl.AddComponent<MeshFilter>().sharedMesh = BuildBowlMesh();
+            var material = new Material(Shader.Find("Harmont/RetroLit")) { name = "M_P02_Bowl" };
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(BowlTexturePath));
+            material.SetColor("_BaseColor", BowlColor);
+            material.SetFloat("_AffineAmount", 0f); // en gros plan, la texture affine se tordrait
+            bowl.AddComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        /// <summary>Dessous, bord et dedans ont leurs propres sommets : arête nette au bord, parois lisses.</summary>
+        static Mesh BuildBowlMesh()
+        {
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            void Revolve(Vector2[] profile)
+            {
+                int first = vertices.Count;
+                foreach (Vector2 point in profile)
+                    for (int side = 0; side <= BowlSides; side++)
+                    {
+                        float angle = side * 2f * Mathf.PI / BowlSides;
+                        var vertex = new Vector3(Mathf.Cos(angle) * point.x, point.y, Mathf.Sin(angle) * point.x);
+                        vertices.Add(vertex);
+                        uvs.Add(new Vector2(vertex.x, vertex.z) * BowlTiling);
+                    }
+                for (int ring = 0; ring < profile.Length - 1; ring++)
+                    for (int side = 0; side < BowlSides; side++)
+                    {
+                        int a = first + ring * (BowlSides + 1) + side, b = a + BowlSides + 1;
+                        triangles.AddRange(new[] { a, b, a + 1, b, b + 1, a + 1 });
+                    }
+            }
+            Revolve(BowlOutside);
+            Revolve(new[] { BowlOutside[^1], BowlInside[0] });
+            Revolve(BowlInside);
+
+            var mesh = new Mesh { name = "Mesh_P02_Bowl" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         static void BuildBoltLight(string name, Vector3 bolt, Vector3 offset, Color color, float intensity)

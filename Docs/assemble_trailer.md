@@ -9,7 +9,7 @@ cd "Builds/Trailer"
 
 ## 1. Contrôler les clips
 
-Durées attendues : P01 5 s, P02 5 s, P03 6 s, P04 3 s, P05 6 s, P06 5 s. Chaque clip doit avoir une ligne `video` et une ligne `audio`.
+Durées attendues : P01 5 s, P02 5 s, P03 6 s, P04 3 s, P05 6 s, P06 10 s. Chaque clip doit avoir une ligne `video` et une ligne `audio`.
 
 ```powershell
 Get-ChildItem P0*.mp4 | ForEach-Object { $_.Name; ffprobe -v error -show_entries stream=codec_type,codec_name,duration -of csv=p=0 $_.FullName }
@@ -25,11 +25,11 @@ ffmpeg -y -i P01_Rue.mp4 -i P02_Bar.mp4 -i P03_Boulon.mp4 -i P04_Fils.mp4 -i P05
 
 ## 3. Ajouter la musique et exporter
 
-Remplacer `musique.wav` par le fichier voulu (wav, mp3, ogg). Fondu d'entrée de 1 s, de sortie de 2 s (28 s à 30 s) ; `volume=0.6` règle la musique
-sous les sons des plans. Une musique trop courte est complétée par du silence, une trop longue est coupée à 30 s.
+Remplacer `musique.wav` par le fichier voulu (wav, mp3, ogg). Fondu d'entrée de 1 s, de sortie de 2 s (33 s à 35 s) ; `volume=0.6` règle la musique,
+`volume=0.45` les sons des plans. Une musique trop courte est complétée par du silence, une trop longue est coupée à 35 s.
 
 ```powershell
-ffmpeg -y -i trailer_sans_musique.mp4 -i musique.wav -filter_complex "[1:a]aresample=48000,apad,atrim=0:30,afade=t=in:st=0:d=1,afade=t=out:st=28:d=2,volume=0.6[m];[0:a][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0[a]" -map 0:v -map "[a]" -t 30 -c:v libx264 -preset slow -crf 18 -profile:v high -pix_fmt yuv420p -c:a aac -b:a 256k -movflags +faststart trailer.mp4
+ffmpeg -y -i trailer_sans_musique.mp4 -i musique.wav -filter_complex "[1:a]aresample=48000,apad,atrim=0:35,afade=t=in:st=0:d=1,afade=t=out:st=33:d=2,volume=0.6[m];[0:a]volume=0.45[s];[s][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0[a]" -map 0:v -map "[a]" -t 35 -c:v libx264 -preset slow -crf 18 -profile:v high -pix_fmt yuv420p -c:a aac -b:a 256k -movflags +faststart trailer.mp4
 ```
 
 Si les pistes `Music` des plans sont déjà remplies (`Audio/Trailer/Music/`), la musique est dans les clips : sauter le mixage et exporter directement.

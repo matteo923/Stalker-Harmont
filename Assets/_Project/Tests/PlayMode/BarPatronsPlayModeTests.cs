@@ -35,6 +35,7 @@ namespace Harmont.Tests
         const float CounterPatronDistance = -0.9f; // client du comptoir : abordé de biais, un attablé est juste derrière lui
         const float CounterPatronSide = 0.8f;
         const int AimSteps = 4;
+        const float DoorWalkTimeout = 8f; // 5,5 m à 1,6 m/s, plus les contours
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -175,6 +176,40 @@ namespace Harmont.Tests
             }
             finally
             {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        /// <summary>De l'allée à la porte de derrière, droit devant en tenant Avancer : ni client ni tabouret n'arrête le joueur.</summary>
+        [UnityTest]
+        public IEnumerator StraightWalkToDumpDoor_IsNeverStuckAtCounter([Values(-0.3f, 0f, 0.4f)] float startZ)
+        {
+            var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
+            Vector3 door = GameObject.Find("Spawn_Player_Dump").transform.position;
+            player.GetComponent<PlayerCameraController>().enabled = false; // le regard est piloté par le test
+            Transform view = player.transform.Find("CameraTarget");
+            var controller = player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            player.transform.position = new Vector3(0.9f, 0f, startZ);
+            controller.enabled = true;
+            Physics.SyncTransforms();
+
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                Vector3 toDoor = door - player.transform.position;
+                for (float waited = 0f; toDoor.magnitude > 0.5f; waited += Time.deltaTime)
+                {
+                    Assert.Less(waited, DoorWalkTimeout, $"Joueur coincé en {player.transform.position}.");
+                    toDoor = Vector3.ProjectOnPlane(door - player.transform.position, Vector3.up);
+                    view.rotation = Quaternion.LookRotation(toDoor);
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                    yield return null;
+                }
+            }
+            finally
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 InputSystem.RemoveDevice(keyboard);
             }
         }

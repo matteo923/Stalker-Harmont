@@ -124,7 +124,8 @@ namespace Harmont.Editor
         const int FrameSeed = 12;
 
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
-        const float CounterPatronOffset = 1.1f; // du milieu du comptoir vers la salle
+        const float CounterPatronOffset = 0.75f; // du milieu du comptoir vers la salle : accoudé, il laisse l'allée libre
+        const float CounterPatronInset = 0.95f; // du bout du comptoir : contre le dernier tabouret, sans creux où se coincer
 
         // Joueur (PlayerMotorConfig) et PNJ : même gabarit.
         const float BodyRadius = 0.3f;
@@ -538,7 +539,7 @@ namespace Harmont.Editor
 
             // Client debout au bout du comptoir côté passage, là où il n'y a pas de tabouret.
             float openSide = Mathf.Sign(-counter.center.x);
-            var atCounter = new Vector3(counter.center.x + openSide * (counter.extents.x - 0.7f), 0f,
+            var atCounter = new Vector3(counter.center.x + openSide * (counter.extents.x - CounterPatronInset), 0f,
                 counter.center.z + roomSide * CounterPatronOffset);
             Add(CounterPatronSpawnId, atCounter, atCounter - Vector3.forward * roomSide);
 

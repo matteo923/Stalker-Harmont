@@ -115,6 +115,17 @@ namespace Harmont.Tests
             AssertEnded(0, 10f);
         }
 
+        [UnityTest]
+        public IEnumerator PdaOwned_WithoutMeetingIrina_StartsQuest()
+        {
+            MovePlayer(near: false);
+            Assert.AreEqual(QuestStatus.NotStarted, QuestManager.GetStatus(_quest));
+            Assert.IsTrue(_inventory.TryAdd(_pda, 1));
+            yield return new WaitForSeconds(0.2f);
+            AssertStep("signal");
+            yield return Talk("Dial_Irina_Found", "Plus tard.");
+        }
+
         /// <summary>Refuse, accepte, reparle sans le PDA, l'obtient, écoute ses enregistrements, puis revient au comptoir.</summary>
         IEnumerator AcceptAndReturn()
         {
@@ -129,6 +140,11 @@ namespace Harmont.Tests
 
             Assert.IsEmpty(NoteArchive.Notes);
             Assert.IsTrue(_inventory.TryAdd(_pda, 1));
+            yield return new WaitForSeconds(0.2f);
+            AssertStep("signal"); // à la décharge : voir Sector1SignalPlayModeTests
+            yield return Talk("Dial_Irina_Found", "Au pied d'un grillage, à la décharge.", "J'y vais.");
+            AssertStep("signal");
+            Assert.IsTrue(QuestManager.TryAdvance(_quest, "signal"));
             yield return new WaitForSeconds(0.2f);
             AssertStep("retour"); // le joueur est loin du comptoir
             yield return ListenToRecordings();

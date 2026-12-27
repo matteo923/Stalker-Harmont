@@ -9,7 +9,7 @@ namespace Harmont.Editor
     /// <summary>
     /// Quête secondaire Q02, « La Dernière Fréquence » : retrouver le PDA de Marek, dont trois enregistrements révèlent qu'il
     /// a vendu l'itinéraire de son équipe au Syndicat, puis cacher la trahison à sa sœur Irina ou la lui vendre.
-    /// Notes créées par Build Items (<see cref="SaveNotes"/>), quête par Build Hub (<see cref="Save"/>) : le script fait foi.
+    /// Notes créées par Build Items (<see cref="SaveNotes"/>), quête par Build Hub et Build Sector 1 (<see cref="Save"/>) : le script fait foi.
     /// Dialogues dans <see cref="BarDialoguesBuilder.SaveIrina"/>. Relancer ensuite Build Player (catalogue de sauvegarde).
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -21,7 +21,7 @@ namespace Harmont.Editor
         const string Speaker = "Marek";
 
         // Cibles des étapes, à donner aux QuestTrigger des scènes.
-        public const string IrinaTarget = "irina";
+        public const string SignalTarget = "transformateur";
         public const string IrinaPlaceTarget = "comptoir_irina";
 
         public const string HideEnding = "cacher";
@@ -78,8 +78,9 @@ namespace Harmont.Editor
                     + "Sa sœur Irina écoute encore sa fréquence, au bar.";
                 quest.steps = new[]
                 {
-                    QuestBuilderUtil.Talk("demande", "Promettre à Irina de chercher son frère.", IrinaTarget),
+                    // En premier : la quête démarre par la demande d'Irina ou par le ramassage du PDA (QuestTrigger.startsQuest).
                     QuestBuilderUtil.Collect("pda", "Retrouver le PDA de Marek.", pda),
+                    QuestBuilderUtil.Reach("signal", "Suivre le dernier signal de Marek, sous un transformateur de la décharge.", SignalTarget),
                     // Un lieu et non un dialogue : revenu au comptoir, le joueur ouvre aussitôt le dialogue de retour.
                     QuestBuilderUtil.Reach("retour", "Écouter les trois enregistrements de Marek (PDA, onglet Notes), puis retrouver Irina au comptoir.",
                         IrinaPlaceTarget),

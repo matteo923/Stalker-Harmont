@@ -131,6 +131,37 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
+        public IEnumerator Collect_StartsQuest_OnlyWhenAsked()
+        {
+            ItemData item = Create<ItemData>("Item_Quete");
+            QuestData Quest(string id)
+            {
+                var quest = Create<QuestData>(id);
+                quest.id = id;
+                quest.title = id;
+                quest.steps = new[]
+                {
+                    new QuestStep { id = "objet", objective = "Objet", type = QuestStepType.Collect, item = item },
+                    new QuestStep { id = "fin", objective = "Fin", type = QuestStepType.Reach, targetId = "fin" },
+                };
+                return quest;
+            }
+            QuestData started = Quest("Quest_Demarree"), ignored = Quest("Quest_Ignoree");
+            var trigger = new GameObject("Trigger");
+            _created.Add(trigger);
+            trigger.AddComponent<QuestTrigger>().Setup(started, QuestStepType.Collect, newStartsQuest: true);
+            trigger.AddComponent<QuestTrigger>().Setup(ignored, QuestStepType.Collect);
+            yield return null;
+            Assert.AreEqual(QuestStatus.NotStarted, QuestManager.GetStatus(started));
+
+            InFront<WorldItem>().Setup(item, 1);
+            yield return PressInteract();
+            yield return null;
+            AssertStep(started, "fin");
+            Assert.AreEqual(QuestStatus.NotStarted, QuestManager.GetStatus(ignored));
+        }
+
+        [UnityTest]
         public IEnumerator Talk_AdvancesWhenDialogueIsCompleted_NotInterrupted_NorWithAnotherNpc()
         {
             QuestData quest = StartQuest(Step("parler", QuestStepType.Talk, "barman"));

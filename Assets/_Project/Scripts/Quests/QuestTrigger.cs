@@ -10,7 +10,8 @@ namespace Harmont.Quests
     /// Fait avancer <see cref="quest"/> quand son étape en cours est du type choisi et vise <see cref="targetId"/> :
     /// <list type="bullet">
     /// <item>Reach : le joueur vivant est dans la zone (collider trigger de cet objet), même s'il y était déjà ;</item>
-    /// <item>Collect : le joueur possède la quantité demandée, même ramassée avant l'étape (posable n'importe où dans la scène) ;</item>
+    /// <item>Collect : le joueur possède la quantité demandée, même ramassée avant l'étape (posable n'importe où dans la scène) ;
+    /// avec <see cref="startsQuest"/>, l'objet de la première étape démarre aussi la quête ;</item>
     /// <item>Talk : un dialogue avec le DialogueNPC de cet objet, ou d'un enfant, est allé à son terme ;</item>
     /// <item>Interact : le joueur a actionné un IInteractable de cet objet ou d'un enfant (une porte verrouillée ne compte pas).</item>
     /// </list>
@@ -23,15 +24,18 @@ namespace Harmont.Quests
         [SerializeField] QuestStepType type;
         [Tooltip("Talk, Reach, Interact : targetId de l'étape. Inutile pour Collect.")]
         [SerializeField] string targetId;
+        [Tooltip("Collect : posséder l'objet de la première étape démarre aussi la quête, sans l'avoir reçue d'un PNJ.")]
+        [SerializeField] bool startsQuest;
 
         InventoryManager _inventory;
 
         /// <summary>Configure le déclencheur (scripts de construction, tests).</summary>
-        public void Setup(QuestData newQuest, QuestStepType newType, string newTargetId = null)
+        public void Setup(QuestData newQuest, QuestStepType newType, string newTargetId = null, bool newStartsQuest = false)
         {
             quest = newQuest;
             type = newType;
             targetId = newTargetId;
+            startsQuest = newStartsQuest;
         }
 
         void OnEnable()
@@ -58,6 +62,7 @@ namespace Harmont.Quests
             if (quest == null) return "aucune quête";
             if (type == QuestStepType.Flag) return "type Flag non géré";
             if (type == QuestStepType.Reach && !HasTriggerCollider()) return "aucun collider trigger pour la zone";
+            if (startsQuest && !CanStartQuest()) return $"{quest.name} ne commence pas par une étape Collect : elle ne peut démarrer ici";
             foreach (QuestStep step in quest.steps)
                 if (Matches(step)) return null;
             return $"aucune étape {type} de {quest.name} ne vise '{targetId}'";
@@ -67,9 +72,15 @@ namespace Harmont.Quests
         // d'un échange annulable ou d'une reprise au point de contrôle, quand les quêtes ne sont pas encore restaurées.
         void Update()
         {
-            if (type != QuestStepType.Collect || CurrentStep() is not { } step) return;
-            if (PlayerInventory is { } inventory && inventory.Count(step.item) >= step.amount) Advance(step);
+            if (type != QuestStepType.Collect) return;
+            if (startsQuest && QuestManager.GetStatus(quest) == QuestStatus.NotStarted && CanStartQuest() && Owned(quest.steps[0]))
+                QuestManager.TryStart(quest);
+            if (CurrentStep() is { } step && Owned(step)) Advance(step);
         }
+
+        bool CanStartQuest() => type == QuestStepType.Collect && quest != null && quest.steps.Length > 0 && Matches(quest.steps[0]);
+
+        bool Owned(QuestStep step) => PlayerInventory is { } inventory && inventory.Count(step.item) >= step.amount;
 
         // Stay et non Enter : l'étape peut commencer alors que le joueur est déjà dans la zone.
         void OnTriggerStay(Collider other)

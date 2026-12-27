@@ -34,6 +34,7 @@ namespace Harmont.Editor
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
     /// Ambulance renversée (Sector1AmbulanceBuilder), dans la zone d'extraction : la gravité y garde la boîte de médicaments de Q01.
+    /// Q02 (Sector1SignalBuilder) : PDA de Marek au pied du grillage d'entrée, son corps et sa radio sous un transformateur, zone du pylône.
     /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
     /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
     /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
@@ -146,6 +147,11 @@ namespace Harmont.Editor
         const int AmbulanceGravity = 2;   // garde la boîte de médicaments de Q01
         const float AmbulanceYaw = 12f;   // arrière vers le sud, toit et sa croix vers le chemin sûr
         const float MedicineReach = 1.3f; // de l'axe du joueur à la boîte, dans l'anomalie
+
+        // Q02 : PDA côté cour, à gauche du portail ; transformateur contre le mur sud, à l'est du passage cour – pylône.
+        static readonly Vector3 PdaPosition = new(-4f, 0f, -20.35f);
+        static readonly Vector3 SignalPosition = new(22.3f, 0f, -6.4f);
+
         static readonly Vector2[] Jellies =
         {
             new(-21.6f, SouthWallZ), // passage cour – carcasses, ouest, près de la grande benne
@@ -368,6 +374,8 @@ namespace Harmont.Editor
             Transform medicine = Sector1AmbulanceBuilder.Build(environment, layer,
                 new Vector3(Gravities[AmbulanceGravity].x, 0f, Gravities[AmbulanceGravity].y), AmbulanceYaw);
             if (medicine == null) return;
+            List<Transform> signal = Sector1SignalBuilder.Build(environment, layer, PdaPosition, SignalPosition);
+            if (signal == null) return;
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
             if (!BuildSaveRadio()) return;
@@ -391,7 +399,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns, notes, medicine) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes, signal, medicine) & CheckNavMesh(spawns);
             hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
@@ -841,7 +849,7 @@ namespace Harmont.Editor
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
-        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, Transform medicine)
+        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -852,6 +860,7 @@ namespace Harmont.Editor
             foreach (var crate in LootCrates) targets.Add((crate.name, new Vector3(crate.x, 0f, crate.z), CrateReach));
             targets.Add(("SaveRadio", new Vector3(RadioX, 0f, RadioZ), RadioReach));
             foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
+            foreach (Transform place in signal) targets.Add((place.name, new Vector3(place.position.x, 0f, place.position.z), NoteReach));
             targets.Add((medicine.name, new Vector3(medicine.position.x, 0f, medicine.position.z), MedicineReach));
 
             bool ok = true;

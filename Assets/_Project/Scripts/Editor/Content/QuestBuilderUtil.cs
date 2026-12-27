@@ -143,6 +143,9 @@ namespace Harmont.Editor
         public static DialogueCondition FlagIs(string flag, bool isSet) =>
             new DialogueCondition { type = DialogueConditionType.Flag, flag = flag, negate = !isSet };
 
+        public static DialogueCondition HasItem(ItemData item, int amount = 1) =>
+            new DialogueCondition { type = DialogueConditionType.HasItem, item = item, amount = amount };
+
         public static DialogueCondition QuestIs(QuestData quest, DialogueQuestState state) =>
             new DialogueCondition { type = DialogueConditionType.QuestState, quest = quest, questState = state };
 

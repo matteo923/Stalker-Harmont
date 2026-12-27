@@ -632,11 +632,10 @@ namespace Harmont.Editor
             BuildTableZone("QuestZone_Tomas", tomas, milk, PriceOfMilkBuilder.TomasTableTarget);
         }
 
-        /// <summary>Étapes de Q02 au bar : promesse à Irina, PDA en poche (où qu'il ait été trouvé), puis retour près d'elle.</summary>
+        /// <summary>Étapes de Q02 au bar : PDA en poche (il démarre aussi la quête), puis retour près d'Irina ; le signal est à la décharge.</summary>
         static void BuildFrequencyTriggers(GameObject irina, QuestData frequency)
         {
-            irina.AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Talk, LastFrequencyBuilder.IrinaTarget);
-            new GameObject("QuestCollect_PDA_Marek").AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Collect);
+            new GameObject("QuestCollect_PDA_Marek").AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Collect, newStartsQuest: true);
             BuildTableZone("QuestZone_Irina", irina, frequency, LastFrequencyBuilder.IrinaPlaceTarget);
         }
 

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Irina_Found
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Irina
+  lines:
+  - id: accueil
+    text: "Ce PDA. Mon pr\xE9nom est grav\xE9 au dos. Irina. C'est celui de Marek, mon fr\xE8re. Tu l'as eu o\xF9 ?"
+    choices:
+    - text: "Au pied d'un grillage, \xE0 la d\xE9charge."
+      nextLineId: signal
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Plus tard.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: signal
+    text: "Il ne le l\xE2chait jamais. Son dernier signal venait de l\xE0-bas, sous un transformateur. Va voir. S'il te pla\xEEt."
+    choices:
+    - text: J'y vais.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: depart
+    text: "Je reste \xE0 l'\xE9coute. Reviens me dire."
+    choices: []

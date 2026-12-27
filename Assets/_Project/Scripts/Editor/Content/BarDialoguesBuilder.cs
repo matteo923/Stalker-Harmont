@@ -26,6 +26,7 @@ namespace Harmont.Editor
 
         public const string IrinaPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina.asset";
         public const string IrinaInProgressPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_InProgress.asset";
+        public const string IrinaFoundPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Found.asset";
         public const string IrinaReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Return.asset";
         public const string IrinaSparedPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Spared.asset";
         public const string IrinaToldPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Told.asset";
@@ -282,7 +283,7 @@ namespace Harmont.Editor
             });
 
         /// <summary>
-        /// Dialogues d'Irina selon l'état de <paramref name="frequency"/> (Q02) : présentation et demande, recherche en cours, retour
+        /// Dialogues d'Irina selon l'état de <paramref name="frequency"/> (Q02) : présentation et demande, recherche en cours, PDA trouvé, retour
         /// (lui cacher la trahison de son frère, ou la révéler contre ses économies), puis une suite par issue.
         /// Null si le PDA manque ou si un dialogue est invalide (erreur déjà signalée).
         /// </summary>
@@ -316,6 +317,15 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Choice("Je cherche encore.", "depart")),
                 QuestBuilderUtil.Line("depart", "Son PDA. Mon prénom au dos. Tu ne peux pas te tromper."));
 
+            // PDA en poche, signal pas encore trouvé : Irina peut n'avoir jamais été rencontrée, elle se présente.
+            DialogueData found = SaveIrinaDialogue(IrinaFoundPath,
+                QuestBuilderUtil.Line("accueil", "Ce PDA. Mon prénom est gravé au dos. Irina. C'est celui de Marek, mon frère. Tu l'as eu où ?",
+                    QuestBuilderUtil.Choice("Au pied d'un grillage, à la décharge.", "signal"),
+                    QuestBuilderUtil.Choice("Plus tard.", "depart")),
+                QuestBuilderUtil.Line("signal", "Il ne le lâchait jamais. Son dernier signal venait de là-bas, sous un transformateur. Va voir. S'il te plaît.",
+                    QuestBuilderUtil.Choice("J'y vais.", "depart")),
+                QuestBuilderUtil.Line("depart", "Je reste à l'écoute. Reviens me dire."));
+
             DialogueData back = SaveIrinaDialogue(IrinaReturnPath,
                 QuestBuilderUtil.Line("accueil", "C'est le sien. Je reconnais la gravure. Il est mort, c'est ça ? Qu'est-ce qu'il y a dedans ?",
                     QuestBuilderUtil.Choice("Plus rien. Il est mort à son poste.", "cache", HandOver(LastFrequencyBuilder.HideEnding, BetrayalHiddenFlag)),
@@ -333,10 +343,11 @@ namespace Harmont.Editor
             DialogueData told = SaveIrinaDialogue(IrinaToldPath,
                 QuestBuilderUtil.Line("accueil", "J'ai changé de fréquence. Laisse-moi."));
 
-            if (offer == null || inProgress == null || back == null || spared == null || told == null) return null;
+            if (offer == null || inProgress == null || found == null || back == null || spared == null || told == null) return null;
             return new[]
             {
                 QuestBuilderUtil.Option(offer, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.NotStarted)),
+                QuestBuilderUtil.Option(found, 1, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.InProgress), QuestBuilderUtil.HasItem(pda)),
                 QuestBuilderUtil.Option(inProgress, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.InProgress)),
                 QuestBuilderUtil.Option(back, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.AwaitingEnding)),
                 QuestBuilderUtil.Option(spared, 0, QuestBuilderUtil.FlagIs(BetrayalHiddenFlag, true)),

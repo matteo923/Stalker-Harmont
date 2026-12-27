@@ -17,18 +17,18 @@ MonoBehaviour:
   act: 1
   summary: "Marek tenait la radio de son \xE9quipe. Personne n'est rentr\xE9. Sa s\u0153ur Irina \xE9coute encore sa fr\xE9quence, au bar."
   steps:
-  - id: demande
-    objective: "Promettre \xE0 Irina de chercher son fr\xE8re."
-    type: 0
-    targetId: irina
-    item: {fileID: 0}
-    amount: 1
-    flag: 
   - id: pda
     objective: Retrouver le PDA de Marek.
     type: 1
     targetId: 
     item: {fileID: 11400000, guid: c2c74b4c9bc50574c96fbbed61217d7c, type: 2}
+    amount: 1
+    flag: 
+  - id: signal
+    objective: "Suivre le dernier signal de Marek, sous un transformateur de la d\xE9charge."
+    type: 2
+    targetId: transformateur
+    item: {fileID: 0}
     amount: 1
     flag: 
   - id: retour

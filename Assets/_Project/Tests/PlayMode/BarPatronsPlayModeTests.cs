@@ -29,13 +29,15 @@ namespace Harmont.Tests
     public sealed class BarPatronsPlayModeTests
     {
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
-        const float CounterDistance = 1.8f; // du Barman au joueur accoudé côté salle
-        const float BetweenStools = -0.2f; // le tabouret voisin empêche de se tenir juste en face
+        const float CounterDistance = 2.1f; // du Barman au joueur debout derrière les tabourets
+        const float InFrontOfBarman = 0f;
         const float AisleDistance = -1.5f; // les attablés font face à leur table : le joueur arrive dans son dos
         const float CounterPatronDistance = -0.9f; // client du comptoir : abordé de biais, un attablé est juste derrière lui
         const float CounterPatronSide = 0.8f;
         const int AimSteps = 4;
-        const float DoorWalkTimeout = 8f; // 5,5 m à 1,6 m/s, plus les contours
+        const float DoorWalkTimeout = 9f; // 7,5 m au plus à 1,6 m/s, plus les contours
+        /// <summary>Départs (x, z) : de l'allée, puis au ras des tabourets sur toute la rangée.</summary>
+        static readonly Vector2[] AisleStarts = { new(0.9f, 0.4f), new(0.9f, 0f), new(0.9f, -0.3f), new(0.9f, -0.6f), new(2.4f, -0.85f), new(3.6f, -0.85f) };
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -72,7 +74,7 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator Barman_TalksOverCounter_WithoutDeadChoice()
         {
-            yield return TalkThrough("Barman", "Dial_Barman", CounterDistance, BetweenStools, 8, 12);
+            yield return TalkThrough("Barman", "Dial_Barman", CounterDistance, InFrontOfBarman, 8, 12);
         }
 
         [UnityTest]
@@ -182,7 +184,7 @@ namespace Harmont.Tests
 
         /// <summary>De l'allée à la porte de derrière, droit devant en tenant Avancer : ni client ni tabouret n'arrête le joueur.</summary>
         [UnityTest]
-        public IEnumerator StraightWalkToDumpDoor_IsNeverStuckAtCounter([Values(-0.6f, -0.3f, 0f, 0.4f)] float startZ)
+        public IEnumerator StraightWalkToDumpDoor_IsNeverStuckAtCounter([ValueSource(nameof(AisleStarts))] Vector2 start)
         {
             var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
             Vector3 door = GameObject.Find("Spawn_Player_Dump").transform.position;
@@ -190,7 +192,7 @@ namespace Harmont.Tests
             Transform view = player.transform.Find("CameraTarget");
             var controller = player.GetComponent<CharacterController>();
             controller.enabled = false;
-            player.transform.position = new Vector3(0.9f, 0f, startZ);
+            player.transform.position = new Vector3(start.x, 0f, start.y);
             controller.enabled = true;
             Physics.SyncTransforms();
 

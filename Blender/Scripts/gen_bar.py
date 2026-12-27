@@ -93,7 +93,7 @@ SHELF_T = 0.03
 
 # Sièges et tables
 BAR_SEAT_H = 0.75
-BAR_STOOLS_X = (-4.2, -2.9, -1.6, -0.3, 0.5)  # les deux derniers trop proches pour que le joueur s'y coince
+BAR_STOOLS_X = (-2.7, -1.9, -1.1, -0.3, 0.5)  # assez serrés pour que le joueur ne se coince pas entre deux
 BAR_STOOLS_Y = 1.45
 SEAT_H = 0.45
 TABLE_H = 0.75
@@ -674,6 +674,12 @@ def check_scale(cols, height, radius):
             if dx * dx + dy * dy < margin * margin - 1e-9:
                 return False
         return True
+
+    stools = sorted(world_box(c) for c in cols if c.name.startswith("COL_Bar_BarStool"))
+    gap = max(b[0] - a[3] for a, b in zip(stools, stools[1:]))
+    print(f"GEN_BAR: écart entre tabourets du comptoir = {gap:.2f} m (max {2 * radius:.2f})")
+    if gap >= 2 * radius:
+        errors.append(f"le joueur peut se coincer entre deux tabourets du comptoir ({gap:.2f} m)")
 
     start = (0, round((-WALL_Y - 0.4) / step))
     seen, queue = {start}, deque([start])

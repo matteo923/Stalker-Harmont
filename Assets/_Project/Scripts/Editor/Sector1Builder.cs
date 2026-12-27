@@ -33,6 +33,7 @@ namespace Harmont.Editor
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
+    /// Photo déchirée de Q09 (Sector1PhotoBuilder) : une moitié dans un break des carcasses, l'autre sur le banc du campement.
     /// Ambulance renversée (Sector1AmbulanceBuilder), dans la zone d'extraction : la gravité y garde la boîte de médicaments de Q01.
     /// Q02 (Sector1SignalBuilder) : PDA de Marek au pied du grillage d'entrée, son corps et sa radio sous un transformateur, zone du pylône.
     /// Q04 (Sector1YouriBuilder) : Youri pris dans une gelée, dans le recoin entre la grande benne de la cour et le mur ; elle y laisse,
@@ -178,6 +179,10 @@ namespace Harmont.Editor
         {
             ("Item_Medkit", 2), ("Item_Bolts", 2), ("Item_RifleAmmo", 30), ("Item_ShotgunShells", 8), ("Item_Conserve", 2),
         };
+        // Q09 : une moitié dans le break au milieu des carcasses, l'autre au bout du banc, près du feu ; ordre libre.
+        const int PhotoWreck = 11; // CarWagon de SectorPieces, flanc sans portes vers le passage du centre
+        static readonly Vector3 PhotoBench = new(-12.38f, 0f, 21.1f);
+
         static readonly Vector2[] AngelHairs =
         {
             new(17.6f, 3.2f),       // sous le fût du pylône, accrochés à son embase
@@ -403,6 +408,9 @@ namespace Harmont.Editor
             Transform rope = Sector1YouriBuilder.Build(GameObject.Find($"WitchJelly_{YouriJelly + 1}").GetComponent<WitchJellyAnomaly>(),
                 YouriPosition, YouriYaw, YouriDryPosition, RopePosition);
             if (rope == null) return;
+            var photoWreck = SectorPieces[PhotoWreck];
+            List<Transform> photos = Sector1PhotoBuilder.Build(new Vector3(photoWreck.x, 0f, photoWreck.z), photoWreck.yaw, PhotoBench);
+            if (photos == null) return;
             AnomalyFieldBuilder.BuildSafePath(SafeRoute);
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
@@ -423,7 +431,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns, notes, signal, medicine, rope) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes, signal, medicine, rope, photos) & CheckNavMesh(spawns);
             hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
@@ -873,7 +881,8 @@ namespace Harmont.Editor
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
-        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine, Transform rope)
+        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine, Transform rope,
+            List<Transform> photos)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -886,6 +895,7 @@ namespace Harmont.Editor
             foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
             foreach (Transform place in signal) targets.Add((place.name, new Vector3(place.position.x, 0f, place.position.z), NoteReach));
             targets.Add((rope.name, new Vector3(rope.position.x, 0f, rope.position.z), NoteReach));
+            foreach (Transform photo in photos) targets.Add((photo.name, new Vector3(photo.position.x, 0f, photo.position.z), NoteReach));
             targets.Add(("Youri", YouriPosition, YouriReach));
             targets.Add((CacheName, CachePosition, CrateReach));
             targets.Add((medicine.name, new Vector3(medicine.position.x, 0f, medicine.position.z), MedicineReach));

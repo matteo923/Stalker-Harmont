@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Dialogue;
+using Harmont.Quests;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,7 +21,7 @@ namespace Harmont.Editor
     /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord vers la zone de sortie
     /// SceneExit (AnomalyField) ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
     /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre), porte du bar
-    /// accessible depuis son point d'arrivée. Réexécutable.
+    /// accessible depuis son point d'arrivée. Anya (Q09_TornPhoto) se tient sur la marche de la porte est ; on l'atteint du trottoir. Réexécutable.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class HarmontStreetBuilder
@@ -68,6 +70,13 @@ namespace Harmont.Editor
         const float DoorOpening = 1f;
         const float DoorTop = 2.2f;
         const float StepTop = 0.40f;
+
+        // Q09 : Anya devant la porte est, à côté d'un lampadaire ; sa zone couvre le trottoir, pas le milieu de la chaussée.
+        const string AnyaName = "Anya";
+        const string AnyaModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Client3.fbx"; // provisoire : pas encore de modèle à elle
+        const float AnyaDoorDistance = 0.5f;
+        const float AnyaZoneRadius = 2.5f;
+        const float AnyaTalkDistance = 1.5f;
 
         // Bar : côté est, z de 2 à 8 (colonnes 16 à 18), un seul niveau (enseigne sur le toit).
         const int BarFirstColumn = 16;
@@ -201,9 +210,12 @@ namespace Harmont.Editor
             BuildExit();
             SceneExit barDoor = BuildBarDoor(bar);
 
+            GameObject anya = BuildAnya();
+            if (anya == null) return; // erreur déjà signalée
+
             if (!BuildVolumes()) return;
 
-            bool walkable = CheckWalkable() & CheckBarDoor(barDoor);
+            bool walkable = CheckWalkable() & CheckBarDoor(barDoor) & CheckAnya(anya);
 
             var player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, scene);
             player.transform.SetPositionAndRotation(PlayerSpawn, Quaternion.identity);
@@ -219,7 +231,7 @@ namespace Harmont.Editor
 
             AddToBuildScenes(ScenePath, TargetScenePath, HubBuilder.ScenePath);
             AssetDatabase.SaveAssets();
-            if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé, porte du bar accessible.");
+            if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé, porte du bar et Anya accessibles.");
         }
 
         // --- Modèles ------------------------------------------------------------------------------
@@ -522,6 +534,31 @@ namespace Harmont.Editor
             return exit;
         }
 
+        /// <summary>Anya sur la marche de la porte est, face à la rue : dialogues de Q09 et zone de l'étape « anya ». Null s'il manque un prérequis.</summary>
+        static GameObject BuildAnya()
+        {
+            QuestData photo = TornPhotoBuilder.Save();
+            DialogueOption[] dialogues = photo != null ? TornPhotoBuilder.SaveAnya(photo) : null;
+            if (dialogues == null) return null;
+
+            // La pose sert de repère à BuildPatron ; elle ne reste pas dans la scène.
+            var pose = new GameObject("Anya_Pose").transform;
+            pose.SetPositionAndRotation(new Vector3(WallLine - AnyaDoorDistance, StepTop, ColumnZ(EastDoorColumn)),
+                Quaternion.Euler(0f, FacingStreet(WallLine), 0f));
+            GameObject anya = HubBuilder.BuildPatron(AnyaName, AnyaModelPath, pose, dialogues[0].dialogue);
+            Object.DestroyImmediate(pose.gameObject);
+            if (anya == null) return null;
+            anya.GetComponent<DialogueNPC>().Setup(dialogues);
+
+            var zone = new GameObject("QuestZone_Anya") { layer = IgnoreRaycastLayer };
+            zone.transform.position = anya.transform.position + Vector3.up * (PlayerHeight * 0.5f);
+            var door = zone.AddComponent<SphereCollider>();
+            door.isTrigger = true;
+            door.radius = AnyaZoneRadius;
+            zone.AddComponent<QuestTrigger>().Setup(photo, QuestStepType.Reach, TornPhotoBuilder.AnyaPlaceTarget);
+            return anya;
+        }
+
         /// <summary>Volume global de nuit et volume de brouillard de la rue (profil créé si absent).</summary>
         static bool BuildVolumes()
         {
@@ -652,6 +689,23 @@ namespace Harmont.Editor
                 ok = false;
             }
             return ok;
+        }
+
+        /// <summary>Devant Anya : capsule du joueur libre sur le trottoir, rien entre elle et lui.</summary>
+        static bool CheckAnya(GameObject anya)
+        {
+            Physics.SyncTransforms();
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            const float skin = 0.02f;
+            Vector3 p = anya.transform.position + anya.transform.forward * AnyaTalkDistance;
+            p.y = SidewalkTop;
+            bool free = !Physics.CheckCapsule(p + Vector3.up * (PlayerRadius + skin), p + Vector3.up * (PlayerHeight - PlayerRadius),
+                PlayerRadius, ~0, ignore);
+            bool seen = Physics.Raycast(p + Vector3.up * (PlayerHeight * 0.5f), -anya.transform.forward, out RaycastHit hit,
+                AnyaTalkDistance, ~0, ignore) && hit.collider.gameObject == anya;
+            if (free && seen) return true;
+            Debug.LogError("[Harmont] Build Harmont Street : Anya inaccessible depuis le trottoir.");
+            return false;
         }
 
         /// <summary>Ajoute les scènes absentes à la liste des scènes du build (sans toucher aux autres).</summary>

@@ -129,7 +129,7 @@ namespace Harmont.Tests
             Assert.AreEqual("Dial_Barman", _barman.SelectDialogue(_player).name, "Anya reconnue, le Barman reprend ses habitudes.");
             yield return ReadPda(_quest.steps[3].objective);
 
-            Assert.IsTrue(QuestManager.TryAdvance(_quest, "anya")); // sa porte n'est pas encore dans la rue
+            Assert.IsTrue(QuestManager.TryAdvance(_quest, "anya")); // sa porte est dans la rue (TornPhotoWorldPlayModeTests)
             Assert.IsTrue(QuestManager.IsAwaitingEnding(_quest));
             yield return ReadPda("Prendre une décision.");
         }

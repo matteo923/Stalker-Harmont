@@ -11,7 +11,7 @@ namespace Harmont.Editor
     /// Quête secondaire Q09, « La Photo Déchirée » : réunir les deux moitiés d'une photo trouvée près d'un mort, la montrer au
     /// Barman, qui reconnaît Anya, puis dire à Anya que l'homme est mort, ou lui laisser croire qu'il vit et prendre son argent.
     /// Tools/Harmont/Build Torn Photo crée ou met à jour la quête et les dialogues (le script fait foi), après Build Items ;
-    /// Build Hub donne sa scène au Barman. Relancer ensuite Build Player (catalogue de sauvegarde).
+    /// Build Hub donne sa scène au Barman, Build Sector 1 pose les moitiés et Build Harmont Street Anya. Relancer ensuite Build Player (catalogue de sauvegarde).
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class TornPhotoBuilder

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Q04_ManInSlime
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: q04_man_in_slime
+  title: L'Homme dans la Boue
+  act: 1
+  summary: "Youri s'est pris les jambes au bord d'une gel\xE9e de sorci\xE8re. Une corde suffirait \xE0 le tirer de l\xE0. Son sac, lui, est tomb\xE9 au sec."
+  steps:
+  - id: appel
+    objective: "R\xE9pondre \xE0 l'homme qui appelle, au bord d'une gel\xE9e."
+    type: 0
+    targetId: youri
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  endings:
+  - id: aider
+    text: "Tirer Youri de l\xE0 avec une corde."
+    moralDelta: 15
+    moralReason: 'Man in the slime: pulled him out'
+    money: 0
+    items: []
+  - id: prendre_sac
+    text: Prendre son sac et partir.
+    moralDelta: -15
+    moralReason: 'Man in the slime: robbed him and left him to die'
+    money: 0
+    items:
+    - item: {fileID: 11400000, guid: 449d631c45505b34fa82b917b00e0a70, type: 2}
+      amount: 1
+    - item: {fileID: 11400000, guid: d15ff0b425b4d2943ba94d04b8d0f62b, type: 2}
+      amount: 24
+    - item: {fileID: 11400000, guid: c2b94702185cbcc4d8698bf72330293c, type: 2}
+      amount: 20

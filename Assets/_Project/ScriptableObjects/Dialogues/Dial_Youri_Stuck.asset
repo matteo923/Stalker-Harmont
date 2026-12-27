@@ -1,0 +1,101 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Youri_Stuck
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Youri
+  lines:
+  - id: accueil
+    text: "Tu es l\xE0. Je sens le froid passer dans la semelle. Dis-moi que tu as une corde."
+    choices:
+    - text: Attrape la corde !
+      nextLineId: sauve
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 447cbd80a7201d4428e0dd3a744ad420, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q04_youri_sauve
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 9c4ed17ab9a294e42928f5e63bb236ad, type: 2}
+        questEndingId: aider
+        money: 0
+      repeatEffects: 0
+    - text: Qu'est-ce qu'il y a dans ton sac ?
+      nextLineId: sac
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Tiens bon.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: sac
+    text: "Une Braise. Des balles. Trois semaines de travail. Pourquoi tu me demandes \xE7a ?"
+    choices:
+    - text: Parce que je le prends.
+      nextLineId: abandonne
+      conditions: []
+      effects:
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q04_youri_abandonne
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 9c4ed17ab9a294e42928f5e63bb236ad, type: 2}
+        questEndingId: prendre_sac
+        money: 0
+      repeatEffects: 0
+    - text: Pour rien. Tiens bon.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: sauve
+    text: "Tire ! Encore ! ... C'est bon. Je sens mes pieds. \xC9coute, j'ai une cache. La voiture retourn\xE9e, \xE0 l'est de la cour. Prends tout."
+    choices: []
+  - id: abandonne
+    text: Non. Non, attends ! Garde le sac, mais reviens avec une corde ! Reviens !
+    choices: []
+  - id: depart
+    text: Je ne risque pas de partir. Fais vite.
+    choices: []

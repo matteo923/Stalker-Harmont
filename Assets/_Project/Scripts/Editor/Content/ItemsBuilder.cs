@@ -141,6 +141,14 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                // Divers et non Quete : l'autre issue de Q04 la laisse au joueur, qui doit pouvoir s'en défaire.
+                File = "Item_Rope", Id = "rope", Name = "Corde",
+                Description = "Dix mètres de chanvre goudronné, un nœud à chaque bout. Assez solide pour tirer un homme.",
+                WeightKg = 1.5f, Size = 1, MaxStack = 1, Category = ItemCategory.Divers, SellValue = 20,
+                DrawIcon = DrawRope
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -587,6 +595,22 @@ namespace Harmont.Editor
             FillCircle(p, 31, 15, 4, button);
             FillRect(p, 19, 13, 24, 17, shellDark);
             FillRect(p, 38, 13, 43, 17, shellDark);
+        }
+
+        static void DrawRope(Color32[] p)
+        {
+            var hemp = new Color32(178, 142, 88, 255);
+            var hempDark = new Color32(118, 90, 52, 255);
+            var hempLight = new Color32(214, 182, 126, 255);
+
+            Ring(p, 32, 34, 12, 25, hemp);            // rouleau : trois tours
+            Ring(p, 32, 34, 16, 16, hempDark);
+            Ring(p, 32, 34, 21, 21, hempDark);
+            Ring(p, 32, 34, 24, 24, hempLight);
+            FillRect(p, 27, 6, 37, 26, hemp);         // tours serrés autour du rouleau
+            for (int y = 9; y < 26; y += 5) FillRect(p, 27, y, 37, y + 1, hempDark);
+            FillRect(p, 40, 4, 45, 16, hemp);         // bout libre, noué
+            FillCircle(p, 42, 7, 4, hempLight);
         }
 
         static void DrawConserve(Color32[] p)

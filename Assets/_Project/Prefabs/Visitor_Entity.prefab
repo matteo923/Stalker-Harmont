@@ -3398,6 +3398,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Harmont.Runtime::Harmont.Visitors.VisitorAI
   config: {fileID: 11400000, guid: 27bbdb5e7e1278c4f939efa68b61bb99, type: 2}
   viewer: {fileID: 0}
+  chaseTarget: {fileID: 0}
 --- !u!114 &8121861383453168453
 MonoBehaviour:
   m_ObjectHideFlags: 0

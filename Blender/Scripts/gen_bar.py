@@ -93,7 +93,7 @@ SHELF_T = 0.03
 
 # Sièges et tables
 BAR_SEAT_H = 0.75
-BAR_STOOLS_X = (-4.2, -2.9, -1.6, -0.3, 1.0)
+BAR_STOOLS_X = (-4.2, -2.9, -1.6, -0.3, 0.5)  # les deux derniers trop proches pour que le joueur s'y coince
 BAR_STOOLS_Y = 1.45
 SEAT_H = 0.45
 TABLE_H = 0.75

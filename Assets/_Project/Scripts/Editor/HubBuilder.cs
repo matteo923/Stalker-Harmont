@@ -125,7 +125,7 @@ namespace Harmont.Editor
 
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
         const float CounterPatronOffset = 0.75f; // du milieu du comptoir vers la salle : accoudé, il laisse l'allée libre
-        const float CounterPatronInset = 0.95f; // du bout du comptoir : contre le dernier tabouret, sans creux où se coincer
+        const float CounterPatronInset = 1.45f; // du bout du comptoir : contre le dernier tabouret, sans creux où se coincer
 
         // Joueur (PlayerMotorConfig) et PNJ : même gabarit.
         const float BodyRadius = 0.3f;

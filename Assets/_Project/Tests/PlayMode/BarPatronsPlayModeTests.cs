@@ -182,7 +182,7 @@ namespace Harmont.Tests
 
         /// <summary>De l'allée à la porte de derrière, droit devant en tenant Avancer : ni client ni tabouret n'arrête le joueur.</summary>
         [UnityTest]
-        public IEnumerator StraightWalkToDumpDoor_IsNeverStuckAtCounter([Values(-0.3f, 0f, 0.4f)] float startZ)
+        public IEnumerator StraightWalkToDumpDoor_IsNeverStuckAtCounter([Values(-0.6f, -0.3f, 0f, 0.4f)] float startZ)
         {
             var player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
             Vector3 door = GameObject.Find("Spawn_Player_Dump").transform.position;

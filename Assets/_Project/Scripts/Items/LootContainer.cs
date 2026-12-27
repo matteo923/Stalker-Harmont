@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Harmont.Core;
+using Harmont.Dialogue;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -36,6 +37,7 @@ namespace Harmont.Items
     /// Conteneur fouillable (caisse, armoire…) : « Fouiller &lt;nom&gt; ». Son contenu vit dans un InventoryManager
     /// (cases et poids de son InventoryConfig), rempli une seule fois au réveil depuis <see cref="contents"/>
     /// (Inspector) ou remplacé par script (<see cref="SetContents"/>) ; ce qui en est retiré n'y revient pas.
+    /// Avec <see cref="requiredFlag"/>, il reste sous clé tant que ce drapeau (<see cref="DialogueFlags"/>) n'est pas posé.
     /// Interact publie <see cref="LootContainerOpened"/> avec l'inventaire de l'interacteur.
     /// </summary>
     [RequireComponent(typeof(InventoryManager))]
@@ -48,6 +50,10 @@ namespace Harmont.Items
         [SerializeField] string promptFormat = "Fouiller {0}";
         [Tooltip("Format du prompt quand le conteneur est vide.")]
         [SerializeField] string emptyPromptFormat = "Fouiller {0} (vide)";
+        [Tooltip("Drapeau de dialogue qui l'ouvre ; vide = jamais verrouillé.")]
+        [SerializeField] string requiredFlag;
+        [Tooltip("Format du prompt quand le conteneur est verrouillé.")]
+        [SerializeField] string lockedPromptFormat = "{0} (sous clé)";
 
         InventoryManager _inventory;
         bool _filled;
@@ -56,9 +62,15 @@ namespace Harmont.Items
         public InventoryManager Inventory { get { EnsureFilled(); return _inventory; } }
         public bool IsEmpty => Inventory.Stacks.Count == 0;
 
-        public string Prompt => string.Format(IsEmpty ? emptyPromptFormat : promptFormat, displayName);
+        /// <summary>Vrai tant que le drapeau demandé manque ; relu à chaque fois, il suit donc les points de contrôle.</summary>
+        public bool IsLocked => !string.IsNullOrEmpty(requiredFlag) && !DialogueFlags.IsSet(requiredFlag);
+
+        public string Prompt => string.Format(IsLocked ? lockedPromptFormat : IsEmpty ? emptyPromptFormat : promptFormat, displayName);
 
         void Awake() => EnsureFilled();
+
+        /// <summary>Garde le conteneur sous clé jusqu'à ce drapeau (scripts de construction, tests).</summary>
+        public void LockUntil(string flag) => requiredFlag = flag;
 
         /// <summary>Remplace tout le contenu (scripts de construction, génération de butin, tests).</summary>
         public void SetContents(IEnumerable<LootEntry> entries)
@@ -77,6 +89,7 @@ namespace Harmont.Items
 
         public void Interact(GameObject interactor)
         {
+            if (IsLocked) return;
             InventoryManager inventory = FindInventory(interactor);
             if (inventory == null) return;
             EventBus.Publish(new LootContainerOpened(this, inventory));

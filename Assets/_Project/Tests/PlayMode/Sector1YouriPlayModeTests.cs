@@ -21,7 +21,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Q04 dans S1_IndustrialDump (Build Sector 1), au clavier : corde prise dans la benne, boulons dissous dans les gelées et
-    /// intacts sur le chemin, Youri rejoint, tiré au sec et quitté sans une égratignure, cache fouillée. Tout droit, on se brûle.
+    /// intacts sur le chemin, Youri rejoint, tiré au sec et quitté sans une égratignure, cache sous clé avant, fouillée après. Tout droit, on se brûle.
     /// </summary>
     public sealed class Sector1YouriPlayModeTests
     {
@@ -81,6 +81,8 @@ namespace Harmont.Tests
             var interactor = _player.GetComponent<PlayerInteractor>();
             float health = _player.Current;
 
+            yield return SearchCache(false);
+
             var rope = GameObject.Find("WorldItem_Rope").GetComponent<WorldItem>();
             ItemData ropeItem = rope.Item;
             Teleport(rope.transform.position + Vector3.left * 1.2f);
@@ -125,11 +127,25 @@ namespace Harmont.Tests
             for (int i = Way.Length - 2; i >= 0; i--) yield return Walk(Way[i]);
             Assert.AreEqual(health, _player.Current, 0.001f, "Sauvé en jouant bien : aucun dégât.");
 
+            yield return SearchCache(true);
+        }
+
+        /// <summary>Va à la cache et appuie sur F : l'écran de transfert ne s'ouvre que si elle est déverrouillée.</summary>
+        IEnumerator SearchCache(bool unlocked)
+        {
             var cache = GameObject.Find("Cache_Youri").GetComponent<LootContainer>();
             Teleport(cache.transform.position + cache.transform.right * 1.3f);
             yield return Aim(cache);
-            Assert.AreSame(cache, interactor.Current, "Cache non visée.");
+            Assert.AreSame(cache, _player.GetComponent<PlayerInteractor>().Current, "Cache non visée.");
             Assert.IsFalse(cache.IsEmpty, "Cache vide.");
+            Assert.AreEqual(unlocked ? "Fouiller Cache de Youri" : "Cache de Youri (sous clé)", cache.Prompt);
+
+            LootContainer opened = null;
+            void OnOpened(LootContainerOpened e) => opened = e.container;
+            EventBus.Subscribe<LootContainerOpened>(OnOpened);
+            yield return Press(Key.F);
+            EventBus.Unsubscribe<LootContainerOpened>(OnOpened);
+            Assert.AreSame(unlocked ? cache : null, opened, "La cache ne s'ouvre qu'une fois Youri sauvé.");
         }
 
         [UnityTest]
@@ -145,13 +161,17 @@ namespace Harmont.Tests
         public IEnumerator FlagWithdrawn_YouriIsStuckAgain()
         {
             Vector3 stuck = _youri.transform.position;
+            var cache = GameObject.Find("Cache_Youri").GetComponent<LootContainer>();
+            Assert.IsTrue(cache.IsLocked);
             DialogueFlags.Set("q04_youri_sauve");
+            Assert.IsFalse(cache.IsLocked);
             yield return new WaitForSeconds(3f);
             Assert.IsTrue(_youri.GetComponent<RescuedNPC>().IsSafe);
             DialogueFlags.Clear(); // comme un retour au point de contrôle
             yield return null;
             yield return null;
             Assert.AreEqual(stuck, _youri.transform.position);
+            Assert.IsTrue(cache.IsLocked, "Cache ouverte sans Youri sauvé.");
         }
 
         static BoltProjectile Drop(Vector3 at) =>

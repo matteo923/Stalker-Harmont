@@ -407,7 +407,7 @@ namespace Harmont.Editor
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
                 TestRoomBuilder.BuildLootCrate(name, new Vector3(x, 0f, z), yaw, items, title);
-            TestRoomBuilder.BuildLootCrate(CacheName, CachePosition, CacheYaw, CacheItems, CacheTitle);
+            TestRoomBuilder.BuildLootCrate(CacheName, CachePosition, CacheYaw, CacheItems, CacheTitle).LockUntil(ManInSlimeBuilder.YouriSavedFlag);
 
             // Ouverte pour les contrôles ; le passage fermé, ils exigent déjà un détour vers chaque point.
             Door grille = BuildGrille(environment, layer, out Transform hinge);

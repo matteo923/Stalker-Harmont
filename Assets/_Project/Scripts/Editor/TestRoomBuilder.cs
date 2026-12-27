@@ -640,7 +640,7 @@ namespace Harmont.Editor
         /// Caisse : modèle SM_Prop_Crate en M_Wood (cube de secours s'il manque), layer Interactable,
         /// InventoryManager relié à InventoryConfig_Crate (créé si absent) et LootContainer rempli de <paramref name="items"/>.
         /// </summary>
-        internal static void BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items,
+        internal static LootContainer BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items,
             string displayName = CrateDisplayName)
         {
             EnsureFolder(ItemsConfigFolder);
@@ -703,6 +703,7 @@ namespace Harmont.Editor
                 entry.FindPropertyRelative("amount").intValue = amount;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
+            return container;
         }
 
         /// <summary>

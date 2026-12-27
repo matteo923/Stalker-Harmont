@@ -59,7 +59,7 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: maladie
-    text: "Une fi\xE8vre qui ne tombe pas. Elle tousse. Je compte les secondes entre deux quintes."
+    text: "Une fi\xE8vre qui ne tombe pas. Elle ne garde que le lait. Tout le reste, elle le rend."
     choices:
     - text: "Et les m\xE9dicaments ?"
       nextLineId: argent
@@ -85,8 +85,13 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: argent
-    text: "J'ai vendu l'alliance, puis le po\xEAle. Je n'ai plus de quoi payer."
+    text: "J'ai vendu l'alliance, puis le po\xEAle. Ce qui reste, c'est pour le lait. Je n'ai pas de quoi payer un m\xE9dicament."
     choices:
+    - text: Je peux t'en chercher un.
+      nextLineId: demande
+      conditions: []
+      effects: []
+      repeatEffects: 0
     - text: "Rentre aupr\xE8s d'elle."
       nextLineId: attente
       conditions: []
@@ -105,6 +110,31 @@ MonoBehaviour:
       conditions: []
       effects: []
       repeatEffects: 0
+  - id: demande
+    text: "Toi ? Une bo\xEEte suffirait. Des antibiotiques. Il doit bien en rester quelque part, dehors."
+    choices:
+    - text: Je te la rapporte.
+      nextLineId: accord
+      conditions: []
+      effects:
+      - type: 4
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: b3781fc191d841e4fbf1873ef884f7df, type: 2}
+        questEndingId: 
+        money: 0
+      repeatEffects: 0
+    - text: Je ne promets rien.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: accord
+    text: Je ne sais pas quoi dire. Reviens vite. Reviens, surtout.
+    choices: []
   - id: depart
     text: "Je ne bouge pas d'ici. Si tu repasses, je serai l\xE0."
     choices: []

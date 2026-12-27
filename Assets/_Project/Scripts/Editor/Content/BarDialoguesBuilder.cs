@@ -19,6 +19,14 @@ namespace Harmont.Editor
         public const string FenceReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence_Return.asset";
         public const string FenceDonePath = QuestBuilderUtil.DialogueFolder + "/Dial_Fence_Done.asset";
         public const string TomasPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas.asset";
+        public const string TomasInProgressPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_InProgress.asset";
+        public const string TomasReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Return.asset";
+        public const string TomasGivenPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Given.asset";
+        public const string TomasSoldPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Sold.asset";
+
+        /// <summary>Issue de Q01 : boîte donnée à Tomas, ou vendue.</summary>
+        public const string MedicineGivenFlag = "q01_boite_donnee";
+        public const string MedicineSoldFlag = "q01_boite_vendue";
 
         /// <summary>Posé quand le Receleur a versé une avance : il ne doit plus que le reste.</summary>
         public const string AdvanceFlag = "main_act1_avance";
@@ -165,14 +173,16 @@ namespace Harmont.Editor
         };
 
         /// <summary>
-        /// Présentation : sa fille Léna est malade et il n'a plus de quoi payer. Il attend, sans rien demander de
-        /// précis : la quête s'ajoute au Sprint 18.
+        /// Dialogues de Tomas selon l'état de <paramref name="milk"/> (Q01) : présentation et demande, recherche en cours, retour
+        /// (donner la boîte, ou la lui vendre contre l'argent du lait), puis suite selon l'issue.
+        /// Null si le médicament manque ou si un dialogue est invalide (erreur déjà signalée).
         /// </summary>
-        public static DialogueData SaveTomas() => QuestBuilderUtil.SaveDialogue(TomasPath, dialogue =>
+        public static DialogueOption[] SaveTomas(QuestData milk)
         {
-            dialogue.speakerName = "Tomas";
-            dialogue.lines = new[]
-            {
+            ItemData medicine = PriceOfMilkBuilder.LoadMedicine();
+            if (medicine == null) return null;
+
+            DialogueData offer = SaveTomasDialogue(TomasPath,
                 QuestBuilderUtil.Line("accueil", "Pardon. Je t'ai pris pour quelqu'un d'autre. Tu viens de dehors ?",
                     QuestBuilderUtil.Choice("Tu es qui ?", "presentation"),
                     QuestBuilderUtil.Choice("Tu attends quelqu'un ?", "espoir"),
@@ -184,21 +194,82 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Choice("Qu'est-ce qu'elle a ?", "maladie"),
                     QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
 
-                QuestBuilderUtil.Line("maladie", "Une fièvre qui ne tombe pas. Elle tousse. Je compte les secondes entre deux quintes.",
+                QuestBuilderUtil.Line("maladie", "Une fièvre qui ne tombe pas. Elle ne garde que le lait. Tout le reste, elle le rend.",
                     QuestBuilderUtil.Choice("Et les médicaments ?", "argent"),
                     QuestBuilderUtil.Choice("Qui veille sur elle ?", "voisine")),
                 QuestBuilderUtil.Line("voisine", "La voisine, pour la nuit. Léna croit que je suis parti chercher du pain.",
                     QuestBuilderUtil.Choice("Et les médicaments ?", "argent"),
                     QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
-                QuestBuilderUtil.Line("argent", "J'ai vendu l'alliance, puis le poêle. Je n'ai plus de quoi payer.",
+                QuestBuilderUtil.Line("argent", "J'ai vendu l'alliance, puis le poêle. Ce qui reste, c'est pour le lait. Je n'ai pas de quoi payer un médicament.",
+                    QuestBuilderUtil.Choice("Je peux t'en chercher un.", "demande"),
                     QuestBuilderUtil.Choice("Rentre auprès d'elle.", "attente"),
                     QuestBuilderUtil.Choice("Je suis désolé.", "depart")),
                 QuestBuilderUtil.Line("attente", "Les mains vides ? Non. J'attends. Quelqu'un finira bien par m'aider.",
                     QuestBuilderUtil.Choice("Tiens bon.", "depart")),
 
-                QuestBuilderUtil.Line("depart", "Je ne bouge pas d'ici. Si tu repasses, je serai là."),
+                QuestBuilderUtil.Line("demande", "Toi ? Une boîte suffirait. Des antibiotiques. Il doit bien en rester quelque part, dehors.",
+                    QuestBuilderUtil.Choice("Je te la rapporte.", "accord", QuestBuilderUtil.StartQuest(milk)),
+                    QuestBuilderUtil.Choice("Je ne promets rien.", "depart")),
+                QuestBuilderUtil.Line("accord", "Je ne sais pas quoi dire. Reviens vite. Reviens, surtout."),
+
+                QuestBuilderUtil.Line("depart", "Je ne bouge pas d'ici. Si tu repasses, je serai là."));
+
+            DialogueData inProgress = SaveTomasDialogue(TomasInProgressPath,
+                QuestBuilderUtil.Line("accueil", "Tu l'as ? Non. Ça se voit à tes mains.",
+                    QuestBuilderUtil.Choice("Comment va Léna ?", "nouvelles"),
+                    QuestBuilderUtil.Choice("Je cherche encore.", "depart")),
+                QuestBuilderUtil.Line("nouvelles", "Elle a bu un demi-verre de lait. Elle l'a gardé. C'était une bonne journée.",
+                    QuestBuilderUtil.Choice("Je cherche encore.", "depart")),
+                QuestBuilderUtil.Line("depart", "Une boîte. Une seule. Je t'attends ici."));
+
+            DialogueData back = SaveTomasDialogue(TomasReturnPath,
+                QuestBuilderUtil.Line("accueil", "Tu es revenu. Dis-moi que tu l'as.",
+                    QuestBuilderUtil.Choice("Prends. C'est pour Léna.", "donne", HandOver(PriceOfMilkBuilder.GiveEnding, MedicineGivenFlag)),
+                    QuestBuilderUtil.Choice($"Je l'ai. C'est {PriceOfMilkBuilder.Price}.", "prix"),
+                    QuestBuilderUtil.Choice("Pas encore.", "depart")),
+                QuestBuilderUtil.Line("prix", $"{PriceOfMilkBuilder.Price}. C'est tout ce que j'ai. C'est l'argent du lait. Elle ne garde rien d'autre.",
+                    QuestBuilderUtil.Choice($"{PriceOfMilkBuilder.Price}, ou je la garde.", "vendu", HandOver(PriceOfMilkBuilder.SellEnding, MedicineSoldFlag)),
+                    QuestBuilderUtil.Choice("Garde ton argent. Prends-la.", "donne", HandOver(PriceOfMilkBuilder.GiveEnding, MedicineGivenFlag))),
+                QuestBuilderUtil.Line("donne", "Rien ? Tu ne veux rien ? Alors ce soir elle aura le médicament, et le lait. Je lui dirai ton visage."),
+                QuestBuilderUtil.Line("vendu", "Tiens. Compte, si tu veux. Le médicament ce soir. Pour le lait, je trouverai. Je vendrai autre chose."),
+                QuestBuilderUtil.Line("depart", "Je t'en prie. Ne tarde pas."));
+
+            DialogueData given = SaveTomasDialogue(TomasGivenPath,
+                QuestBuilderUtil.Line("accueil", "La fièvre est tombée. Léna a réclamé du pain. Du pain, tu te rends compte ?",
+                    QuestBuilderUtil.Choice("Qu'est-ce que tu fais encore ici ?", "merci"),
+                    QuestBuilderUtil.Choice("Prends soin d'elle.", null)),
+                QuestBuilderUtil.Line("merci", "Je t'attendais, pour te le dire. Maintenant, je peux rentrer."));
+
+            DialogueData sold = SaveTomasDialogue(TomasSoldPath,
+                QuestBuilderUtil.Line("accueil", "Tu as eu ton argent. Qu'est-ce que tu veux de plus ?",
+                    QuestBuilderUtil.Choice("Comment va Léna ?", "nouvelles"),
+                    QuestBuilderUtil.Choice("Rien.", null)),
+                QuestBuilderUtil.Line("nouvelles", "La fièvre baisse. Elle demande du lait. Je lui donne de l'eau, et je lui dis que c'est pareil."));
+
+            if (offer == null || inProgress == null || back == null || given == null || sold == null) return null;
+            return new[]
+            {
+                QuestBuilderUtil.Option(offer, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.NotStarted)),
+                QuestBuilderUtil.Option(inProgress, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.InProgress)),
+                QuestBuilderUtil.Option(back, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.AwaitingEnding)),
+                QuestBuilderUtil.Option(given, 0, QuestBuilderUtil.FlagIs(MedicineGivenFlag, true)),
+                QuestBuilderUtil.Option(sold, 0, QuestBuilderUtil.FlagIs(MedicineSoldFlag, true)),
             };
-        });
+
+            DialogueEffect[] HandOver(string ending, string flag) => new[]
+            {
+                QuestBuilderUtil.RemoveItem(medicine),
+                QuestBuilderUtil.SetFlag(flag),
+                QuestBuilderUtil.ResolveQuest(milk, ending),
+            };
+        }
+
+        static DialogueData SaveTomasDialogue(string path, params DialogueLine[] lines) =>
+            QuestBuilderUtil.SaveDialogue(path, dialogue =>
+            {
+                dialogue.speakerName = "Tomas";
+                dialogue.lines = lines;
+            });
 
         /// <summary>Dialogues d'un client selon la morale du joueur (<see cref="BarPatronNPC"/>).</summary>
         public readonly struct PatronDialogues

@@ -31,7 +31,7 @@ namespace Harmont.Editor
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
-    /// (Dial_Tomas), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
+    /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
     /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
     /// (SaveRadio.prefab) sauvegarde la partie. Réexécutable.
@@ -61,7 +61,7 @@ namespace Harmont.Editor
         const string FenceModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Receleur.fbx";
         const int FenceTable = 3;               // au fond de la salle, loin de la porte
         const int IgnoreRaycastLayer = 2;
-        const float FenceZoneRadius = 2.5f;     // portée d'interaction ; l'entrée, à 3 m, reste dehors
+        const float TableZoneRadius = 2.5f;     // portée d'interaction ; l'entrée, à 3 m du Receleur, reste hors de sa zone
         const string TomasName = "Tomas";
         const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
         const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
@@ -182,6 +182,8 @@ namespace Harmont.Editor
 
             QuestData contract = MainQuestBuilder.SaveAct1();
             if (contract == null) return; // erreur déjà signalée
+            QuestData milk = PriceOfMilkBuilder.Save();
+            if (milk == null) return;
             Transform dumpDoor = BuildDumpDoor(bar, environment, layer);
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
@@ -201,8 +203,13 @@ namespace Harmont.Editor
             fence.GetComponent<DialogueNPC>().Setup(fenceDialogues);
             BuildContractTriggers(fence, contract);
             fence.AddComponent<ShopManager>().Initialize(fenceShop);
-            if (!BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
-                    BarDialoguesBuilder.SaveTomas())) return;
+            DialogueOption[] tomasDialogues = BarDialoguesBuilder.SaveTomas(milk);
+            if (tomasDialogues == null) return;
+            GameObject tomas = BuildPatron(TomasName, TomasModelPath, spawns.Find(s => s.name == TableSpawnName(TomasTable)),
+                tomasDialogues[0].dialogue);
+            if (!tomas) return;
+            tomas.GetComponent<DialogueNPC>().Setup(tomasDialogues);
+            BuildMilkTriggers(tomas, milk);
             if (!BuildClients(spawns)) return;
             if (!BuildSaveRadio(bar)) return;
 
@@ -590,12 +597,28 @@ namespace Harmont.Editor
         {
             fence.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Talk, MainQuestBuilder.FenceTarget);
 
-            var zone = new GameObject("QuestZone_Fence") { layer = IgnoreRaycastLayer };
-            zone.transform.position = fence.transform.position + Vector3.up * (BodyHeight * 0.5f);
+            BuildTableZone("QuestZone_Fence", fence, contract, MainQuestBuilder.FenceTableTarget);
+        }
+
+        /// <summary>
+        /// Étapes de Q01 au bar : promesse à Tomas, boîte en poche (où qu'elle ait été trouvée), puis retour à sa table.
+        /// </summary>
+        static void BuildMilkTriggers(GameObject tomas, QuestData milk)
+        {
+            tomas.AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Talk, PriceOfMilkBuilder.TomasTarget);
+            new GameObject("QuestCollect_MedicineBox").AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Collect);
+            BuildTableZone("QuestZone_Tomas", tomas, milk, PriceOfMilkBuilder.TomasTableTarget);
+        }
+
+        /// <summary>Zone autour d'un attablé, qui franchit l'étape Reach visant <paramref name="target"/>.</summary>
+        static void BuildTableZone(string name, GameObject patron, QuestData quest, string target)
+        {
+            var zone = new GameObject(name) { layer = IgnoreRaycastLayer };
+            zone.transform.position = patron.transform.position + Vector3.up * (BodyHeight * 0.5f);
             var table = zone.AddComponent<SphereCollider>();
             table.isTrigger = true;
-            table.radius = FenceZoneRadius;
-            zone.AddComponent<QuestTrigger>().Setup(contract, QuestStepType.Reach, MainQuestBuilder.FenceTableTarget);
+            table.radius = TableZoneRadius;
+            zone.AddComponent<QuestTrigger>().Setup(quest, QuestStepType.Reach, target);
         }
 
         /// <summary>Client1 à Client3, chacun avec un dialogue par état moral (BarPatronNPC).</summary>

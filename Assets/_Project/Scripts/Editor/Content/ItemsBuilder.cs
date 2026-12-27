@@ -124,6 +124,13 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_MedicineBox", Id = "medicine_box", Name = "Boîte de médicaments",
+                Description = "Antibiotiques sous plaquette, carton un peu écrasé, date encore bonne. De quoi faire tomber la fièvre d'un enfant.",
+                WeightKg = 0.2f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawMedicineBox
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -525,6 +532,26 @@ namespace Harmont.Editor
             FillRect(p, 29, 43, 38, 47, cover);
             FillRect(p, 30, 23, 32, 50, ink);
             FillRect(p, 35, 23, 37, 50, ink);
+        }
+
+        static void DrawMedicineBox(Color32[] p)
+        {
+            var card = new Color32(222, 220, 208, 255);
+            var cardDark = new Color32(168, 166, 154, 255);
+            var stripe = new Color32(58, 122, 112, 255);
+            var cross = new Color32(176, 44, 38, 255);
+            var foil = new Color32(176, 180, 184, 255);
+            var pill = new Color32(238, 236, 226, 255);
+
+            FillRect(p, 14, 40, 46, 58, foil);        // plaquette qui dépasse
+            for (int x = 20; x <= 40; x += 10) FillCircle(p, x, 52, 3, pill);
+            FillRect(p, 8, 8, 56, 44, card);          // carton
+            FillRect(p, 50, 8, 56, 44, cardDark);
+            FillRect(p, 8, 8, 56, 14, stripe);
+            FillRect(p, 17, 20, 23, 38, cross);
+            FillRect(p, 11, 26, 29, 32, cross);
+            FillRect(p, 33, 31, 47, 33, cardDark);    // texte illisible
+            FillRect(p, 33, 25, 44, 27, cardDark);
         }
 
         static void DrawConserve(Color32[] p)

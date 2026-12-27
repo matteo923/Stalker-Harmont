@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Q01_PriceOfMilk
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: q01_price_of_milk
+  title: Le prix du lait
+  act: 1
+  summary: "L\xE9na, la fille de Tomas, est malade et ne garde que le lait. Son p\xE8re n'a plus de quoi payer un m\xE9dicament."
+  steps:
+  - id: demande
+    objective: "Promettre \xE0 Tomas de chercher un m\xE9dicament."
+    type: 0
+    targetId: tomas
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  - id: medicament
+    objective: "Trouver une bo\xEEte de m\xE9dicaments pour L\xE9na."
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 055129e30b3d1ae4ea7d7f88b026edc2, type: 2}
+    amount: 1
+    flag: 
+  - id: retour
+    objective: "Rapporter la bo\xEEte \xE0 Tomas, \xE0 sa table du bar."
+    type: 2
+    targetId: table_tomas
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  endings:
+  - id: donner
+    text: "Donner la bo\xEEte."
+    moralDelta: 15
+    moralReason: 'Price of milk: gave the medicine away'
+    money: 0
+    items: []
+  - id: vendre
+    text: "Vendre la bo\xEEte 200."
+    moralDelta: -10
+    moralReason: 'Price of milk: sold the medicine to a sick child''s father'
+    money: 200
+    items: []

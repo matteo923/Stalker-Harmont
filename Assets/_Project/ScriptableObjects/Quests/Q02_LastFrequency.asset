@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Q02_LastFrequency
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: q02_last_frequency
+  title: "La Derni\xE8re Fr\xE9quence"
+  act: 1
+  summary: "Marek tenait la radio de son \xE9quipe. Personne n'est rentr\xE9. Sa s\u0153ur Irina \xE9coute encore sa fr\xE9quence, au bar."
+  steps:
+  - id: demande
+    objective: "Promettre \xE0 Irina de chercher son fr\xE8re."
+    type: 0
+    targetId: irina
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  - id: pda
+    objective: Retrouver le PDA de Marek.
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: c2c74b4c9bc50574c96fbbed61217d7c, type: 2}
+    amount: 1
+    flag: 
+  - id: retour
+    objective: "\xC9couter les trois enregistrements de Marek (PDA, onglet Notes), puis retrouver Irina au comptoir."
+    type: 2
+    targetId: comptoir_irina
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  endings:
+  - id: cacher
+    text: Effacer les enregistrements et cacher la trahison.
+    moralDelta: 10
+    moralReason: 'Last frequency: spared a grieving sister'
+    money: 0
+    items: []
+  - id: reveler
+    text: "R\xE9v\xE9ler la trahison contre ses \xE9conomies, 120."
+    moralDelta: -5
+    moralReason: 'Last frequency: sold the truth to a grieving sister'
+    money: 120
+    items: []

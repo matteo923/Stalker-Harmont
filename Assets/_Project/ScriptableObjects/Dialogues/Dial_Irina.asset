@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Irina
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Irina
+  lines:
+  - id: accueil
+    text: "Chut. \xC9coute la radio. L\xE0, sous le souffle. Tu n'entends pas une voix ?"
+    choices:
+    - text: Quelle voix ?
+      nextLineId: frere
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Tu es qui ?
+      nextLineId: presentation
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je n'entends rien.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: presentation
+    text: "Irina. Mon fr\xE8re, c'est Marek. Il tenait la radio, pour son \xE9quipe."
+    choices:
+    - text: "O\xF9 est-il ?"
+      nextLineId: frere
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je dois y aller.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: frere
+    text: "Marek. Il m'appelait chaque soir, sur la m\xEAme fr\xE9quence. Son \xE9quipe est partie. Depuis, plus rien."
+    choices:
+    - text: "Quelqu'un les a cherch\xE9s ?"
+      nextLineId: demande
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: "Je suis d\xE9sol\xE9."
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: demande
+    text: "Personne. Il gardait tout dans son PDA. Mon pr\xE9nom est grav\xE9 au dos. Si tu le trouves, je saurai."
+    choices:
+    - text: Je le chercherai.
+      nextLineId: accord
+      conditions: []
+      effects:
+      - type: 4
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 7e8e6c7a7cf20da44a668ac139e94d9a, type: 2}
+        questEndingId: 
+        money: 0
+      repeatEffects: 0
+    - text: Je ne promets rien.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: accord
+    text: "Merci. M\xEAme si c'est la fin que je crois. Je pr\xE9f\xE8re savoir."
+    choices: []
+  - id: depart
+    text: "Je reste ici. La radio capte mieux, pr\xE8s du comptoir."
+    choices: []

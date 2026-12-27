@@ -33,6 +33,8 @@ namespace Harmont.Editor
             public Action<Color32[]> DrawIcon;
             public EffectSpec Effect;
             public ArtifactSpec Artifact;
+            /// <summary>Notes contenues dans l'objet, créées ou mises à jour avec lui.</summary>
+            public Func<NoteData[]> Notes;
         }
 
         /// <summary>Données d'artefact : l'objet est alors créé en ArtifactData.</summary>
@@ -128,6 +130,14 @@ namespace Harmont.Editor
                 Description = "Antibiotiques sous plaquette, carton un peu écrasé, date encore bonne. De quoi faire tomber la fièvre d'un enfant.",
                 WeightKg = 0.2f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
                 DrawIcon = DrawMedicineBox
+            },
+            new ItemSpec
+            {
+                File = "Item_PDA_Marek", Id = "pda_marek", Name = "PDA de Marek",
+                Description = "Écran fêlé, batterie presque morte. Un prénom gravé au dos : Irina. Trois fichiers vocaux, le dernier coupé net.",
+                WeightKg = 0.3f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawPda,
+                Notes = LastFrequencyBuilder.SaveNotes
             },
             new ItemSpec
             {
@@ -252,6 +262,10 @@ namespace Harmont.Editor
             so.FindProperty("category").enumValueIndex = (int)spec.Category;
             so.FindProperty("sellValue").intValue = spec.SellValue;
             so.FindProperty("effect").objectReferenceValue = BuildEffect(spec);
+            NoteData[] notes = spec.Notes?.Invoke() ?? Array.Empty<NoteData>();
+            var list = so.FindProperty("notes");
+            list.arraySize = notes.Length;
+            for (int i = 0; i < notes.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = notes[i];
             if (wantsArtifact) WriteArtifact(so, spec.Artifact);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(item);
@@ -552,6 +566,27 @@ namespace Harmont.Editor
             FillRect(p, 11, 26, 29, 32, cross);
             FillRect(p, 33, 31, 47, 33, cardDark);    // texte illisible
             FillRect(p, 33, 25, 44, 27, cardDark);
+        }
+
+        static void DrawPda(Color32[] p)
+        {
+            var shell = new Color32(74, 78, 70, 255);
+            var shellDark = new Color32(48, 51, 46, 255);
+            var screen = new Color32(34, 58, 44, 255);
+            var wave = new Color32(126, 206, 120, 255);
+            var crack = new Color32(196, 204, 192, 255);
+            var button = new Color32(168, 70, 48, 255);
+
+            FillRect(p, 42, 54, 46, 62, shellDark);   // antenne
+            FillRect(p, 14, 6, 50, 56, shell);
+            FillRect(p, 46, 6, 50, 56, shellDark);
+            FillRect(p, 18, 24, 44, 52, screen);
+            int[] bars = { 2, 5, 9, 4, 7, 2, 1, 1 };  // onde sonore, coupée net
+            for (int i = 0; i < bars.Length; i++) FillRect(p, 20 + i * 3, 37 - bars[i], 21 + i * 3, 38 + bars[i], wave);
+            for (int i = 0; i < 12; i++) FillRect(p, 31 + i, 51 - i, 33 + i, 52 - i, crack);
+            FillCircle(p, 31, 15, 4, button);
+            FillRect(p, 19, 13, 24, 17, shellDark);
+            FillRect(p, 38, 13, 43, 17, shellDark);
         }
 
         static void DrawConserve(Color32[] p)

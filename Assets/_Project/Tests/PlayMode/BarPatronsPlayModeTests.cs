@@ -22,7 +22,7 @@ namespace Harmont.Tests
 {
     /// <summary>
     /// Habitués de Hub_BarBorscht : le Barman, visé par-dessus le comptoir, ouvre Dial_Barman ; le Receleur et
-    /// Tomas, abordés depuis l'allée, ouvrent Dial_Fence et Dial_Tomas. Les trois clients
+    /// Tomas, abordés depuis l'allée, ouvrent Dial_Fence et Dial_Tomas ; Irina, au bout du comptoir, Dial_Irina. Les trois clients
     /// répondent selon la morale, réglée au curseur de l'overlay F1. Chaque choix de chaque réplique est pris dans
     /// la fenêtre et mène à sa réplique ou à la fin, sans impasse.
     /// </summary>
@@ -149,6 +149,12 @@ namespace Harmont.Tests
             Assert.IsNotNull(dialogue, "Tomas doit rester abordable après l'échange.");
             Assert.AreEqual("Tomas", dialogue.speakerName);
             Assert.IsTrue(System.Array.Exists(dialogue.lines, l => l.text.Contains("Léna")), "Léna n'est jamais nommée.");
+        }
+
+        [UnityTest]
+        public IEnumerator Irina_AimedAtCounter_WithoutDeadChoice()
+        {
+            yield return TalkThrough("Irina", "Dial_Irina", CounterPatronDistance, 0f, 5, 12);
         }
 
         [UnityTest]

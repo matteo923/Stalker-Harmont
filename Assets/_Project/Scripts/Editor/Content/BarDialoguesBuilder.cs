@@ -24,6 +24,16 @@ namespace Harmont.Editor
         public const string TomasGivenPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Given.asset";
         public const string TomasThanksPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Thanks.asset";
 
+        public const string IrinaPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina.asset";
+        public const string IrinaInProgressPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_InProgress.asset";
+        public const string IrinaReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Return.asset";
+        public const string IrinaSparedPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Spared.asset";
+        public const string IrinaToldPath = QuestBuilderUtil.DialogueFolder + "/Dial_Irina_Told.asset";
+
+        /// <summary>Issue de Q02 : trahison de Marek cachée à Irina, ou révélée contre ses économies.</summary>
+        public const string BetrayalHiddenFlag = "q02_trahison_cachee";
+        public const string BetrayalRevealedFlag = "q02_trahison_revelee";
+
         /// <summary>Issue de Q01 : boîte donnée à Tomas, ou vendue.</summary>
         public const string MedicineGivenFlag = "q01_boite_donnee";
         public const string MedicineSoldFlag = "q01_boite_vendue";
@@ -268,6 +278,83 @@ namespace Harmont.Editor
             QuestBuilderUtil.SaveDialogue(path, dialogue =>
             {
                 dialogue.speakerName = "Tomas";
+                dialogue.lines = lines;
+            });
+
+        /// <summary>
+        /// Dialogues d'Irina selon l'état de <paramref name="frequency"/> (Q02) : présentation et demande, recherche en cours, retour
+        /// (lui cacher la trahison de son frère, ou la révéler contre ses économies), puis une suite par issue.
+        /// Null si le PDA manque ou si un dialogue est invalide (erreur déjà signalée).
+        /// </summary>
+        public static DialogueOption[] SaveIrina(QuestData frequency)
+        {
+            ItemData pda = LastFrequencyBuilder.LoadPda();
+            if (pda == null) return null;
+
+            DialogueData offer = SaveIrinaDialogue(IrinaPath,
+                QuestBuilderUtil.Line("accueil", "Chut. Écoute la radio. Là, sous le souffle. Tu n'entends pas une voix ?",
+                    QuestBuilderUtil.Choice("Quelle voix ?", "frere"),
+                    QuestBuilderUtil.Choice("Tu es qui ?", "presentation"),
+                    QuestBuilderUtil.Choice("Je n'entends rien.", "depart")),
+                QuestBuilderUtil.Line("presentation", "Irina. Mon frère, c'est Marek. Il tenait la radio, pour son équipe.",
+                    QuestBuilderUtil.Choice("Où est-il ?", "frere"),
+                    QuestBuilderUtil.Choice("Je dois y aller.", "depart")),
+                QuestBuilderUtil.Line("frere", "Marek. Il m'appelait chaque soir, sur la même fréquence. Son équipe est partie. Depuis, plus rien.",
+                    QuestBuilderUtil.Choice("Quelqu'un les a cherchés ?", "demande"),
+                    QuestBuilderUtil.Choice("Je suis désolé.", "depart")),
+                QuestBuilderUtil.Line("demande", "Personne. Il gardait tout dans son PDA. Mon prénom est gravé au dos. Si tu le trouves, je saurai.",
+                    QuestBuilderUtil.Choice("Je le chercherai.", "accord", QuestBuilderUtil.StartQuest(frequency)),
+                    QuestBuilderUtil.Choice("Je ne promets rien.", "depart")),
+                QuestBuilderUtil.Line("accord", "Merci. Même si c'est la fin que je crois. Je préfère savoir."),
+                QuestBuilderUtil.Line("depart", "Je reste ici. La radio capte mieux, près du comptoir."));
+
+            DialogueData inProgress = SaveIrinaDialogue(IrinaInProgressPath,
+                QuestBuilderUtil.Line("accueil", "Toujours rien sur sa fréquence. Et toi ?",
+                    QuestBuilderUtil.Choice("Comment était-il ?", "souvenir"),
+                    QuestBuilderUtil.Choice("Je cherche encore.", "depart")),
+                QuestBuilderUtil.Line("souvenir", "Il devait de l'argent à tout le monde. Et il partageait tout ce qu'il avait. C'était Marek.",
+                    QuestBuilderUtil.Choice("Je cherche encore.", "depart")),
+                QuestBuilderUtil.Line("depart", "Son PDA. Mon prénom au dos. Tu ne peux pas te tromper."));
+
+            DialogueData back = SaveIrinaDialogue(IrinaReturnPath,
+                QuestBuilderUtil.Line("accueil", "C'est le sien. Je reconnais la gravure. Il est mort, c'est ça ? Qu'est-ce qu'il y a dedans ?",
+                    QuestBuilderUtil.Choice("Plus rien. Il est mort à son poste.", "cache", HandOver(LastFrequencyBuilder.HideEnding, BetrayalHiddenFlag)),
+                    QuestBuilderUtil.Choice($"La vérité. Elle coûte {LastFrequencyBuilder.Price}.", "prix"),
+                    QuestBuilderUtil.Choice("Laisse-moi encore un peu de temps.", "depart")),
+                QuestBuilderUtil.Line("prix", $"{LastFrequencyBuilder.Price}... Ce sont mes économies. C'était pour partir d'ici, avec lui.",
+                    QuestBuilderUtil.Choice($"{LastFrequencyBuilder.Price}, et tu sauras tout.", "revele", HandOver(LastFrequencyBuilder.RevealEnding, BetrayalRevealedFlag)),
+                    QuestBuilderUtil.Choice("Garde-les. Il est mort à son poste.", "cache", HandOver(LastFrequencyBuilder.HideEnding, BetrayalHiddenFlag))),
+                QuestBuilderUtil.Line("cache", "À son poste. Oui. C'est bien lui. Il n'aurait jamais laissé les autres. Merci."),
+                QuestBuilderUtil.Line("revele", "Sa voix... Il les a vendus. Toute l'équipe. Et moi, je paie pour l'entendre. Va-t'en."),
+                QuestBuilderUtil.Line("depart", "Tu l'as écouté. Je le vois à ta tête. Ne me fais pas attendre."));
+
+            DialogueData spared = SaveIrinaDialogue(IrinaSparedPath,
+                QuestBuilderUtil.Line("accueil", "J'ai raconté à la salle comment il est mort. Ils ont levé leur verre. Même le Receleur."));
+            DialogueData told = SaveIrinaDialogue(IrinaToldPath,
+                QuestBuilderUtil.Line("accueil", "J'ai changé de fréquence. Laisse-moi."));
+
+            if (offer == null || inProgress == null || back == null || spared == null || told == null) return null;
+            return new[]
+            {
+                QuestBuilderUtil.Option(offer, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.NotStarted)),
+                QuestBuilderUtil.Option(inProgress, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.InProgress)),
+                QuestBuilderUtil.Option(back, 0, QuestBuilderUtil.QuestIs(frequency, DialogueQuestState.AwaitingEnding)),
+                QuestBuilderUtil.Option(spared, 0, QuestBuilderUtil.FlagIs(BetrayalHiddenFlag, true)),
+                QuestBuilderUtil.Option(told, 0, QuestBuilderUtil.FlagIs(BetrayalRevealedFlag, true)),
+            };
+
+            DialogueEffect[] HandOver(string ending, string flag) => new[]
+            {
+                QuestBuilderUtil.RemoveItem(pda),
+                QuestBuilderUtil.SetFlag(flag),
+                QuestBuilderUtil.ResolveQuest(frequency, ending),
+            };
+        }
+
+        static DialogueData SaveIrinaDialogue(string path, params DialogueLine[] lines) =>
+            QuestBuilderUtil.SaveDialogue(path, dialogue =>
+            {
+                dialogue.speakerName = "Irina";
                 dialogue.lines = lines;
             });
 

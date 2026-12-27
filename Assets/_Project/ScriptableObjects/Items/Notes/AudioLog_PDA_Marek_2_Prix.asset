@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7d54d4bf924c88458b22d05178eaf3a, type: 3}
+  m_Name: AudioLog_PDA_Marek_2_Prix
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.AudioLog
+  clip: {fileID: 0}
+  speakerName: Marek
+  lines:
+  - text: "J'ai appel\xE9. J'ai tout lu : l'heure, les haltes, le chemin du retour."
+    duration: 5
+  - text: "Ils prendront le chargement. Personne ne sera bless\xE9. Ils ont promis."
+    duration: 4.5
+  - text: "L'argent est dans ma botte. Les autres dorment. Ils m'ont gard\xE9 du pain."
+    duration: 5

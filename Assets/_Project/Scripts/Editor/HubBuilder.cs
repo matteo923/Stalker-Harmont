@@ -33,7 +33,8 @@ namespace Harmont.Editor
     /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
     /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes ; après la
-    /// vente, il marche jusqu'à la porte et ne revient plus : QuestAftermathNPC), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
+    /// vente, il marche jusqu'à la porte et ne revient plus : QuestAftermathNPC), Irina au bout du comptoir côté mur
+    /// (Dial_Irina*, selon Q02_LastFrequency), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
     /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
     /// (SaveRadio.prefab) sauvegarde la partie. Réexécutable.
@@ -67,6 +68,10 @@ namespace Harmont.Editor
         const string TomasName = "Tomas";
         const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
         const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
+        const string IrinaName = "Irina";
+        const string IrinaModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Client3.fbx"; // provisoire : pas encore de modèle à elle
+        const string IrinaSpawnId = "Spawn_Irina";
+        const float IrinaWallDistance = 0.9f;   // du mur au bout du comptoir, au-delà du dernier tabouret
         const string LocomotionConfigPath = "Assets/_Project/ScriptableObjects/AI/NPCLocomotionConfig.asset";
         const float DoorstepDistance = 0.55f;   // devant la porte, là où Tomas disparaît en partant
         const string ClientModelFormat = "Assets/_Project/Art/Models/Characters/SK_Civil_Client{0}.fbx";
@@ -188,6 +193,8 @@ namespace Harmont.Editor
             if (contract == null) return; // erreur déjà signalée
             QuestData milk = PriceOfMilkBuilder.Save();
             if (milk == null) return;
+            QuestData frequency = LastFrequencyBuilder.Save();
+            if (frequency == null) return;
             Transform dumpDoor = BuildDumpDoor(bar, environment, layer);
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
@@ -215,6 +222,12 @@ namespace Harmont.Editor
             tomas.GetComponent<DialogueNPC>().Setup(tomasDialogues);
             BuildMilkTriggers(tomas, milk);
             if (!BuildMilkAftermath(tomas, bar)) return;
+            DialogueOption[] irinaDialogues = BarDialoguesBuilder.SaveIrina(frequency);
+            if (irinaDialogues == null) return;
+            GameObject irina = BuildPatron(IrinaName, IrinaModelPath, spawns.Find(s => s.name == IrinaSpawnId), irinaDialogues[0].dialogue);
+            if (!irina) return;
+            irina.GetComponent<DialogueNPC>().Setup(irinaDialogues);
+            BuildFrequencyTriggers(irina, frequency);
             if (!BuildClients(spawns)) return;
             if (!BuildSaveRadio(bar)) return;
 
@@ -555,6 +568,10 @@ namespace Harmont.Editor
                 counter.center.z + roomSide * CounterPatronOffset);
             Add(CounterPatronSpawnId, atCounter, atCounter - Vector3.forward * roomSide);
 
+            // Irina : à l'autre bout, entre le dernier tabouret et le mur.
+            var atWall = new Vector3(-openSide * (InnerX - IrinaWallDistance), 0f, atCounter.z);
+            Add(IrinaSpawnId, atWall, atWall - Vector3.forward * roomSide);
+
             for (int i = 1; i <= TableCount; i++)
             {
                 Vector3 table = Find(bar, TableName(i)).position;
@@ -613,6 +630,14 @@ namespace Harmont.Editor
             tomas.AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Talk, PriceOfMilkBuilder.TomasTarget);
             new GameObject("QuestCollect_MedicineBox").AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Collect);
             BuildTableZone("QuestZone_Tomas", tomas, milk, PriceOfMilkBuilder.TomasTableTarget);
+        }
+
+        /// <summary>Étapes de Q02 au bar : promesse à Irina, PDA en poche (où qu'il ait été trouvé), puis retour près d'elle.</summary>
+        static void BuildFrequencyTriggers(GameObject irina, QuestData frequency)
+        {
+            irina.AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Talk, LastFrequencyBuilder.IrinaTarget);
+            new GameObject("QuestCollect_PDA_Marek").AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Collect);
+            BuildTableZone("QuestZone_Irina", irina, frequency, LastFrequencyBuilder.IrinaPlaceTarget);
         }
 
         /// <summary>Suites de Q01 : boîte vendue, Tomas sort par la porte ; donnée, il a des nouvelles de Léna à la visite suivante.</summary>

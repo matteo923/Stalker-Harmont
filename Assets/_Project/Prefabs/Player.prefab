@@ -538,6 +538,7 @@ GameObject:
   - component: {fileID: 4344168587729065257}
   - component: {fileID: 24204134978439780}
   - component: {fileID: 3886135076137055639}
+  - component: {fileID: 8953495417154277597}
   - component: {fileID: 2423092563476524196}
   - component: {fileID: 7116864255979687530}
   - component: {fileID: 7956555297553530147}
@@ -812,15 +813,31 @@ MonoBehaviour:
   items: {fileID: 11400000, guid: 9698cdda0cf641544aa2b551e6baa1de, type: 2}
   quests:
   - {fileID: 11400000, guid: b3781fc191d841e4fbf1873ef884f7df, type: 2}
+  - {fileID: 11400000, guid: 7e8e6c7a7cf20da44a668ac139e94d9a, type: 2}
   - {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
   - {fileID: 11400000, guid: ae49e978fcdf06c4bbfb51a7e755efd1, type: 2}
   notes:
+  - {fileID: 11400000, guid: 05c7724f5b72dd94f9c026239b1dd1de, type: 2}
+  - {fileID: 11400000, guid: 6f34880cb68ff89489ec8404bcd2f3f5, type: 2}
+  - {fileID: 11400000, guid: 4b6ed998e50938c44a558eb4ad41775b, type: 2}
   - {fileID: 11400000, guid: 555d0e77981d8f44cb70def8c058ba12, type: 2}
   - {fileID: 11400000, guid: 0a1185d4dcd2c2c41816fb1e21a6ddfb, type: 2}
   - {fileID: 11400000, guid: ebe81a8022b8bba4cad30e38a62be895, type: 2}
   - {fileID: 11400000, guid: 7da3e7f39259f9849b2b8b0327459b8f, type: 2}
   fadeDuration: 0.5
   fadeColor: {r: 0, g: 0, b: 0, a: 1}
+--- !u!114 &8953495417154277597
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2881190407288003855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e65afe67981ce0843830c3a66b3d5854, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.ItemNoteArchiver
 --- !u!114 &2423092563476524196
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7d54d4bf924c88458b22d05178eaf3a, type: 3}
+  m_Name: AudioLog_PDA_Marek_1_Offre
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.AudioLog
+  clip: {fileID: 0}
+  speakerName: Marek
+  lines:
+  - text: "Un type du Syndicat m'a pay\xE9 \xE0 boire. Il sait combien je dois, et \xE0 qui."
+    duration: 5
+  - text: "Il ne veut ni arme ni artefact. Juste notre itin\xE9raire. Une page."
+    duration: 4.5
+  - text: "J'ai dit non. Il m'a laiss\xE9 sa fr\xE9quence quand m\xEAme."
+    duration: 4

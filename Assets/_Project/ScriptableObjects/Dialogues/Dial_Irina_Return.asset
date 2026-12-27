@@ -1,0 +1,137 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Irina_Return
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Irina
+  lines:
+  - id: accueil
+    text: "C'est le sien. Je reconnais la gravure. Il est mort, c'est \xE7a ? Qu'est-ce qu'il y a dedans ?"
+    choices:
+    - text: "Plus rien. Il est mort \xE0 son poste."
+      nextLineId: cache
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: c2c74b4c9bc50574c96fbbed61217d7c, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q02_trahison_cachee
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 7e8e6c7a7cf20da44a668ac139e94d9a, type: 2}
+        questEndingId: cacher
+        money: 0
+      repeatEffects: 0
+    - text: "La v\xE9rit\xE9. Elle co\xFBte 120."
+      nextLineId: prix
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Laisse-moi encore un peu de temps.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: prix
+    text: "120... Ce sont mes \xE9conomies. C'\xE9tait pour partir d'ici, avec lui."
+    choices:
+    - text: 120, et tu sauras tout.
+      nextLineId: revele
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: c2c74b4c9bc50574c96fbbed61217d7c, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q02_trahison_revelee
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 7e8e6c7a7cf20da44a668ac139e94d9a, type: 2}
+        questEndingId: reveler
+        money: 0
+      repeatEffects: 0
+    - text: "Garde-les. Il est mort \xE0 son poste."
+      nextLineId: cache
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: c2c74b4c9bc50574c96fbbed61217d7c, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q02_trahison_cachee
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: 7e8e6c7a7cf20da44a668ac139e94d9a, type: 2}
+        questEndingId: cacher
+        money: 0
+      repeatEffects: 0
+  - id: cache
+    text: "\xC0 son poste. Oui. C'est bien lui. Il n'aurait jamais laiss\xE9 les autres. Merci."
+    choices: []
+  - id: revele
+    text: "Sa voix... Il les a vendus. Toute l'\xE9quipe. Et moi, je paie pour l'entendre. Va-t'en."
+    choices: []
+  - id: depart
+    text: "Tu l'as \xE9cout\xE9. Je le vois \xE0 ta t\xEAte. Ne me fais pas attendre."
+    choices: []

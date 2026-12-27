@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -35,7 +37,10 @@ namespace Harmont.Items
         int sellValue;
         [SerializeField, Tooltip("Effet à l'utilisation depuis l'inventaire ; vide = objet non utilisable.")]
         ItemEffect effect;
+        [SerializeField, Tooltip("Notes et enregistrements contenus dans l'objet, versés dans le PDA dès qu'il est ramassé (ItemNoteArchiver).")]
+        NoteData[] notes = Array.Empty<NoteData>();
 
+        public IReadOnlyList<NoteData> Notes => notes;
         public ItemEffect Effect => effect;
         public string Id => id;
         public string DisplayName => displayName;

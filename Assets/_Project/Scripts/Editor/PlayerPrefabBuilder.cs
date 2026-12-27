@@ -230,6 +230,9 @@ namespace Harmont.Editor
             SetCatalog<QuestData>(save, "quests");
             SetCatalog<NoteData>(save, "notes");
 
+            // Objets qui contiennent des notes ou des enregistrements : versés dans l'onglet Notes du PDA.
+            root.AddComponent<ItemNoteArchiver>();
+
             // Points de vie (100, sans régénération).
             // PlayerAnimator la suit : la reprise après la mort remet le personnage debout.
             var health = root.AddComponent<PlayerHealth>();

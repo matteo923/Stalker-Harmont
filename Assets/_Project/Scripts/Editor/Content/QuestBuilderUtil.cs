@@ -37,12 +37,13 @@ namespace Harmont.Editor
         /// <summary>Crée ou met à jour le bilan d'acte à <paramref name="path"/> ; null s'il est invalide.</summary>
         public static ActRecap SaveRecap(string path, Action<ActRecap> fill) => Save(path, fill, recap => recap.FindProblems());
 
-        /// <summary>Crée ou met à jour la note, sans enregistrement, à <paramref name="path"/> ; null si le titre ou le texte est vide.</summary>
-        public static NoteData SaveNote(string path, string title, string text) => Save<NoteData>(path, note =>
+        /// <summary>Crée ou met à jour la note à <paramref name="path"/>, avec son enregistrement s'il est donné ; null si le titre ou le texte est vide.</summary>
+        public static NoteData SaveNote(string path, string title, string text, AudioLog recording = null) => Save<NoteData>(path, note =>
         {
             var so = new SerializedObject(note);
             so.FindProperty("title").stringValue = title;
             so.FindProperty("text").stringValue = text;
+            so.FindProperty("recording").objectReferenceValue = recording;
             so.ApplyModifiedPropertiesWithoutUndo();
         }, note =>
         {
@@ -51,6 +52,22 @@ namespace Harmont.Editor
                 problems.Add($"{note.name} : titre ou texte vide");
             return problems;
         });
+
+        /// <summary>Crée ou met à jour l'enregistrement, sans fichier audio, à <paramref name="path"/> ; null s'il n'a pas de réplique ou une réplique vide.</summary>
+        public static AudioLog SaveRecording(string path, string speakerName, params AudioLogLine[] lines) => Save<AudioLog>(path, log =>
+        {
+            log.speakerName = speakerName;
+            log.lines = lines;
+        }, log =>
+        {
+            var problems = new List<string>();
+            if (log.lines.Length == 0 || Array.Exists(log.lines, line => string.IsNullOrWhiteSpace(line.text)))
+                problems.Add($"{log.name} : aucune réplique, ou réplique vide");
+            return problems;
+        });
+
+        /// <summary>Réplique d'un enregistrement, affichée <paramref name="duration"/> s.</summary>
+        public static AudioLogLine Spoken(string text, float duration) => new AudioLogLine { text = text, duration = duration };
 
         static T Save<T>(string path, Action<T> fill, Func<T, List<string>> findProblems) where T : ScriptableObject
         {

@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6116dd1dbaf7f0840a322b20da732a2b, type: 3}
+  m_Name: Note_PDA_Marek_1_Offre
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.NoteData
+  title: 'PDA de Marek, 1 : L''offre'
+  text: "Fichier vocal. Quatre jours avant le d\xE9part. On entend des verres, puis une porte."
+  recording: {fileID: 11400000, guid: dbd3d8fe5dfc5b241ad50f3c93c6cef5, type: 2}

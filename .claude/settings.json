@@ -3,8 +3,8 @@
     "deny": [
       "Read(./Library/Artifacts/**)",
       "Read(./Library/Bee/**)",
-      "Read(./Temp/**)",
-      "Read(./Builds/**)"
+      "Read(./Temp/**)"
+    
     ]
   }
 }

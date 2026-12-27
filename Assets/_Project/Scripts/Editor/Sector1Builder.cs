@@ -409,7 +409,7 @@ namespace Harmont.Editor
                 YouriPosition, YouriYaw, YouriDryPosition, RopePosition);
             if (rope == null) return;
             var photoWreck = SectorPieces[PhotoWreck];
-            List<Transform> photos = Sector1PhotoBuilder.Build(new Vector3(photoWreck.x, 0f, photoWreck.z), photoWreck.yaw, PhotoBench);
+            List<Transform> photos = Sector1PhotoBuilder.Build(layer, new Vector3(photoWreck.x, 0f, photoWreck.z), photoWreck.yaw, PhotoBench);
             if (photos == null) return;
             AnomalyFieldBuilder.BuildSafePath(SafeRoute);
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;

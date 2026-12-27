@@ -72,7 +72,7 @@ namespace Harmont.Editor
                 .Setup(frequency, QuestStepType.Collect, newStartsQuest: true);
 
             BuildTransformer(parent, layer, metal, wood, signalPosition);
-            if (!BuildBody(layer, signalPosition)) return null;
+            if (!BuildBody("Body_Marek", layer, signalPosition, BodyYaw)) return null;
             BuildRadio(layer, metal, cloth, dial, signalPosition + RadioOffset);
             return new List<Transform> { item, BuildZone(frequency, signalPosition) };
         }
@@ -127,8 +127,8 @@ namespace Harmont.Editor
             }
         }
 
-        /// <summary>Marek, face contre terre, sans collider ni Animator : la pose est enregistrée dans la scène.</summary>
-        static bool BuildBody(int layer, Vector3 position)
+        /// <summary>Mort face contre terre, bassin en <paramref name="position"/> (au sol), sans collider ni Animator : la pose est enregistrée dans la scène.</summary>
+        internal static bool BuildBody(string name, int layer, Vector3 position, float yaw)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(BodyModelPath);
             var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(BodyModelPath);
@@ -140,15 +140,15 @@ namespace Harmont.Editor
                 return false;
             }
             var body = (GameObject)PrefabUtility.InstantiatePrefab(model);
-            body.name = "Body_Marek";
+            body.name = name;
             if (!body.TryGetComponent(out Animator animator)) animator = body.AddComponent<Animator>();
             animator.avatar = avatar;
             die.SampleAnimation(body, die.length);
             Vector3 hips = animator.GetBoneTransform(HumanBodyBones.Hips).position - body.transform.position;
             Object.DestroyImmediate(animator);
 
-            // Bassin sous le transformateur, point le plus bas au sol.
-            Quaternion turn = Quaternion.Euler(0f, BodyYaw, 0f);
+            // Bassin à l'endroit voulu, point le plus bas au sol.
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             body.transform.SetPositionAndRotation(position - Vector3.ProjectOnPlane(turn * hips, Vector3.up), turn);
             float lowest = float.MaxValue;
             var baked = new Mesh();

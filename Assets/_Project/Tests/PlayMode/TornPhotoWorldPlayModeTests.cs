@@ -72,6 +72,10 @@ namespace Harmont.Tests
             yield return LoadScene(DumpPath);
             var inventory = _player.GetComponent<InventoryManager>();
             Assert.AreEqual(QuestStatus.NotStarted, QuestManager.GetStatus(_quest));
+            GameObject body = GameObject.Find("Body_Micha");
+            Assert.IsNotNull(body, "Corps de Micha absent.");
+            Vector3 toBody = body.GetComponentInChildren<SkinnedMeshRenderer>().bounds.center - GameObject.Find(Wreck).transform.position;
+            Assert.Less(Vector3.ProjectOnPlane(toBody, Vector3.up).magnitude, 3f, "Le corps doit être près de la moitié de photo.");
 
             yield return PickUp(campFirst ? Camp : Wreck);
             Assert.AreEqual(1, inventory.Count(_photo));

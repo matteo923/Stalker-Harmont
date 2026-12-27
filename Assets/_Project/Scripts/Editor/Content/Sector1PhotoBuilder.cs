@@ -9,7 +9,8 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Q09 dans le secteur 1, posée par Build Sector 1 : les deux moitiés de la photo, Micha sur la banquette d'un break sans
-    /// portes droites (WorldItem_TornPhoto_Wreck), Anya sur le banc du campement (WorldItem_TornPhoto_Camp). C'est le même
+    /// portes droites (WorldItem_TornPhoto_Wreck), Anya sur le banc du campement (WorldItem_TornPhoto_Camp).
+    /// Le corps de Micha (Body_Micha) est au sol devant ce flanc. C'est le même
     /// objet en deux exemplaires : n'importe laquelle, ramassée la première, démarre la quête (QuestCollect_TornPhoto).
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -25,6 +26,10 @@ namespace Harmont.Editor
         // Le collider de la carcasse est plein : celui de la photo dépasse du flanc (x = 1,09), dans l'ouverture des portes.
         static readonly Vector3 DoorwayCenter = new(0.89f, 0.6f, -0.5f);
         static readonly Vector3 DoorwaySize = new(0.6f, 0.5f, 0.6f);
+
+        // Corps de Micha, repère de la carcasse : devant l'ouverture avant, sans couvrir l'accès à la banquette.
+        static readonly Vector3 BodyOffset = new(2.25f, 0f, 1.3f);
+        const float BodyYaw = 20f;
 
         static readonly Vector3 BenchReach = new(0.34f, 0.14f, 0.34f); // plus large que la photo, pour la viser
         const float BenchYaw = 70f;
@@ -48,7 +53,7 @@ namespace Harmont.Editor
         /// Pose une moitié dans le break en <paramref name="wreck"/>, de cap <paramref name="wreckYaw"/>, l'autre sur le banc en
         /// <paramref name="bench"/> (x, z ; hauteur relevée sur le décor). Renvoie les deux ; null, erreur signalée, s'il manque un prérequis.
         /// </summary>
-        public static List<Transform> Build(Vector3 wreck, float wreckYaw, Vector3 bench)
+        public static List<Transform> Build(int environmentLayer, Vector3 wreck, float wreckYaw, Vector3 bench)
         {
             int layer = LayerMask.NameToLayer(InteractableLayer);
             var paint = AssetDatabase.LoadAssetAtPath<Material>(PaintMaterialPath);
@@ -70,6 +75,7 @@ namespace Harmont.Editor
             }
 
             Quaternion car = Quaternion.Euler(0f, wreckYaw, 0f);
+            if (!Sector1SignalBuilder.BuildBody("Body_Micha", environmentLayer, wreck + car * BodyOffset, wreckYaw + BodyYaw)) return null;
             Transform man = BuildHalf("WorldItem_TornPhoto_Wreck", layer, paint, photo, wreck + car * SeatPoint, car,
                 Quaternion.Euler(SeatPitch, 0f, 0f) * Quaternion.Euler(0f, 100f, 0f), Coat, 1f, DoorwayCenter - SeatPoint, DoorwaySize);
             Transform woman = BuildHalf("WorldItem_TornPhoto_Camp", layer, paint, photo, seat.point, Quaternion.Euler(0f, BenchYaw, 0f),

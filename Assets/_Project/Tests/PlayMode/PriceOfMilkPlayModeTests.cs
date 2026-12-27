@@ -21,6 +21,7 @@ namespace Harmont.Tests
     /// <summary>
     /// Q01_PriceOfMilk dans Hub_BarBorscht (Build Hub) : promesse à Tomas, boîte de médicaments ajoutée par code à
     /// l'inventaire, retour à sa table, puis boîte donnée (morale +15) ou vendue 200 (morale -10), une seule fois.
+    /// Suites au bar : boîte donnée, Léna va mieux à la visite suivante ; vendue, Tomas sort et ne revient plus.
     /// </summary>
     public sealed class PriceOfMilkPlayModeTests
     {
@@ -47,18 +48,23 @@ namespace Harmont.Tests
             Assert.IsNotNull(load, $"{BarPath} introuvable (Tools/Harmont/Build Hub).");
             while (!load.isDone) yield return null;
             yield return new WaitForSeconds(0.3f);
-
-            _player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
-            _wallet = _player.GetComponent<PlayerWallet>();
-            _inventory = _player.GetComponent<InventoryManager>();
-            _dialogue = Object.FindAnyObjectByType<DialogueManager>();
-            _tomas = GameObject.Find("Tomas").GetComponent<DialogueNPC>();
+            FindActors();
             _quest = AssetDatabase.LoadAssetAtPath<QuestData>(QuestPath);
             _medicine = AssetDatabase.LoadAssetAtPath<ItemData>(MedicinePath);
             Assert.IsNotNull(_quest, "Q01_PriceOfMilk absente.");
             Assert.IsNotNull(_medicine, "Item_MedicineBox absent.");
             _money = _wallet.Balance;
             _moral = MoralManager.Instance.Score;
+        }
+
+        void FindActors()
+        {
+            _player = Object.FindAnyObjectByType<PlayerHealth>().gameObject;
+            _wallet = _player.GetComponent<PlayerWallet>();
+            _inventory = _player.GetComponent<InventoryManager>();
+            _dialogue = Object.FindAnyObjectByType<DialogueManager>();
+            GameObject tomas = GameObject.Find("Tomas");
+            _tomas = tomas != null ? tomas.GetComponent<DialogueNPC>() : null;
         }
 
         [UnityTearDown]
@@ -84,6 +90,13 @@ namespace Harmont.Tests
 
             yield return Talk("Dial_Tomas_Return", "Prends. C'est pour Léna.");
             AssertEnded(0, 15f);
+            yield return Talk("Dial_Tomas_Thanks"); // le médicament n'a pas encore agi
+            AssertEnded(0, 15f);
+
+            yield return ComeBack();
+            Assert.IsNotNull(_tomas, "Tomas attend pour donner des nouvelles.");
+            DialogueData news = _tomas.SelectDialogue(_player);
+            StringAssert.Contains("La fièvre est tombée", news.FirstLine.text);
             yield return Talk("Dial_Tomas_Given", "Prends soin d'elle.");
             AssertEnded(0, 15f);
         }
@@ -94,7 +107,22 @@ namespace Harmont.Tests
             yield return AcceptAndReturn();
             yield return Talk("Dial_Tomas_Return", "Je l'ai. C'est 200.", "200, ou je la garde.");
             AssertEnded(200, -10f);
-            yield return Talk("Dial_Tomas_Sold", "Comment va Léna ?");
+
+            var aftermath = _tomas.GetComponent<QuestAftermathNPC>();
+            Vector3 door = GameObject.Find("Exit_Tomas").transform.position;
+            Assert.IsTrue(aftermath.IsLeaving, "Tomas doit se lever.");
+            Assert.IsFalse(_tomas.CanInteract(_player), "Il n'a plus rien à dire.");
+            float nearest = float.MaxValue;
+            for (float end = Time.time + 12f; _tomas.gameObject.activeSelf && Time.time < end;)
+            {
+                nearest = Mathf.Min(nearest, Vector3.Distance(_tomas.transform.position, door));
+                yield return null;
+            }
+            Assert.IsFalse(_tomas.gameObject.activeSelf, "Tomas doit avoir quitté le bar.");
+            Assert.Less(nearest, 0.3f, "Il sort par la porte.");
+
+            yield return ComeBack();
+            Assert.IsNull(_tomas, "Tomas ne revient plus.");
             AssertEnded(200, -10f);
         }
 
@@ -104,6 +132,17 @@ namespace Harmont.Tests
             yield return AcceptAndReturn();
             yield return Talk("Dial_Tomas_Return", "Je l'ai. C'est 200.", "Garde ton argent. Prends-la.");
             AssertEnded(0, 15f);
+        }
+
+        /// <summary>Quitte le bar et y revient, l'état du joueur et des quêtes conservé.</summary>
+        IEnumerator ComeBack()
+        {
+            Assert.IsTrue(SceneTransitionManager.Load(_player.GetComponent<PlayerHealth>(), BarPath, null, 0.05f, Color.black));
+            for (float end = Time.realtimeSinceStartup + 20f; SceneTransitionManager.IsTransitioning && Time.realtimeSinceStartup < end;)
+                yield return null;
+            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage non terminé à temps.");
+            yield return new WaitForSeconds(0.2f);
+            FindActors();
         }
 
         /// <summary>Refuse, accepte, reparle sans la boîte, l'obtient, puis revient à la table.</summary>

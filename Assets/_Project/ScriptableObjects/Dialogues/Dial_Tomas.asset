@@ -133,7 +133,7 @@ MonoBehaviour:
       effects: []
       repeatEffects: 0
   - id: accord
-    text: Je ne sais pas quoi dire. Reviens vite. Reviens, surtout.
+    text: "Une ambulance s'est renvers\xE9e \xE0 la d\xE9charge. Personne n'ose approcher. Cherche l\xE0. Et reviens, surtout."
     choices: []
   - id: depart
     text: "Je ne bouge pas d'ici. Si tu repasses, je serai l\xE0."

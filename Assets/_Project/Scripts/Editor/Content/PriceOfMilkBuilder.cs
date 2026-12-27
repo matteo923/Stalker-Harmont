@@ -8,7 +8,7 @@ namespace Harmont.Editor
 {
     /// <summary>
     /// Quête secondaire Q01, « Le prix du lait » : trouver un médicament pour Léna, la fille de Tomas, puis le donner ou le
-    /// vendre. Créée ou mise à jour par Build Hub (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait foi).
+    /// vendre. Créée ou mise à jour par Build Hub et Build Sector 1 (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait foi).
     /// Dialogues dans <see cref="BarDialoguesBuilder.SaveTomas"/>. Relancer ensuite Build Player (catalogue de sauvegarde).
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -50,7 +50,7 @@ namespace Harmont.Editor
                 quest.steps = new[]
                 {
                     QuestBuilderUtil.Talk("demande", "Promettre à Tomas de chercher un médicament.", TomasTarget),
-                    QuestBuilderUtil.Collect("medicament", "Trouver une boîte de médicaments pour Léna.", medicine),
+                    QuestBuilderUtil.Collect("medicament", "Trouver une boîte de médicaments pour Léna, dans l'ambulance de la décharge.", medicine),
                     // Un lieu et non un dialogue : arrivé à la table, Tomas ouvre aussitôt son dialogue de retour.
                     QuestBuilderUtil.Reach("retour", "Rapporter la boîte à Tomas, à sa table du bar.", TomasTableTarget),
                 };

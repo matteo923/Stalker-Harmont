@@ -25,7 +25,7 @@ MonoBehaviour:
     amount: 1
     flag: 
   - id: medicament
-    objective: "Trouver une bo\xEEte de m\xE9dicaments pour L\xE9na."
+    objective: "Trouver une bo\xEEte de m\xE9dicaments pour L\xE9na, dans l'ambulance de la d\xE9charge."
     type: 1
     targetId: 
     item: {fileID: 11400000, guid: 055129e30b3d1ae4ea7d7f88b026edc2, type: 2}

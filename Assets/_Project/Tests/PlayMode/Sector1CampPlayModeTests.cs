@@ -21,7 +21,8 @@ namespace Harmont.Tests
     /// <summary>
     /// Campement abandonné de S1_IndustrialDump (Build Sector 1) : les trois notes se visent au réticule, se lisent en
     /// entier dans le panneau et se retrouvent dans l'onglet Notes du PDA ; le réchaud n'éclaire pas. L'indice de la tente mène au carnet,
-    /// au centre d'une gravité, que l'on prend sans dommage si l'on ressort pendant la grâce.
+    /// au centre d'une gravité, que l'on prend sans dommage si l'on ressort pendant la grâce. De même, à l'extraction, la boîte de médicaments
+    /// de Q01, dans l'ambulance renversée.
     /// </summary>
     public sealed class Sector1CampPlayModeTests
     {
@@ -145,6 +146,49 @@ namespace Harmont.Tests
             yield return new WaitForSeconds(0.2f);
             Assert.AreEqual(1, player.GetComponent<InventoryManager>().Count(item));
             Assert.AreEqual("retour", QuestManager.GetCurrentStep(quest).id, "Prendre le carnet doit franchir l'étape.");
+            Assert.AreEqual(health, player.Current, 0.001f, "Ressortir pendant la grâce évite les dégâts.");
+        }
+
+        [UnityTest]
+        public IEnumerator MedicineBox_InAmbulance_TakenUnhurt_AdvancesQ01()
+        {
+            var quest = UnityEditor.AssetDatabase.LoadAssetAtPath<QuestData>("Assets/_Project/ScriptableObjects/Quests/Q01_PriceOfMilk.asset");
+            var player = Object.FindAnyObjectByType<PlayerHealth>();
+            Assert.IsTrue(QuestManager.TryStart(quest));
+            Assert.IsTrue(QuestManager.TryAdvance(quest, "demande"));
+
+            GameObject van = GameObject.Find("Ambulance");
+            Assert.IsNotNull(van, "Ambulance absente.");
+            var box = GameObject.Find("WorldItem_MedicineBox").GetComponent<WorldItem>();
+            Assert.IsTrue(van.GetComponent<MeshRenderer>().bounds.Contains(box.transform.position), "La boîte est dans l'ambulance.");
+            GravityAnomaly guard = Object.FindObjectsByType<GravityAnomaly>()
+                .OrderBy(g => Vector3.Distance(g.transform.position, box.transform.position)).First();
+            Assert.Less(Vector3.Distance(guard.transform.position, box.transform.position), 0.1f, "La boîte est au centre de l'anomalie.");
+
+            player.GetComponent<PlayerCameraController>().enabled = false;
+            var interactor = player.GetComponent<PlayerInteractor>();
+            ItemData item = box.Item;
+            // Tout autour, à distance sûre : ni par l'ouverture, ni à travers la tôle.
+            for (int angle = 0; angle < 360; angle += 45)
+            {
+                Vector3 around = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+                Vector3 stand = guard.transform.position + around * 2.4f;
+                if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 1.5f, 0.3f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                yield return StandAndAim(player, stand, box);
+                Assert.AreNotSame(box, interactor.Current, $"Boîte prise sans risque, à {angle}°.");
+            }
+
+            Vector3 open = Vector3.ProjectOnPlane(-van.transform.forward, Vector3.up).normalized; // l'arrière
+            float health = player.Current;
+            guard.enabled = false; // comme pour le carnet : seul le geste compte pour la grâce
+            yield return StandAndAim(player, guard.transform.position + open * 1.3f, box);
+            Assert.AreSame(box, interactor.Current);
+            guard.enabled = true;
+            yield return Press(Key.F);
+            Teleport(player, guard.transform.position + open * 2.4f, -open);
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(1, player.GetComponent<InventoryManager>().Count(item));
+            Assert.AreEqual("retour", QuestManager.GetCurrentStep(quest).id, "Prendre la boîte doit franchir l'étape.");
             Assert.AreEqual(health, player.Current, 0.001f, "Ressortir pendant la grâce évite les dégâts.");
         }
 

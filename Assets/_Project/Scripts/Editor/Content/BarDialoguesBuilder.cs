@@ -22,11 +22,13 @@ namespace Harmont.Editor
         public const string TomasInProgressPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_InProgress.asset";
         public const string TomasReturnPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Return.asset";
         public const string TomasGivenPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Given.asset";
-        public const string TomasSoldPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Sold.asset";
+        public const string TomasThanksPath = QuestBuilderUtil.DialogueFolder + "/Dial_Tomas_Thanks.asset";
 
         /// <summary>Issue de Q01 : boîte donnée à Tomas, ou vendue.</summary>
         public const string MedicineGivenFlag = "q01_boite_donnee";
         public const string MedicineSoldFlag = "q01_boite_vendue";
+        /// <summary>Posé à la visite qui suit le don (<see cref="QuestAftermathNPC"/>) : le médicament a eu le temps d'agir.</summary>
+        public const string DaughterBetterFlag = "q01_lena_mieux";
 
         /// <summary>Posé quand le Receleur a versé une avance : il ne doit plus que le reste.</summary>
         public const string AdvanceFlag = "main_act1_avance";
@@ -174,7 +176,8 @@ namespace Harmont.Editor
 
         /// <summary>
         /// Dialogues de Tomas selon l'état de <paramref name="milk"/> (Q01) : présentation et demande, recherche en cours, retour
-        /// (donner la boîte, ou la lui vendre contre l'argent du lait), puis suite selon l'issue.
+        /// (donner la boîte, ou la lui vendre contre l'argent du lait), puis, après le don, remerciement et,
+        /// à la visite suivante, nouvelles de Léna. Après la vente, il quitte le bar (<see cref="QuestAftermathNPC"/>).
         /// Null si le médicament manque ou si un dialogue est invalide (erreur déjà signalée).
         /// </summary>
         public static DialogueOption[] SaveTomas(QuestData milk)
@@ -210,7 +213,7 @@ namespace Harmont.Editor
                 QuestBuilderUtil.Line("demande", "Toi ? Une boîte suffirait. Des antibiotiques. Il doit bien en rester quelque part, dehors.",
                     QuestBuilderUtil.Choice("Je te la rapporte.", "accord", QuestBuilderUtil.StartQuest(milk)),
                     QuestBuilderUtil.Choice("Je ne promets rien.", "depart")),
-                QuestBuilderUtil.Line("accord", "Je ne sais pas quoi dire. Reviens vite. Reviens, surtout."),
+                QuestBuilderUtil.Line("accord", "Une ambulance s'est renversée à la décharge. Personne n'ose approcher. Cherche là. Et reviens, surtout."),
 
                 QuestBuilderUtil.Line("depart", "Je ne bouge pas d'ici. Si tu repasses, je serai là."));
 
@@ -240,20 +243,17 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Choice("Prends soin d'elle.", null)),
                 QuestBuilderUtil.Line("merci", "Je t'attendais, pour te le dire. Maintenant, je peux rentrer."));
 
-            DialogueData sold = SaveTomasDialogue(TomasSoldPath,
-                QuestBuilderUtil.Line("accueil", "Tu as eu ton argent. Qu'est-ce que tu veux de plus ?",
-                    QuestBuilderUtil.Choice("Comment va Léna ?", "nouvelles"),
-                    QuestBuilderUtil.Choice("Rien.", null)),
-                QuestBuilderUtil.Line("nouvelles", "La fièvre baisse. Elle demande du lait. Je lui donne de l'eau, et je lui dis que c'est pareil."));
+            DialogueData thanks = SaveTomasDialogue(TomasThanksPath,
+                QuestBuilderUtil.Line("accueil", "Je finis mon verre d'eau, mes jambes tremblent. Repasse. Je te dirai comment elle va."));
 
-            if (offer == null || inProgress == null || back == null || given == null || sold == null) return null;
+            if (offer == null || inProgress == null || back == null || thanks == null || given == null) return null;
             return new[]
             {
                 QuestBuilderUtil.Option(offer, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.NotStarted)),
                 QuestBuilderUtil.Option(inProgress, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.InProgress)),
                 QuestBuilderUtil.Option(back, 0, QuestBuilderUtil.QuestIs(milk, DialogueQuestState.AwaitingEnding)),
-                QuestBuilderUtil.Option(given, 0, QuestBuilderUtil.FlagIs(MedicineGivenFlag, true)),
-                QuestBuilderUtil.Option(sold, 0, QuestBuilderUtil.FlagIs(MedicineSoldFlag, true)),
+                QuestBuilderUtil.Option(thanks, 0, QuestBuilderUtil.FlagIs(MedicineGivenFlag, true)),
+                QuestBuilderUtil.Option(given, 1, QuestBuilderUtil.FlagIs(DaughterBetterFlag, true)),
             };
 
             DialogueEffect[] HandOver(string ending, string flag) => new[]

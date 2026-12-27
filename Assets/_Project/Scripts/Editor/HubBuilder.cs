@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Harmont.AI;
 using Harmont.Core;
 using Harmont.Dialogue;
 using Harmont.Items;
@@ -31,7 +32,8 @@ namespace Harmont.Editor
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
-    /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
+    /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes ; après la
+    /// vente, il marche jusqu'à la porte et ne revient plus : QuestAftermathNPC), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
     /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
     /// (SaveRadio.prefab) sauvegarde la partie. Réexécutable.
@@ -65,6 +67,8 @@ namespace Harmont.Editor
         const string TomasName = "Tomas";
         const string TomasModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Tomas.fbx";
         const int TomasTable = 2;               // près de la porte, à l'écart du Receleur
+        const string LocomotionConfigPath = "Assets/_Project/ScriptableObjects/AI/NPCLocomotionConfig.asset";
+        const float DoorstepDistance = 0.55f;   // devant la porte, là où Tomas disparaît en partant
         const string ClientModelFormat = "Assets/_Project/Art/Models/Characters/SK_Civil_Client{0}.fbx";
         const string CounterPatronSpawnId = "Spawn_Patron_Counter";
         static readonly string[] ClientSpawns = { TableSpawnName(1), CounterPatronSpawnId, TableSpawnName(4) };
@@ -210,6 +214,7 @@ namespace Harmont.Editor
             if (!tomas) return;
             tomas.GetComponent<DialogueNPC>().Setup(tomasDialogues);
             BuildMilkTriggers(tomas, milk);
+            if (!BuildMilkAftermath(tomas, bar)) return;
             if (!BuildClients(spawns)) return;
             if (!BuildSaveRadio(bar)) return;
 
@@ -608,6 +613,45 @@ namespace Harmont.Editor
             tomas.AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Talk, PriceOfMilkBuilder.TomasTarget);
             new GameObject("QuestCollect_MedicineBox").AddComponent<QuestTrigger>().Setup(milk, QuestStepType.Collect);
             BuildTableZone("QuestZone_Tomas", tomas, milk, PriceOfMilkBuilder.TomasTableTarget);
+        }
+
+        /// <summary>Suites de Q01 : boîte vendue, Tomas sort par la porte ; donnée, il a des nouvelles de Léna à la visite suivante.</summary>
+        static bool BuildMilkAftermath(GameObject tomas, Transform bar)
+        {
+            var config = AssetDatabase.LoadAssetAtPath<NPCLocomotionConfig>(LocomotionConfigPath);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(AnimatorBuilder.ControllerPath);
+            if (config == null || !AnimatorBuilder.TryReadNaturalSpeeds(controller, out Vector4 walkSpeeds, out Vector4 runSpeeds))
+            {
+                Debug.LogError(LogPrefix + $"{LocomotionConfigPath} (Build NPC Stalker) ou vitesses d'AC_Player (Build Animator) manquants.");
+                return false;
+            }
+
+            // Marche coupée jusqu'au départ : attablé, il ne bouge pas.
+            var agent = tomas.AddComponent<NavMeshAgent>();
+            agent.radius = BodyRadius;
+            agent.height = BodyHeight;
+            agent.baseOffset = 0f;
+            agent.enabled = false;
+            var locomotion = tomas.AddComponent<NPCLocomotion>();
+            var walk = new SerializedObject(locomotion);
+            walk.FindProperty("config").objectReferenceValue = config;
+            walk.FindProperty("animator").objectReferenceValue = tomas.GetComponentInChildren<Animator>();
+            walk.FindProperty("walkSpeeds").vector4Value = walkSpeeds;
+            walk.FindProperty("runSpeeds").vector4Value = runSpeeds;
+            walk.ApplyModifiedPropertiesWithoutUndo();
+            locomotion.enabled = false;
+
+            Vector3 door = PartBounds(bar, DoorPart).center;
+            Transform exit = new GameObject("Exit_Tomas").transform;
+            exit.position = new Vector3(door.x, 0f, door.z - Mathf.Sign(door.z) * DoorstepDistance);
+            var aftermath = new SerializedObject(tomas.AddComponent<QuestAftermathNPC>());
+            aftermath.FindProperty("leaveFlag").stringValue = BarDialoguesBuilder.MedicineSoldFlag;
+            aftermath.FindProperty("waitFlag").stringValue = BarDialoguesBuilder.MedicineGivenFlag;
+            aftermath.FindProperty("laterFlag").stringValue = BarDialoguesBuilder.DaughterBetterFlag;
+            aftermath.FindProperty("exit").objectReferenceValue = exit;
+            aftermath.FindProperty("locomotion").objectReferenceValue = locomotion;
+            aftermath.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         /// <summary>Zone autour d'un attablé, qui franchit l'étape Reach visant <paramref name="target"/>.</summary>

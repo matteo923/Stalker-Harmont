@@ -33,6 +33,7 @@ namespace Harmont.Editor
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
+    /// Ambulance renversée (Sector1AmbulanceBuilder), dans la zone d'extraction : la gravité y garde la boîte de médicaments de Q01.
     /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
     /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
     /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
@@ -130,7 +131,7 @@ namespace Harmont.Editor
             ("Camp", "CarWagon", 1.5f, 21f, 10f),
 
             ("Extraction", "SkipSmall", 10f, 17f, 90f),
-            ("Extraction", "CarWagon", 12f, 27f, 100f),
+            ("Extraction", "CarWagon", 13.5f, 27.7f, 100f),
         };
 
         // Anomalies au sol (x, z), volumes du champ : 3 × 3 m (gravité), 2,5 × 2,5 m (gelée, cheveux d'ange).
@@ -139,9 +140,12 @@ namespace Harmont.Editor
         {
             new(-2.3f, SouthWallZ), // passage cour – carcasses, centre, sous le premier repère
             new(-22.5f, 7.5f),      // entre les carcasses
-            new(11.5f, 21.5f),      // entre la benne et le break de l'extraction
+            new(11.5f, 21.5f),      // à l'arrière de l'ambulance renversée de l'extraction
         };
         const int LogGravity = 1; // garde le carnet de Kowalski : la plus proche du campement
+        const int AmbulanceGravity = 2;   // garde la boîte de médicaments de Q01
+        const float AmbulanceYaw = 12f;   // arrière vers le sud, toit et sa croix vers le chemin sûr
+        const float MedicineReach = 1.3f; // de l'axe du joueur à la boîte, dans l'anomalie
         static readonly Vector2[] Jellies =
         {
             new(-21.6f, SouthWallZ), // passage cour – carcasses, ouest, près de la grande benne
@@ -361,6 +365,9 @@ namespace Harmont.Editor
             List<Transform> notes = Sector1CampBuilder.Build(environment, layer, NorthWallZ + BarrierThickness * 0.5f,
                 new Vector3(Gravities[LogGravity].x, 0f, Gravities[LogGravity].y));
             if (notes == null) return;
+            Transform medicine = Sector1AmbulanceBuilder.Build(environment, layer,
+                new Vector3(Gravities[AmbulanceGravity].x, 0f, Gravities[AmbulanceGravity].y), AmbulanceYaw);
+            if (medicine == null) return;
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
             if (!BuildSaveRadio()) return;
@@ -384,7 +391,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns, notes) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes, medicine) & CheckNavMesh(spawns);
             hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
@@ -834,7 +841,7 @@ namespace Harmont.Editor
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
-        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes)
+        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, Transform medicine)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -845,6 +852,7 @@ namespace Harmont.Editor
             foreach (var crate in LootCrates) targets.Add((crate.name, new Vector3(crate.x, 0f, crate.z), CrateReach));
             targets.Add(("SaveRadio", new Vector3(RadioX, 0f, RadioZ), RadioReach));
             foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
+            targets.Add((medicine.name, new Vector3(medicine.position.x, 0f, medicine.position.z), MedicineReach));
 
             bool ok = true;
             HashSet<Vector2Int> reached = Flood(_ => false);
@@ -875,6 +883,7 @@ namespace Harmont.Editor
             bool Dangerous(Vector3 p) =>
                 anomalies.Exists(b => b.SqrDistance(p + Vector3.up * SafeClearance) <= SafeClearance * SafeClearance);
 
+            targets.RemoveAll(t => t.name == medicine.name); // gardée : hors d'atteinte sans entrer dans l'anomalie
             HashSet<Vector2Int> safe = Flood(Dangerous);
             ok &= CheckTargets(safe, " sans traverser d'anomalie");
             foreach (var (name, area) in Passages)

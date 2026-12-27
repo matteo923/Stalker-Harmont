@@ -47,6 +47,7 @@ crashlytics-build.properties
 # Blender
 *.blend1
 *.blend2
+__pycache__/
 
 # Claude local
 .claude/settings.local.json

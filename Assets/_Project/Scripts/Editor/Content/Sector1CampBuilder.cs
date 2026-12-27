@@ -25,7 +25,7 @@ namespace Harmont.Editor
     public static class Sector1CampBuilder
     {
         const string LogPrefix = "[Harmont] Build Sector 1 : ";
-        const string NoteFolder = "Assets/_Project/ScriptableObjects/Items/Notes";
+        public const string NoteFolder = "Assets/_Project/ScriptableObjects/Items/Notes";
         const string TextureFolder = "Assets/_Project/Art/Textures";
         const string MaterialFolder = "Assets/_Project/Art/Materials";
         const string RetroLitShader = "Harmont/RetroLit";

@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace Harmont.UI
 {
-    public enum PDATab { Quests, Notes }
+    public enum PDATab { Quests, Notes, Recap }
 
     /// <summary>
     /// PDA usé du joueur : l'action Journal l'ouvre (état Journal, jeu non figé) et le referme, Échap aussi (GameStateController).
@@ -19,6 +19,7 @@ namespace Harmont.UI
     /// survolée ou sélectionnée : résumé, étapes franchies, étape en cours.
     /// Onglet Notes : notes lues (<see cref="NoteArchive"/>), les plus récentes d'abord, et texte de la note sélectionnée.
     /// Valider ou cliquer une note à enregistrement (<see cref="AudioLog"/>) le lit ou l'arrête ; la lecture continue PDA fermé.
+    /// Onglet Bilan : bilan des actes finis (<see cref="ActRecap"/>), découvertes et choix ; masqué tant qu'aucun acte n'est fini.
     /// Gauche et droite, ou un clic, changent d'onglet : sélectionner le bouton d'un onglet l'ouvre.
     /// Relit <see cref="QuestManager"/> à l'ouverture et à chaque changement de quête tant qu'il est ouvert.
     /// </summary>
@@ -32,6 +33,9 @@ namespace Harmont.UI
         [SerializeField] Text detailsLabel;
         [SerializeField] Button questTab;
         [SerializeField] Button noteTab;
+        [SerializeField] Button recapTab;
+        [Tooltip("Bilans d'acte, dans l'ordre des actes.")]
+        [SerializeField] ActRecap[] recaps = Array.Empty<ActRecap>();
         [Tooltip("Rayures et saletés de la coque, dessinées à l'exécution.")]
         [SerializeField] RawImage casingWear;
         [Tooltip("Lignes de balayage et rayures de l'écran, dessinées à l'exécution.")]
@@ -54,6 +58,10 @@ namespace Harmont.UI
         [SerializeField] string awaitingEndingText = "Prendre une décision.";
         [SerializeField] string notesHeader = "NOTES LUES ({0})";
         [SerializeField] string noNoteText = "Aucune note archivée.";
+        [SerializeField] string recapsHeader = "ACTES TERMINÉS ({0})";
+        [SerializeField] string noRecapText = "Aucun acte terminé.";
+        [SerializeField] string discoveriesHeader = "DÉCOUVERTES";
+        [SerializeField] string choicesHeader = "CHOIX";
         [Tooltip("Ligne d'une note à enregistrement ; {0} = titre.")]
         [SerializeField] string recordingRowText = "{0}  [audio]";
         [SerializeField] string playText = "Valider : écouter l'enregistrement";
@@ -85,6 +93,7 @@ namespace Harmont.UI
         readonly List<QuestData> _started = new List<QuestData>();
         readonly List<QuestData> _quests = new List<QuestData>(); // une par ligne, dans l'ordre affiché
         readonly List<NoteData> _notes = new List<NoteData>(); // une par ligne, dans l'ordre affiché
+        readonly List<ActRecap> _recaps = new List<ActRecap>(); // un par ligne, dans l'ordre affiché
         readonly List<Button> _rows = new List<Button>();
         readonly List<Texture2D> _textures = new List<Texture2D>();
         readonly StringBuilder _text = new StringBuilder();
@@ -95,12 +104,16 @@ namespace Harmont.UI
         public IReadOnlyList<QuestData> DisplayedQuests => _quests;
         /// <summary>Notes affichées, la dernière lue d'abord ; vide hors de l'onglet Notes.</summary>
         public IReadOnlyList<NoteData> DisplayedNotes => _notes;
-        /// <summary>Lignes de la liste, dans l'ordre de <see cref="DisplayedQuests"/> ou de <see cref="DisplayedNotes"/>.</summary>
+        /// <summary>Bilans affichés, le dernier acte d'abord ; vide hors de l'onglet Bilan.</summary>
+        public IReadOnlyList<ActRecap> DisplayedRecaps => _recaps;
+        /// <summary>Lignes de la liste, dans l'ordre des quêtes, des notes ou des bilans affichés.</summary>
         public IReadOnlyList<Button> Rows => _rows;
         /// <summary>Quête dont la fiche est affichée ; null s'il n'y en a aucune.</summary>
         public QuestData SelectedQuest { get; private set; }
         /// <summary>Note dont le texte est affiché ; null s'il n'y en a aucune.</summary>
         public NoteData SelectedNote { get; private set; }
+        /// <summary>Bilan dont le texte est affiché ; null s'il n'y en a aucun.</summary>
+        public ActRecap SelectedRecap { get; private set; }
         /// <summary>Lecteur des enregistrements joints aux notes.</summary>
         public AudioLogPlayer Recorder { get; private set; }
         public string DetailsText => detailsLabel != null ? detailsLabel.text : string.Empty;
@@ -159,12 +172,19 @@ namespace Harmont.UI
             // L'ouverture montre la quête en cours la plus récente.
             SelectedQuest = null;
             SelectedNote = null;
+            SelectedRecap = null;
             ShowTab(PDATab.Quests);
         }
 
         void OnQuestStarted(QuestStarted _) => RefreshIfOpen();
         void OnQuestAdvanced(QuestAdvanced _) => RefreshIfOpen();
-        void OnQuestCompleted(QuestCompleted _) => RefreshIfOpen();
+        void OnQuestCompleted(QuestCompleted _)
+        {
+            foreach (ActRecap recap in recaps)
+                if (recap != null) recap.Freeze();
+            RefreshIfOpen();
+        }
+
         void OnQuestFailed(QuestFailed _) => RefreshIfOpen();
 
         void OnRecorderChanged()
@@ -188,10 +208,10 @@ namespace Harmont.UI
         {
             if (!IsOpen || EventSystem.current == null) return;
             GameObject selected = EventSystem.current.currentSelectedGameObject;
-            PDATab other = CurrentTab == PDATab.Quests ? PDATab.Notes : PDATab.Quests;
-            if (selected == TabButton(other).gameObject)
+            for (PDATab tab = PDATab.Quests; tab <= PDATab.Recap; tab++)
             {
-                ShowTab(other);
+                if (tab == CurrentTab || selected != TabButton(tab).gameObject) continue;
+                ShowTab(tab);
                 return;
             }
             int index = _rows.FindIndex(row => row.gameObject == selected);
@@ -199,15 +219,26 @@ namespace Harmont.UI
             else if (index != SelectedIndex) Show(index);
         }
 
-        int SelectedIndex => CurrentTab == PDATab.Quests ? _quests.IndexOf(SelectedQuest) : _notes.IndexOf(SelectedNote);
+        int SelectedIndex => CurrentTab switch
+        {
+            PDATab.Quests => _quests.IndexOf(SelectedQuest),
+            PDATab.Notes => _notes.IndexOf(SelectedNote),
+            _ => _recaps.IndexOf(SelectedRecap),
+        };
 
-        Button TabButton(PDATab tab) => tab == PDATab.Quests ? questTab : noteTab;
+        Button TabButton(PDATab tab) => tab switch
+        {
+            PDATab.Quests => questTab,
+            PDATab.Notes => noteTab,
+            _ => recapTab,
+        };
 
         void ShowTab(PDATab tab)
         {
             CurrentTab = tab;
             PaintTab(questTab, tab == PDATab.Quests);
             PaintTab(noteTab, tab == PDATab.Notes);
+            PaintTab(recapTab, tab == PDATab.Recap);
             Refresh();
         }
 
@@ -227,9 +258,12 @@ namespace Harmont.UI
             _rows.Clear();
             _quests.Clear();
             _notes.Clear();
+            _recaps.Clear();
+            recapTab.gameObject.SetActive(Array.Exists(recaps, IsAvailable));
 
             if (CurrentTab == PDATab.Quests) FillQuests();
-            else FillNotes();
+            else if (CurrentTab == PDATab.Notes) FillNotes();
+            else FillRecaps();
             LinkRows();
             LayoutRebuilder.ForceRebuildLayoutImmediate(list);
 
@@ -237,7 +271,8 @@ namespace Harmont.UI
             {
                 SelectedQuest = null;
                 SelectedNote = null;
-                detailsLabel.text = CurrentTab == PDATab.Quests ? noQuestText : noNoteText;
+                SelectedRecap = null;
+                detailsLabel.text = CurrentTab == PDATab.Quests ? noQuestText : CurrentTab == PDATab.Notes ? noNoteText : noRecapText;
                 SelectRow(-1);
                 return;
             }
@@ -270,6 +305,16 @@ namespace Harmont.UI
             }
         }
 
+        void FillRecaps()
+        {
+            for (int i = recaps.Length - 1; i >= 0; i--)
+                if (IsAvailable(recaps[i])) _recaps.Add(recaps[i]);
+            CreateHeader(recapsHeader, _recaps.Count);
+            foreach (ActRecap recap in _recaps) _rows.Add(CreateRow(recap.id, recap.title, textColor));
+        }
+
+        static bool IsAvailable(ActRecap recap) => recap != null && recap.IsAvailable;
+
         void AddSection(string header, List<QuestData> quests)
         {
             CreateHeader(header, quests.Count);
@@ -295,10 +340,15 @@ namespace Harmont.UI
                 SelectedQuest = _quests[index];
                 detailsLabel.text = Describe(SelectedQuest);
             }
-            else
+            else if (CurrentTab == PDATab.Notes)
             {
                 SelectedNote = _notes[index];
                 detailsLabel.text = Describe(SelectedNote);
+            }
+            else
+            {
+                SelectedRecap = _recaps[index];
+                detailsLabel.text = Describe(SelectedRecap);
             }
             ScrollTo((RectTransform)_rows[index].transform);
         }
@@ -357,9 +407,28 @@ namespace Harmont.UI
             return _text.Append("\n\n").Append(Colored(stopText, dimColor)).ToString();
         }
 
+        /// <summary>Bilan : titre, découvertes puis choix, une partie vide n'étant pas annoncée.</summary>
+        string Describe(ActRecap recap)
+        {
+            _text.Clear();
+            _text.Append("<b>").Append(recap.title).Append("</b>\n");
+            AppendPart(discoveriesHeader, recap.discoveries);
+            AppendPart(choicesHeader, recap.choices);
+            return _text.ToString().TrimEnd();
+
+            void AppendPart(string header, ActRecapEntry[] entries)
+            {
+                int start = _text.Length;
+                _text.Append('\n').Append(Colored("<b>" + header + "</b>", dimColor)).Append('\n');
+                int empty = _text.Length;
+                recap.AppendTo(_text, entries);
+                if (_text.Length == empty) _text.Length = start;
+            }
+        }
+
         static string Colored(string value, Color color) => $"<color=#{ColorUtility.ToHtmlStringRGBA(color)}>{value}</color>";
 
-        /// <summary>Haut et bas passent d'une ligne à l'autre, sans sortir de la liste ; gauche et droite vont à l'autre onglet.</summary>
+        /// <summary>Haut et bas passent d'une ligne à l'autre, sans sortir de la liste ; gauche et droite vont à l'onglet voisin.</summary>
         void LinkRows()
         {
             for (int i = 0; i < _rows.Count; i++)
@@ -369,8 +438,8 @@ namespace Harmont.UI
                     mode = Navigation.Mode.Explicit,
                     selectOnUp = i > 0 ? _rows[i - 1] : null,
                     selectOnDown = i < _rows.Count - 1 ? _rows[i + 1] : null,
-                    selectOnLeft = CurrentTab == PDATab.Notes ? questTab : null,
-                    selectOnRight = CurrentTab == PDATab.Quests ? noteTab : null,
+                    selectOnLeft = CurrentTab > PDATab.Quests ? TabButton(CurrentTab - 1) : null,
+                    selectOnRight = CurrentTab < PDATab.Recap ? TabButton(CurrentTab + 1) : null, // ignoré s'il est masqué
                 };
             }
         }

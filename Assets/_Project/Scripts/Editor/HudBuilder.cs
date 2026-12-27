@@ -1,6 +1,7 @@
 using Harmont.Core.Rendering;
 using Harmont.Dialogue;
 using Harmont.Morale;
+using Harmont.Quests;
 using Harmont.Save;
 using Harmont.UI;
 using Unity.Scripting.LifecycleManagement;
@@ -176,6 +177,7 @@ namespace Harmont.Editor
         const int PdaTextMinFontSize = 14;
         const string PdaQuestTab = "Quêtes";
         const string PdaNoteTab = "Notes";
+        const string PdaRecapTab = "Bilan";
         const float PdaTabSpacing = 8f;
         const string PdaHint = "Gauche / Droite — Onglet    J / Échap — Fermer";
 
@@ -512,7 +514,7 @@ namespace Harmont.Editor
 
         /// <summary>
         /// PDA masqué, piloté par PDAUI : coque vissée et rayée au centre, écran verdâtre à lignes de balayage,
-        /// onglets Quêtes et Notes, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
+        /// onglets Quêtes, Notes et Bilan, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
         /// </summary>
         static void BuildPda(Transform parent)
         {
@@ -545,8 +547,10 @@ namespace Harmont.Editor
 
             Button questTab = CreatePdaTab("QuestTab", screen.transform, PdaQuestTab, 0);
             Button noteTab = CreatePdaTab("NoteTab", screen.transform, PdaNoteTab, 1);
+            Button recapTab = CreatePdaTab("RecapTab", screen.transform, PdaRecapTab, 2);
             questTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = noteTab };
-            noteTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = questTab };
+            noteTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = questTab, selectOnRight = recapTab };
+            recapTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = noteTab };
             Image rule = CreatePdaImage("TabRule", screen.transform, PdaTabColor, 0f);
             var ruleRect = (RectTransform)rule.transform;
             ruleRect.anchorMin = new Vector2(0f, 1f);
@@ -602,6 +606,11 @@ namespace Harmont.Editor
             so.FindProperty("detailsLabel").objectReferenceValue = details;
             so.FindProperty("questTab").objectReferenceValue = questTab;
             so.FindProperty("noteTab").objectReferenceValue = noteTab;
+            so.FindProperty("recapTab").objectReferenceValue = recapTab;
+            ActRecap recap = MainQuestBuilder.SaveAct1Recap(); // null : erreur déjà signalée
+            SerializedProperty recaps = so.FindProperty("recaps");
+            recaps.arraySize = recap != null ? 1 : 0;
+            if (recap != null) recaps.GetArrayElementAtIndex(0).objectReferenceValue = recap;
             so.FindProperty("casingWear").objectReferenceValue = casingWear;
             so.FindProperty("screenWear").objectReferenceValue = screenWear;
             so.ApplyModifiedPropertiesWithoutUndo();

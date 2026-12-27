@@ -381,6 +381,69 @@ namespace Harmont.Tests
             }
         }
 
+        /// <summary>Joue l'acte 1 jusqu'au bout et renvoie par le PDA le texte de son bilan.</summary>
+        IEnumerator FinishAct1(bool advance, bool readAll)
+        {
+            var recap = AssetDatabase.LoadAssetAtPath<ActRecap>("Assets/_Project/ScriptableObjects/Quests/Recap_Act1.asset");
+            Assert.IsNotNull(recap, "Recap_Act1 absent (Tools/Harmont/Build HUD).");
+            QuestManager.Clear();
+            NoteArchive.Clear();
+            DialogueFlags.Clear();
+            QuestData contract = recap.finalQuest;
+            Assert.IsTrue(QuestManager.TryStart(contract));
+            if (advance) DialogueFlags.Set("main_act1_avance");
+            foreach (ActRecapEntry entry in recap.discoveries)
+                if (entry.note != null && (readAll || entry.id == "silhouette")) NoteArchive.Add(entry.note);
+
+            yield return Press(Key.J);
+            yield return Press(Key.RightArrow);
+            yield return Press(Key.RightArrow);
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab, "Pas de bilan avant la fin de l'acte.");
+            yield return Press(Key.J);
+
+            // Sans joueur dans la scène, l'argent est ignoré et signalé.
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("aucun portefeuille"));
+            foreach (QuestStep step in contract.steps) Assert.IsTrue(QuestManager.TryAdvance(contract, step.id));
+            Assert.IsTrue(QuestManager.TryComplete(contract, advance ? "solde" : "paye"));
+            yield return OpenRecap();
+        }
+
+        IEnumerator OpenRecap()
+        {
+            yield return Press(Key.J);
+            yield return Press(Key.RightArrow);
+            yield return Press(Key.RightArrow);
+            Assert.AreEqual(PDATab.Recap, _pda.CurrentTab);
+            Assert.AreEqual(1, _pda.DisplayedRecaps.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator Recap_AfterAct_ChangesWithChoicesAndDiscoveries_ThenStaysFrozen()
+        {
+            yield return FinishAct1(advance: true, readAll: false);
+            string withAdvance = _pda.DetailsText;
+            StringAssert.Contains("Tu as demandé une avance", withAdvance);
+            StringAssert.DoesNotContain("sans rien demander", withAdvance);
+            StringAssert.DoesNotContain("les rails", withAdvance, "Une note non lue n'est pas une découverte.");
+            yield return Press(Key.LeftArrow);
+            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab);
+            yield return Press(Key.J);
+
+            yield return FinishAct1(advance: false, readAll: true);
+            string without = _pda.DetailsText;
+            StringAssert.Contains("sans rien demander", without);
+            StringAssert.DoesNotContain("Tu as demandé une avance", without);
+            StringAssert.Contains("les rails", without);
+            foreach (string text in new[] { withAdvance, without })
+                StringAssert.DoesNotMatch("[0-9]", System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", ""), "Aucun chiffre affiché.");
+            yield return Press(Key.J);
+
+            DialogueFlags.Set("main_act1_avance");
+            NoteArchive.Clear();
+            yield return OpenRecap();
+            Assert.AreEqual(without, _pda.DetailsText, "Le bilan ne change plus après la fin de l'acte.");
+        }
+
         AudioLog Recording(params string[] lines)
         {
             var log = ScriptableObject.CreateInstance<AudioLog>();

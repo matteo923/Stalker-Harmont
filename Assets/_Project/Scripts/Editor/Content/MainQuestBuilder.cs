@@ -7,13 +7,14 @@ using UnityEngine;
 namespace Harmont.Editor
 {
     /// <summary>
-    /// Quête principale, créée ou mise à jour par Build Hub et Build Sector 1 (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait
+    /// Quête principale et bilan de l'acte 1 (Build HUD). La quête est créée ou mise à jour par Build Hub et Build Sector 1 (<see cref="QuestBuilderUtil.SaveQuest"/> : le script fait
     /// foi). Après l'ajout d'une quête, relancer Build Player : la sauvegarde ne retrouve que celles de son catalogue.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class MainQuestBuilder
     {
         public const string Act1Path = QuestBuilderUtil.QuestFolder + "/Q_Main_Act1.asset";
+        public const string Act1RecapPath = QuestBuilderUtil.QuestFolder + "/Recap_Act1.asset";
 
         // Cibles des étapes, à donner aux QuestTrigger des scènes.
         public const string FenceTarget = "receleur";
@@ -63,5 +64,43 @@ namespace Harmont.Editor
                 QuestBuilderUtil.PaidEnding(BalanceEnding, "Rendre le carnet et toucher le solde.", Reward - Advance),
             };
         });
+
+        /// <summary>Bilan de l'acte 1 pour le PDA ; null, erreur signalée, si une note du campement manque (Build Sector 1).</summary>
+        public static ActRecap SaveAct1Recap()
+        {
+            NoteData tent = LoadNote("Note_S1_Camp_1_Tente"), stove = LoadNote("Note_S1_Camp_2_Rechaud"),
+                symbol = LoadNote("Note_S1_Camp_3_Symbole");
+            QuestData contract = SaveAct1();
+            if (tent == null || stove == null || symbol == null || contract == null) return null;
+            return QuestBuilderUtil.SaveRecap(Act1RecapPath, recap =>
+            {
+                recap.id = "act1";
+                recap.title = "Acte I : Le contrat";
+                recap.finalQuest = contract;
+                recap.discoveries = new[]
+                {
+                    new ActRecapEntry { id = "campement", text = "Le campement de Kowalski est vide. Son carnet était caché sous une anomalie." },
+                    new ActRecapEntry { id = "silhouette", note = tent, text = "Une silhouette grise, sans visage, l'observait. Chaque nuit, elle était plus près." },
+                    new ActRecapEntry { id = "signe", note = stove, text = "Le signe gravé sur le mur, un cercle ouvert et deux traits, existe aussi à la gare." },
+                    new ActRecapEntry { id = "rails", note = symbol, text = "Kowalski a fui vers la gare. Il a laissé une piste : les rails, et ce signe." },
+                };
+                recap.choices = new[]
+                {
+                    new ActRecapEntry { id = "avance", flag = BarDialoguesBuilder.AdvanceFlag,
+                        text = "Un homme avait disparu. Tu as demandé une avance avant de le chercher. Le Receleur s'en souviendra." },
+                    new ActRecapEntry { id = "sans_avance", flag = BarDialoguesBuilder.AdvanceFlag, negate = true,
+                        text = "Tu es parti chercher Kowalski sans rien demander d'avance." },
+                    new ActRecapEntry { id = "carnet", text = "Tu as remis le carnet de Kowalski au Receleur. Il sait maintenant où le chercher." },
+                };
+            });
+        }
+
+        static NoteData LoadNote(string asset)
+        {
+            string path = $"{Sector1CampBuilder.NoteFolder}/{asset}.asset";
+            var note = AssetDatabase.LoadAssetAtPath<NoteData>(path);
+            if (note == null) Debug.LogError($"[Harmont] {path} introuvable (Tools/Harmont/Build Sector 1).");
+            return note;
+        }
     }
 }

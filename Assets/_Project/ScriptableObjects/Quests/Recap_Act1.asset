@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2017388a369221243addde1de7ea3497, type: 3}
+  m_Name: Recap_Act1
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.ActRecap
+  id: act1
+  title: 'Acte I : Le contrat'
+  finalQuest: {fileID: 11400000, guid: cc80942ad19d8a7498f3bcb784ca4de3, type: 2}
+  discoveries:
+  - id: campement
+    text: "Le campement de Kowalski est vide. Son carnet \xE9tait cach\xE9 sous une anomalie."
+    note: {fileID: 0}
+    flag: 
+    negate: 0
+  - id: silhouette
+    text: "Une silhouette grise, sans visage, l'observait. Chaque nuit, elle \xE9tait plus pr\xE8s."
+    note: {fileID: 11400000, guid: 555d0e77981d8f44cb70def8c058ba12, type: 2}
+    flag: 
+    negate: 0
+  - id: signe
+    text: "Le signe grav\xE9 sur le mur, un cercle ouvert et deux traits, existe aussi \xE0 la gare."
+    note: {fileID: 11400000, guid: 0a1185d4dcd2c2c41816fb1e21a6ddfb, type: 2}
+    flag: 
+    negate: 0
+  - id: rails
+    text: "Kowalski a fui vers la gare. Il a laiss\xE9 une piste : les rails, et ce signe."
+    note: {fileID: 11400000, guid: ebe81a8022b8bba4cad30e38a62be895, type: 2}
+    flag: 
+    negate: 0
+  choices:
+  - id: avance
+    text: "Un homme avait disparu. Tu as demand\xE9 une avance avant de le chercher. Le Receleur s'en souviendra."
+    note: {fileID: 0}
+    flag: main_act1_avance
+    negate: 0
+  - id: sans_avance
+    text: Tu es parti chercher Kowalski sans rien demander d'avance.
+    note: {fileID: 0}
+    flag: main_act1_avance
+    negate: 1
+  - id: carnet
+    text: "Tu as remis le carnet de Kowalski au Receleur. Il sait maintenant o\xF9 le chercher."
+    note: {fileID: 0}
+    flag: 
+    negate: 0

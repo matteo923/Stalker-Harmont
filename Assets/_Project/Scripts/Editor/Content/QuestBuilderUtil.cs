@@ -34,6 +34,9 @@ namespace Harmont.Editor
             return problems;
         });
 
+        /// <summary>Crée ou met à jour le bilan d'acte à <paramref name="path"/> ; null s'il est invalide.</summary>
+        public static ActRecap SaveRecap(string path, Action<ActRecap> fill) => Save(path, fill, recap => recap.FindProblems());
+
         /// <summary>Crée ou met à jour la note, sans enregistrement, à <paramref name="path"/> ; null si le titre ou le texte est vide.</summary>
         public static NoteData SaveNote(string path, string title, string text) => Save<NoteData>(path, note =>
         {

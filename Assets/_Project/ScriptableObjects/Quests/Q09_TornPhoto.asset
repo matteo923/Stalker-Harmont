@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Q09_TornPhoto
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: q09_torn_photo
+  title: "La Photo D\xE9chir\xE9e"
+  act: 1
+  summary: "Un homme est mort dans la Zone, une photo d\xE9chir\xE9e pr\xE8s de lui. Lui d'un c\xF4t\xE9, une femme de l'autre. Elle l'attend peut-\xEAtre encore."
+  steps:
+  - id: moitie
+    objective: "Ramasser une moiti\xE9 de photo, pr\xE8s d'un corps."
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 423d71ecde38e9642a79def3ac372fd4, type: 2}
+    amount: 1
+    flag: 
+  - id: photo
+    objective: "Retrouver l'autre moiti\xE9 de la photo."
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 423d71ecde38e9642a79def3ac372fd4, type: 2}
+    amount: 2
+    flag: 
+  - id: barman
+    objective: "Montrer la photo au Barman. Il conna\xEEt tout le monde."
+    type: 0
+    targetId: barman
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  - id: anya
+    objective: Trouver Anya, la femme de la photo. Elle habite la rue du bar.
+    type: 2
+    targetId: porte_anya
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  endings:
+  - id: dire_verite
+    text: "Dire \xE0 Anya que l'homme est mort."
+    moralDelta: 5
+    moralReason: 'Torn photo: told a widow the truth'
+    money: 0
+    items: []
+  - id: laisser_croire
+    text: Lui laisser croire qu'il vit et prendre son argent, 100.
+    moralDelta: -10
+    moralReason: 'Torn photo: sold false hope to a widow'
+    money: 100
+    items: []

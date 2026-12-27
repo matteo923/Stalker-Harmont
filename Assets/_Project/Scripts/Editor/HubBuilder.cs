@@ -30,7 +30,7 @@ namespace Harmont.Editor
     /// SceneExit vers Harmont_Street, devant la façade du bar ; une porte de derrière, au bout du comptoir, mène à la
     /// décharge (S1_IndustrialDump), verrouillée tant que le contrat du Receleur n'est pas pris. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
-    /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
+    /// Dial_Barman, et Dial_Barman_Photo pour Q09_TornPhoto), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
     /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes ; après la
     /// vente, il marche jusqu'à la porte et ne revient plus : QuestAftermathNPC), Irina au bout du comptoir côté mur
@@ -195,6 +195,8 @@ namespace Harmont.Editor
             if (milk == null) return;
             QuestData frequency = LastFrequencyBuilder.Save();
             if (frequency == null) return;
+            QuestData photo = TornPhotoBuilder.Save();
+            if (photo == null) return;
             Transform dumpDoor = BuildDumpDoor(bar, environment, layer);
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
@@ -203,8 +205,13 @@ namespace Harmont.Editor
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
             // Après les contrôles : leurs colliders occupent leurs points d'apparition.
-            if (!BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
-                    BarDialoguesBuilder.SaveBarman())) return;
+            DialogueOption[] barmanDialogues = TornPhotoBuilder.SaveBarman(photo);
+            if (barmanDialogues == null) return;
+            GameObject barman = BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
+                barmanDialogues[0].dialogue);
+            if (!barman) return;
+            barman.GetComponent<DialogueNPC>().Setup(barmanDialogues);
+            BuildPhotoTriggers(barman, photo);
             ShopData fenceShop = ShopsBuilder.LoadOrCreateFence();
             DialogueOption[] fenceDialogues = BarDialoguesBuilder.SaveFence(contract);
             if (fenceShop == null || fenceDialogues == null) return; // erreur déjà signalée
@@ -637,6 +644,13 @@ namespace Harmont.Editor
         {
             new GameObject("QuestCollect_PDA_Marek").AddComponent<QuestTrigger>().Setup(frequency, QuestStepType.Collect, newStartsQuest: true);
             BuildTableZone("QuestZone_Irina", irina, frequency, LastFrequencyBuilder.IrinaPlaceTarget);
+        }
+
+        /// <summary>Étapes de Q09 au bar : moitiés en poche (la première démarre aussi la quête), puis photo montrée au Barman.</summary>
+        static void BuildPhotoTriggers(GameObject barman, QuestData photo)
+        {
+            new GameObject("QuestCollect_TornPhoto").AddComponent<QuestTrigger>().Setup(photo, QuestStepType.Collect, newStartsQuest: true);
+            barman.AddComponent<QuestTrigger>().Setup(photo, QuestStepType.Talk, TornPhotoBuilder.BarmanTarget);
         }
 
         /// <summary>Suites de Q01 : boîte vendue, Tomas sort par la porte ; donnée, il a des nouvelles de Léna à la visite suivante.</summary>

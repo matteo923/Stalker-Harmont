@@ -149,6 +149,14 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                // Deux moitiés, un seul objet : elles s'empilent (TornPhotoBuilder.Halves).
+                File = "Item_TornPhoto", Id = "torn_photo", Name = "Moitié de photo",
+                Description = "Photo déchirée en deux. Un homme d'un côté, une femme de l'autre, devant un immeuble. Leurs mains se tenaient à l'endroit de la déchirure.",
+                WeightKg = 0.01f, Size = 1, MaxStack = TornPhotoBuilder.Halves, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawTornPhoto
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -611,6 +619,28 @@ namespace Harmont.Editor
             for (int y = 9; y < 26; y += 5) FillRect(p, 27, y, 37, y + 1, hempDark);
             FillRect(p, 40, 4, 45, 16, hemp);         // bout libre, noué
             FillCircle(p, 42, 7, 4, hempLight);
+        }
+
+        static void DrawTornPhoto(Color32[] p)
+        {
+            var paper = new Color32(222, 214, 190, 255);
+            var sky = new Color32(150, 142, 118, 255);
+            var wall = new Color32(104, 96, 80, 255);
+            var figure = new Color32(52, 46, 40, 255);
+            var skin = new Color32(196, 176, 140, 255);
+
+            FillRect(p, 14, 8, 50, 56, paper);        // tirage et sa marge blanche
+            FillRect(p, 18, 14, 50, 52, sky);
+            FillRect(p, 18, 14, 50, 40, wall);        // immeuble
+            FillRect(p, 24, 14, 36, 34, figure);      // silhouette
+            FillCircle(p, 30, 38, 4, skin);
+            FillRect(p, 36, 24, 50, 27, figure);      // bras tendu, coupé par la déchirure
+            for (int y = 8; y < 56; y++)              // bord déchiré en dents, liseré de papier
+            {
+                int edge = 42 + Mathf.Abs(y % 10 - 5);
+                FillRect(p, edge - 2, y, edge, y + 1, paper);
+                FillRect(p, edge, y, 50, y + 1, Clear);
+            }
         }
 
         static void DrawConserve(Color32[] p)

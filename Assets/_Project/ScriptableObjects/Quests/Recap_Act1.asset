@@ -22,7 +22,7 @@ MonoBehaviour:
     flag: 
     negate: 0
   - id: silhouette
-    text: "Une silhouette grise, sans visage, l'observait. Chaque nuit, elle \xE9tait plus pr\xE8s."
+    text: "Une silhouette grise, sans visage, observait Kowalski. Chaque nuit, elle \xE9tait plus pr\xE8s."
     note: {fileID: 11400000, guid: 555d0e77981d8f44cb70def8c058ba12, type: 2}
     flag: 
     negate: 0

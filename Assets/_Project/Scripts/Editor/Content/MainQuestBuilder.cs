@@ -80,7 +80,7 @@ namespace Harmont.Editor
                 recap.discoveries = new[]
                 {
                     new ActRecapEntry { id = "campement", text = "Le campement de Kowalski est vide. Son carnet était caché sous une anomalie." },
-                    new ActRecapEntry { id = "silhouette", note = tent, text = "Une silhouette grise, sans visage, l'observait. Chaque nuit, elle était plus près." },
+                    new ActRecapEntry { id = "silhouette", note = tent, text = "Une silhouette grise, sans visage, observait Kowalski. Chaque nuit, elle était plus près." },
                     new ActRecapEntry { id = "signe", note = stove, text = "Le signe gravé sur le mur, un cercle ouvert et deux traits, existe aussi à la gare." },
                     new ActRecapEntry { id = "rails", note = symbol, text = "Kowalski a fui vers la gare. Il a laissé une piste : les rails, et ce signe." },
                 };

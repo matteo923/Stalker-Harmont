@@ -36,6 +36,7 @@ namespace Harmont.Editor
     /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
     /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
     /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
+    /// Par le passage ouest, il coupe la route du campement à la place : l'une ou l'autre variante, jamais les deux.
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
@@ -269,6 +270,13 @@ namespace Harmont.Editor
         static readonly Vector3[] GatePath = { new(-2.6f, 0f, 15f), new(-2.2f, 0f, 15f), new(3.6f, 0f, 15f) };
         const int GateClosingPoint = 1;
 
+        // Variante de la seconde rencontre pour qui prend le passage ouest : le Visiteur coupe la route du campement, derrière
+        // le mur, d'ouest en est, assez loin pour rester devant le joueur d'où qu'il vienne. Sans grille à fermer ;
+        // une seule des deux variantes se joue.
+        static readonly Vector3 WestZone = new(-21.6f, 1.25f, 11.4f);
+        static readonly Vector3 WestZoneSize = new(15.2f, 2.5f, 4.2f); // tous les abords, même le long du mur
+        static readonly Vector3[] WestPath = { new(-23f, 0f, 17.5f), new(-12.5f, 0f, 17.5f) };
+
         // Grille du passage carcasses – campement, centre : vantail à l'ouest, qui s'ouvre vers le campement ; une travée
         // de grillage ferme le reste, sous les cheveux d'ange. Fermée, elle est coincée.
         const float GrilleWest = -3f;
@@ -369,7 +377,10 @@ namespace Harmont.Editor
             {
                 BuildEncounter("VisitorEncounter_Yard", YardZone, YardZoneSize, YardPath),
                 BuildEncounter("VisitorEncounter_Gate", GateZone, GateZoneSize, GatePath, grille, GateClosingPoint, GrilleOpenAngle),
+                BuildEncounter("VisitorEncounter_West", WestZone, WestZoneSize, WestPath),
             };
+            encounters[1].SetAlternative(encounters[2]);
+            encounters[2].SetAlternative(encounters[1]);
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);

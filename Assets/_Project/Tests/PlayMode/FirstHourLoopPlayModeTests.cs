@@ -39,6 +39,9 @@ namespace Harmont.Tests
         const string DumpSpawnId = "S1_Entrance";
         const string HostilePrefix = "Spawn_Hostile_";
         const int Reward = 300;
+        const string GateVisitor = "Visitor_VisitorEncounter_Gate";
+        const string WestVisitor = "Visitor_VisitorEncounter_West";
+        const float MinSight = 1f; // vue minimale d'un Visiteur, en courant
 
         const float WalkTimeout = 60f;
         const float TransitionTimeout = 20f;
@@ -57,6 +60,8 @@ namespace Harmont.Tests
 
         static readonly Vector3 TentStand = new(-18f, 0f, 24.6f);
         static readonly Vector3 LampRoute = new(-1f, 0f, 7f); // entre les deux lampadaires repères, avant la grille
+        /// <summary>Des deux côtés de la gravité du carnet, puis le long du mur : tous mènent au passage ouest.</summary>
+        static readonly Vector3[] WestStarts = { new(-20f, 0f, 5f), new(-25.2f, 0f, 4f), new(-15f, 0f, 12f) };
 
         Keyboard _keyboard;
         PlayerHealth _player;
@@ -122,7 +127,7 @@ namespace Harmont.Tests
 
             // Décharge : campement, indice, carnet.
             var clue = GameObject.Find("Note_S1_Camp_1_Tente").GetComponent<ReadableNote>();
-            yield return WalkTo(LampRoute); // par l'ouest, plus court, la seconde rencontre du Visiteur est manquée
+            yield return WalkTo(LampRoute); // passage du centre ; celui de l'ouest : WestPassage_PlaysSecondEncounter_Once
             yield return WalkTo(TentStand);
             AssertStep("indice");
             EndLeg("Arrivée, tente du campement");
@@ -156,6 +161,28 @@ namespace Harmont.Tests
             Assert.AreEqual(2, _seen.Count, "Les deux rencontres du Visiteur doivent se jouer sur le trajet.");
         }
 
+
+        /// <summary>Par l'ouest, la seconde rencontre se joue aussi, en vue du joueur, puis plus jamais, même par la grille.</summary>
+        [UnityTest]
+        public IEnumerator WestPassage_PlaysSecondEncounter_Once([ValueSource(nameof(WestStarts))] Vector3 start)
+        {
+            yield return LoadScene(DumpPath);
+            var controller = _player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            _player.transform.SetPositionAndRotation(start, Quaternion.identity);
+            controller.enabled = true;
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.3f);
+            yield return WalkTo(TentStand);
+            Assert.IsTrue(_seen.TryGetValue(WestVisitor, out var sight), $"Aucun Visiteur au passage ouest ; vus : {string.Join(", ", _seen.Keys)}.\n{_report}");
+            Assert.Greater(sight.seconds, MinSight, $"Visiteur trop peu visible (au plus près à {sight.nearest:0.0} m).");
+            Debug.Log($"[FirstHour] Passage ouest depuis {start} : visible {sight.seconds:0.0} s, au plus près à {sight.nearest:0.0} m");
+
+            Assert.IsNull(GameObject.Find("VisitorEncounter_West"), "La rencontre peut se rejouer.");
+            Assert.IsNull(GameObject.Find("VisitorEncounter_Gate"), "La variante de la grille reste à jouer.");
+            yield return WalkTo(LampRoute);
+            Assert.IsFalse(_seen.ContainsKey(GateVisitor), "Les deux variantes se jouent.");
+        }
 
         [UnityTest]
         public IEnumerator SpawnPoints_AreGroundedClearAndSafe([Values(BarPath, DumpPath)] string path)
@@ -360,7 +387,7 @@ namespace Harmont.Tests
         /// <summary>Compte le temps où un Visiteur scripté est dans le champ, sans mur devant (brouillard ignoré).</summary>
         void WatchVisitors()
         {
-            foreach (string name in new[] { "Visitor_VisitorEncounter_Yard", "Visitor_VisitorEncounter_Gate" })
+            foreach (string name in new[] { "Visitor_VisitorEncounter_Yard", GateVisitor, WestVisitor })
             {
                 GameObject visitor = GameObject.Find(name);
                 if (visitor == null) continue;

@@ -14,6 +14,7 @@ namespace Harmont.Visitors
     /// Le déclencheur est détruit dès qu'il a servi. Comme il porte un <see cref="UniqueId"/>, le
     /// <see cref="WorldState"/> le compte parmi les objets pris : il ne revient ni au retour dans la scène, ni au
     /// chargement d'une sauvegarde faite ensuite, même si le joueur est parti avant la fin.
+    /// Une variante facultative (<see cref="SetAlternative"/>) couvre un autre passage : jouer l'une retire l'autre.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class VisitorScriptedEncounter : MonoBehaviour
@@ -33,6 +34,10 @@ namespace Harmont.Visitors
             + "(degrés, le signe donne le côté ; 0 = grille laissée telle quelle).")]
         [SerializeField, Range(-170f, 170f)] float gateOpenAngle;
 
+        [Header("Variante (facultative)")]
+        [Tooltip("Même rencontre sur un autre passage : la première jouée retire l'autre (à régler dans les deux sens).")]
+        [SerializeField] VisitorScriptedEncounter alternative;
+
         bool _played;
 
         /// <summary>Configure la rencontre (scripts de construction, tests).</summary>
@@ -45,6 +50,9 @@ namespace Harmont.Visitors
             gatePoint = gatePointIndex;
             gateOpenAngle = gateAngle;
         }
+
+        /// <summary>Lie deux variantes d'une même rencontre : une seule des deux se joue.</summary>
+        public void SetAlternative(VisitorScriptedEncounter other) => alternative = other;
 
         void Start()
         {
@@ -92,6 +100,11 @@ namespace Harmont.Visitors
             visitor.name = $"Visitor_{name}";
             visitor.AddComponent<Walker>().Begin(points, gate, gatePoint);
 
+            if (alternative != null)
+            {
+                alternative._played = true; // les deux zones peuvent être touchées dans la même image
+                Destroy(alternative.gameObject);
+            }
             Destroy(gameObject);
         }
 

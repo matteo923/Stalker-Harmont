@@ -24,9 +24,10 @@ namespace Harmont.Editor
     /// Construit Scenes/Hub_BarBorscht.unity : intérieur du bar (Bar_Interior.fbx, colliders COL_ du modèle),
     /// suspensions ambrées au-dessus des tables et du comptoir, ambiance chaude (Volume_Harmont_Bar), porte
     /// fermée, NavMesh à la taille des personnages, Player à l'entrée et points d'apparition (SpawnPoints :
-    /// entrée, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
+    /// entrée, retour de la décharge, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
-    /// SceneExit vers Harmont_Street, devant la façade du bar. La salle entière est une
+    /// SceneExit vers Harmont_Street, devant la façade du bar ; une porte de derrière, au bout du comptoir, mène à la
+    /// décharge (S1_IndustrialDump), verrouillée tant que le contrat du Receleur n'est pas pris. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
@@ -107,9 +108,21 @@ namespace Harmont.Editor
 
         // Points d'apparition.
         public const string PlayerSpawnId = "Spawn_Player_Entrance";
+        /// <summary>Retour de la décharge, devant la porte de derrière.</summary>
+        public const string DumpSpawnId = "Spawn_Player_Dump";
         const string BarmanSpawnId = "Spawn_Barman";
         const string ExitPrompt = "Sortir";
         const float EntranceDistance = 1.2f;    // devant la porte
+
+        // Porte de derrière : copie du battant de l'entrée, plaquée au mur du fond, entre le meuble à bouteilles et le coin.
+        const string DumpDoorName = "SceneExit_Dump";
+        const string DumpPrompt = "Aller à la décharge";
+        const string DumpLockedPrompt = "Verrouillée : aucun contrat";
+        const float DumpDoorRelief = 0.07f;     // du mur à l'axe du battant, devant le lambris
+        const float DumpFrameWidth = 0.09f;
+        const float DumpFrameDepth = 0.14f;
+        const int FrameSeed = 12;
+
         const float PatronDistance = 1.4f;      // du centre de la table, vers l'allée
         const float CounterPatronOffset = 1.1f; // du milieu du comptoir vers la salle
 
@@ -166,17 +179,20 @@ namespace Harmont.Editor
             BuildAtmosphere(bar);
             BuildSafeZone();
 
+            QuestData contract = MainQuestBuilder.SaveAct1();
+            if (contract == null) return; // erreur déjà signalée
+            Transform dumpDoor = BuildDumpDoor(bar, environment, layer);
             Physics.SyncTransforms();
-            List<Transform> spawns = BuildSpawnPoints(bar);
+            List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
             if (!BuildExit(bar, spawns[0])) return;
+            BuildDumpExit(dumpDoor, spawns.Find(s => s.name == DumpSpawnId), contract);
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
             // Après les contrôles : leurs colliders occupent leurs points d'apparition.
             if (!BuildPatron(BarmanName, BarmanModelPath, spawns.Find(s => s.name == BarmanSpawnId),
                     BarDialoguesBuilder.SaveBarman())) return;
             ShopData fenceShop = ShopsBuilder.LoadOrCreateFence();
-            QuestData contract = MainQuestBuilder.SaveAct1();
-            DialogueOption[] fenceDialogues = contract != null ? BarDialoguesBuilder.SaveFence(contract) : null;
+            DialogueOption[] fenceDialogues = BarDialoguesBuilder.SaveFence(contract);
             if (fenceShop == null || fenceDialogues == null) return; // erreur déjà signalée
             GameObject fence = BuildPatron(FenceName, FenceModelPath, spawns.Find(s => s.name == TableSpawnName(FenceTable)),
                 fenceDialogues[0].dialogue);
@@ -483,8 +499,8 @@ namespace Harmont.Editor
 
         // --- Points d'apparition et NavMesh -------------------------------------------------------
 
-        /// <summary>Repères au sol, orientés, déduits de la porte, du comptoir et des tables ; l'entrée en premier.</summary>
-        static List<Transform> BuildSpawnPoints(Transform bar)
+        /// <summary>Repères au sol, orientés, déduits des portes, du comptoir et des tables ; l'entrée en premier.</summary>
+        static List<Transform> BuildSpawnPoints(Transform bar, Transform dumpDoor)
         {
             var group = new GameObject("SpawnPoints").transform;
             var spawns = new List<Transform>();
@@ -504,10 +520,15 @@ namespace Harmont.Editor
             float roomSide = Mathf.Sign(door.z - counter.center.z); // la salle est entre la porte et le comptoir
 
             Add(PlayerSpawnId, door - Vector3.forward * (roomSide * EntranceDistance), counter.center);
-            // Arrivée du joueur depuis une autre scène (SceneTransitionManager).
-            var entrance = new SerializedObject(spawns[0].gameObject.AddComponent<SpawnPoint>());
-            entrance.FindProperty("id").stringValue = PlayerSpawnId;
-            entrance.ApplyModifiedPropertiesWithoutUndo();
+            Vector3 back = dumpDoor.position + Vector3.forward * (roomSide * EntranceDistance);
+            Add(DumpSpawnId, back, back + Vector3.forward * roomSide);
+            // Arrivées du joueur depuis une autre scène (SceneTransitionManager).
+            foreach (Transform arrival in spawns)
+            {
+                var point = new SerializedObject(arrival.gameObject.AddComponent<SpawnPoint>());
+                point.FindProperty("id").stringValue = arrival.name;
+                point.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             // Barman : au milieu du passage entre le comptoir et le meuble à bouteilles.
             float counterBack = counter.center.z - roomSide * counter.extents.z;
@@ -617,14 +638,76 @@ namespace Harmont.Editor
                 Debug.LogError(LogPrefix + $"collider de {DoorPart} absent de {ModelPath}.");
                 return false;
             }
-            var exit = new SerializedObject(leaf.gameObject.AddComponent<SceneExit>());
-            exit.FindProperty("targetScene").stringValue = HarmontStreetBuilder.SceneName;
-            exit.FindProperty("targetSpawnId").stringValue = HarmontStreetBuilder.BarSpawnId;
-            exit.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Door;
-            exit.FindProperty("prompt").stringValue = ExitPrompt;
-            exit.FindProperty("spawnPoint").objectReferenceValue = entrance;
-            exit.ApplyModifiedPropertiesWithoutUndo();
+            AddDoorExit(leaf, HarmontStreetBuilder.SceneName, HarmontStreetBuilder.BarSpawnId, ExitPrompt, entrance)
+                .ApplyModifiedPropertiesWithoutUndo();
             return true;
+        }
+
+        /// <summary>SceneExit en mode porte sur ce battant ; à l'appelant d'appliquer les réglages.</summary>
+        static SerializedObject AddDoorExit(Collider leaf, string scene, string spawnId, string prompt, Transform front)
+        {
+            var exit = new SerializedObject(leaf.gameObject.AddComponent<SceneExit>());
+            exit.FindProperty("targetScene").stringValue = scene;
+            exit.FindProperty("targetSpawnId").stringValue = spawnId;
+            exit.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Door;
+            exit.FindProperty("prompt").stringValue = prompt;
+            exit.FindProperty("spawnPoint").objectReferenceValue = front;
+            return exit;
+        }
+
+        /// <summary>
+        /// Porte de derrière et son cadre, au bout ouvert du comptoir ; la racine est au sol, contre le mur du fond, au
+        /// milieu du battant. Un seul collider couvre battant et cadre, sinon le cadre, en saillie, masquerait la porte au réticule.
+        /// À appeler avant BuildExit : le battant copié ne porte pas encore de SceneExit.
+        /// </summary>
+        static Transform BuildDumpDoor(Transform bar, Transform parent, int layer)
+        {
+            Bounds counter = PartBounds(bar, CounterPart);
+            Bounds shelves = PartBounds(bar, ShelvesPart);
+            float roomSide = Mathf.Sign(PartBounds(bar, DoorPart).center.z - counter.center.z);
+            float openSide = Mathf.Sign(-counter.center.x);
+            float shelvesEnd = shelves.center.x + openSide * shelves.extents.x;
+
+            var root = new GameObject(DumpDoorName) { layer = layer }.transform;
+            root.SetParent(parent, false);
+            root.position = new Vector3((shelvesEnd + openSide * InnerX) * 0.5f, 0f, -roomSide * InnerZ);
+
+            // La face intérieure de l'entrée regarde le fond : un demi-tour la tourne vers la salle.
+            Transform source = Find(bar, DoorPart);
+            Transform leaf = Object.Instantiate(source.gameObject, root).transform;
+            leaf.name = "Leaf";
+            leaf.rotation = Quaternion.Euler(0f, 180f, 0f) * source.rotation;
+            Bounds bounds = leaf.GetComponent<MeshRenderer>().bounds;
+            Vector3 axis = root.position + Vector3.forward * (roomSide * DumpDoorRelief);
+            leaf.position += new Vector3(axis.x - bounds.center.x, 0f, axis.z - bounds.center.z);
+
+            Material wood = leaf.GetComponent<MeshRenderer>().sharedMaterial;
+            float side = bounds.extents.x + DumpFrameWidth * 0.5f;
+            float depth = roomSide * DumpFrameDepth * 0.5f;
+            var post = new Vector3(DumpFrameWidth, bounds.max.y, DumpFrameDepth);
+            Frame("Frame_L", new Vector3(-side, bounds.max.y * 0.5f, depth), post);
+            Frame("Frame_R", new Vector3(side, bounds.max.y * 0.5f, depth), post);
+            Frame("Frame_Top", new Vector3(0f, bounds.max.y + DumpFrameWidth * 0.5f, depth),
+                new Vector3((side + DumpFrameWidth * 0.5f) * 2f, DumpFrameWidth, DumpFrameDepth));
+
+            foreach (Collider part in root.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(part);
+            var box = root.gameObject.AddComponent<BoxCollider>();
+            box.size = new Vector3((side + DumpFrameWidth * 0.5f) * 2f, bounds.max.y + DumpFrameWidth, DumpFrameDepth);
+            box.center = new Vector3(0f, box.size.y * 0.5f, depth);
+            return root;
+
+            void Frame(string name, Vector3 local, Vector3 size) => SurfaceMeshFactory.Create(name, root, layer, wood,
+                root.TransformPoint(local), size, SurfaceTurns.Half, FrameSeed);
+        }
+
+        /// <summary>La porte de derrière mène à l'arrivée de la décharge, une fois le contrat pris.</summary>
+        static void BuildDumpExit(Transform door, Transform front, QuestData contract)
+        {
+            SerializedObject exit = AddDoorExit(door.GetComponent<Collider>(), Sector1Builder.SceneName,
+                Sector1Builder.EntranceSpawnId, DumpPrompt, front);
+            exit.FindProperty("requiredQuest").objectReferenceValue = contract;
+            exit.FindProperty("lockedPrompt").stringValue = DumpLockedPrompt;
+            exit.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>

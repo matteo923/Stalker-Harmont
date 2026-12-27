@@ -23,7 +23,8 @@ namespace Harmont.Editor
     /// <summary>
     /// Construit Scenes/S1_IndustrialDump.unity : décharge industrielle close de 58,5 × 60 m, du sud au nord :
     /// chemin d'arrivée, grillage et portail entrouvert, cour, puis carcasses (ouest) et pylône effondré (est),
-    /// enfin campement (ouest) et extraction vers le bar (est, SceneExit vers Hub_BarBorscht). Huit passages
+    /// enfin campement (ouest) et extraction vers le bar (est, SceneExit vers la porte de derrière de Hub_BarBorscht).
+    /// Un poste radio de sauvegarde (SaveRadio.prefab) attend sur une caisse, à l'arrivée. Huit passages
     /// relient les cinq zones en boucles. NavMesh cuite, points d'apparition (SpawnPoints) : arrivée, hôte du
     /// campement, hostiles par zone, devant l'extraction. Ciel gris rouillé, brouillard volumétrique (profil
     /// Volume_Harmont_Sector1Fog) et trois repères lumineux visibles de l'un à l'autre jusqu'au campement.
@@ -177,6 +178,12 @@ namespace Harmont.Editor
         const float CrateReach = 1.2f; // de l'axe du joueur au centre de la caisse, sous la portée d'interaction (2 m)
         const float NoteReach = 1.2f;  // de même, pour les notes du campement
 
+        // Poste radio de sauvegarde, sur une caisse à droite de l'arrivée, façade vers elle.
+        const float RadioX = 2.9f;
+        const float RadioZ = -26.3f;
+        const float RadioYaw = -120f;
+        const float RadioReach = 1.2f;
+
         /// <summary>Petits objets : (zone, modèle, matériau, x, z, cap).</summary>
         static readonly (string zone, string piece, string surface, float x, float z, float yaw)[] Props =
         {
@@ -198,6 +205,7 @@ namespace Harmont.Editor
             ("Camp", "Crate", WoodSurface, -10.9f, 26.8f, 15f),
             ("Extraction", "Barrel", MetalSurface, 27.8f, 21f, 0f),
             ("Extraction", "Crate", WoodSurface, 20.5f, 28.5f, 15f),
+            ("Approach", "Crate", WoodSurface, RadioX, RadioZ, RadioYaw),
         };
 
         /// <summary>
@@ -347,6 +355,7 @@ namespace Harmont.Editor
             if (notes == null) return;
             List<Transform> spawns = BuildSpawnPoints();
             BuildExtraction(spawns[1]);
+            if (!BuildSaveRadio()) return;
             AnomalyFieldBuilder.BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
             AnomalyFieldBuilder.BuildSafePath(SafeRoute);
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
@@ -669,16 +678,32 @@ namespace Harmont.Editor
             return result;
         }
 
-        /// <summary>Zone d'extraction : ramène à l'entrée du bar.</summary>
+        /// <summary>Zone d'extraction : ramène au bar, devant la porte de derrière.</summary>
         static void BuildExtraction(Transform front)
         {
             var exit = AnomalyFieldBuilder.CreateExitZone("SceneExit_Bar", ExitPosition, ExitSize).AddComponent<SceneExit>();
             var so = new SerializedObject(exit);
             so.FindProperty("targetScene").stringValue = HubBuilder.SceneName;
-            so.FindProperty("targetSpawnId").stringValue = HubBuilder.PlayerSpawnId;
+            so.FindProperty("targetSpawnId").stringValue = HubBuilder.DumpSpawnId;
             so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
             so.FindProperty("spawnPoint").objectReferenceValue = front;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Poste radio de sauvegarde posé sur sa caisse (Props), à l'arrivée.</summary>
+        static bool BuildSaveRadio()
+        {
+            GameObject prefab = SaveRadioBuilder.Build();
+            if (prefab == null) return false; // erreur déjà signalée
+            Physics.SyncTransforms();
+            if (!Physics.Raycast(new Vector3(RadioX, WallHeight, RadioZ), Vector3.down, out RaycastHit top, WallHeight - MaxStep))
+            {
+                Debug.LogError(LogPrefix + "caisse du poste radio absente.");
+                return false;
+            }
+            var radio = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            radio.transform.SetPositionAndRotation(top.point, Quaternion.Euler(0f, RadioYaw, 0f));
+            return true;
         }
 
         /// <summary>Rencontre jouée quand le joueur entre dans la zone ; le Visiteur ferme la grille donnée, s'il y en a une.</summary>
@@ -807,6 +832,7 @@ namespace Harmont.Editor
             var targets = new List<(string name, Vector3 position, float reach)> { ("Extraction", ExitPosition, ReachTolerance) };
             foreach (Transform spawn in spawns) targets.Add((spawn.name, spawn.position, ReachTolerance));
             foreach (var crate in LootCrates) targets.Add((crate.name, new Vector3(crate.x, 0f, crate.z), CrateReach));
+            targets.Add(("SaveRadio", new Vector3(RadioX, 0f, RadioZ), RadioReach));
             foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
 
             bool ok = true;

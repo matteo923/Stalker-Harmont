@@ -27,6 +27,8 @@ namespace Harmont.Editor
         public const string PlaceNamePath = PlacesFolder + "/PlaceName_Bar.asset";
         public const string NeonConfigPath = PlacesFolder + "/NeonSignConfig_Bar.asset";
         const string DefaultPlaceName = "Borscht";
+        const string DumpPlaceNamePath = PlacesFolder + "/PlaceName_Dump.asset";
+        const string DefaultDumpPlaceName = "La décharge";
         const string EnvironmentLayer = "Environment";
 
         const string NeonTubeMaterialPath = MaterialsFolder + "/NeonTube.mat";
@@ -268,13 +270,18 @@ namespace Harmont.Editor
             return material;
         }
 
-        internal static PlaceNameData LoadOrCreatePlaceName()
+        internal static PlaceNameData LoadOrCreatePlaceName() => LoadOrCreatePlaceName(PlaceNamePath, DefaultPlaceName);
+
+        /// <summary>Nom de la décharge (S1_IndustrialDump), affiché par les sauvegardes.</summary>
+        internal static PlaceNameData LoadOrCreateDumpPlaceName() => LoadOrCreatePlaceName(DumpPlaceNamePath, DefaultDumpPlaceName);
+
+        static PlaceNameData LoadOrCreatePlaceName(string path, string defaultName)
         {
-            var data = AssetDatabase.LoadAssetAtPath<PlaceNameData>(PlaceNamePath);
+            var data = AssetDatabase.LoadAssetAtPath<PlaceNameData>(path);
             if (data != null) return data;
-            data = LoadOrCreateAsset<PlaceNameData>(PlaceNamePath);
+            data = LoadOrCreateAsset<PlaceNameData>(path);
             var so = new SerializedObject(data);
-            so.FindProperty("displayName").stringValue = DefaultPlaceName;
+            so.FindProperty("displayName").stringValue = defaultName;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(data);
             return data;

@@ -994,9 +994,18 @@ namespace Harmont.Editor
 
             // Lieux connus ; une autre scène est désignée par le nom de son fichier.
             SerializedProperty places = so.FindProperty("places");
-            places.arraySize = 1;
-            places.GetArrayElementAtIndex(0).FindPropertyRelative("scene").stringValue = HubBuilder.ScenePath;
-            places.GetArrayElementAtIndex(0).FindPropertyRelative("place").objectReferenceValue = BarFacadeBuilder.LoadOrCreatePlaceName();
+            var known = new[]
+            {
+                (scene: HubBuilder.ScenePath, place: BarFacadeBuilder.LoadOrCreatePlaceName()),
+                (scene: Sector1Builder.ScenePath, place: BarFacadeBuilder.LoadOrCreateDumpPlaceName()),
+            };
+            places.arraySize = known.Length;
+            for (int i = 0; i < known.Length; i++)
+            {
+                SerializedProperty entry = places.GetArrayElementAtIndex(i);
+                entry.FindPropertyRelative("scene").stringValue = known[i].scene;
+                entry.FindPropertyRelative("place").objectReferenceValue = known[i].place;
+            }
 
             so.FindProperty("content").objectReferenceValue = content;
             so.FindProperty("closeButton").objectReferenceValue = close;

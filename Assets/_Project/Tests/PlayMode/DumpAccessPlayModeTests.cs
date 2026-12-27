@@ -1,11 +1,13 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using Harmont.Core;
 using Harmont.Dialogue;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.Save;
+using Harmont.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -81,6 +83,11 @@ namespace Harmont.Tests
             Assert.AreNotEqual(lockedPrompt, door.Prompt);
             door.Interact(player.gameObject);
             yield return Arrive(player, DumpPath, DumpSpawnId);
+
+            // Lieu écrit sur la ligne d'une sauvegarde faite ici.
+            var slots = Object.FindAnyObjectByType<SaveSlotUI>(FindObjectsInactive.Include);
+            MethodInfo placeOf = typeof(SaveSlotUI).GetMethod("PlaceOf", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.AreEqual("La décharge", placeOf.Invoke(slots, new object[] { DumpPath }), "Lieu sans nom dans les sauvegardes.");
 
             var radio = Object.FindAnyObjectByType<SaveTerminalInteractable>();
             Assert.IsNotNull(radio, "Poste radio absent de la décharge.");

@@ -21,6 +21,7 @@ namespace Harmont.Editor
         const string UnlitShaderName = "Universal Render Pipeline/Unlit";
         const string ParticleTextureName = "Default-Particle.psd";
         const int HoleTextureSize = 64;
+        const int DecalQueueOffset = -50;
 
         [MenuItem(MenuPath)]
         public static void Run()
@@ -117,7 +118,9 @@ namespace Harmont.Editor
             material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
             material.SetFloat("_ZWrite", 0f);
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.renderQueue = (int)RenderQueue.Transparent - 50;
+            // URP recalcule la file à l'import (Transparent + _QueueOffset) : sans lui, elle revient à 3000.
+            material.SetFloat("_QueueOffset", DecalQueueOffset);
+            material.renderQueue = (int)RenderQueue.Transparent + DecalQueueOffset;
             material.SetTexture("_BaseMap", texture);
             material.SetColor("_BaseColor", Color.white);
             EditorUtility.SetDirty(material);

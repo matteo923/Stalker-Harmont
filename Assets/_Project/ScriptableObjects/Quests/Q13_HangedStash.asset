@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcbae1beb16b546439aeae941f7ddbb0, type: 3}
+  m_Name: Q13_HangedStash
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Quests.QuestData
+  id: q13_hanged_stash
+  title: La Cachette du Pendu
+  act: 1
+  summary: "Le Syndicat a pendu un homme sans trouver ce qu'il cachait. Il avait encore une cl\xE9 sur lui, et un fils, Ilya."
+  steps:
+  - id: cle
+    objective: "Prendre la cl\xE9 rouill\xE9e du pendu."
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 8b3acf7270d4468408e02bbf9f01eea6, type: 2}
+    amount: 1
+    flag: 
+  - id: enveloppe
+    objective: "Trouver la cachette que la cl\xE9 ouvre."
+    type: 1
+    targetId: 
+    item: {fileID: 11400000, guid: 121542f06b2168141970b308497a7f34, type: 2}
+    amount: 1
+    flag: 
+  - id: ilya
+    objective: Lire la lettre (PDA, onglet Notes), puis trouver Ilya. Il habite la rue du bar.
+    type: 2
+    targetId: porte_ilya
+    item: {fileID: 0}
+    amount: 1
+    flag: 
+  endings:
+  - id: tout_remettre
+    text: "Tout remettre \xE0 Ilya : la lettre et l'argent."
+    moralDelta: 10
+    moralReason: 'Hanged stash: gave a son his inheritance'
+    money: 0
+    items: []
+  - id: lettre_seule
+    text: "Donner la lettre \xE0 Ilya et garder l'argent, 150."
+    moralDelta: -5
+    moralReason: 'Hanged stash: gave the letter, kept the money'
+    money: 150
+    items: []
+  - id: tout_garder
+    text: 'Tout garder : la lettre et l''argent, 150.'
+    moralDelta: -10
+    moralReason: 'Hanged stash: robbed a dead man''s son'
+    money: 150
+    items: []

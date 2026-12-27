@@ -1,0 +1,172 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 103c8fa4f7fc1b44795feac9823d7487, type: 3}
+  m_Name: Dial_Ilya
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Dialogue.DialogueData
+  speakerName: Ilya
+  lines:
+  - id: accueil
+    text: "Si tu cherches mon p\xE8re, il n'est pas l\xE0. Il n'est jamais l\xE0."
+    choices:
+    - text: "Il est mort. Je l'ai trouv\xE9."
+      nextLineId: mort
+      conditions: []
+      effects: []
+      repeatEffects: 0
+    - text: Je repasserai.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: mort
+    text: "Mort. Bon. Et il a laiss\xE9 quelque chose ? Des dettes, s\xFBrement."
+    choices:
+    - text: "Une lettre et 150. Tout est \xE0 toi."
+      nextLineId: tout
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 121542f06b2168141970b308497a7f34, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 8b3acf7270d4468408e02bbf9f01eea6, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q13_tout_remis
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: c481d7ca8be2baa4c81e78304b1187db, type: 2}
+        questEndingId: tout_remettre
+        money: 0
+      repeatEffects: 0
+    - text: Une lettre. Rien d'autre.
+      nextLineId: lettre
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 121542f06b2168141970b308497a7f34, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 8b3acf7270d4468408e02bbf9f01eea6, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q13_lettre_seule
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: c481d7ca8be2baa4c81e78304b1187db, type: 2}
+        questEndingId: lettre_seule
+        money: 0
+      repeatEffects: 0
+    - text: Rien du tout.
+      nextLineId: rien
+      conditions: []
+      effects:
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 121542f06b2168141970b308497a7f34, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 2
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 11400000, guid: 8b3acf7270d4468408e02bbf9f01eea6, type: 2}
+        amount: 1
+        flag: 
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 3
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: q13_tout_garde
+        quest: {fileID: 0}
+        questEndingId: 
+        money: 0
+      - type: 5
+        moralDelta: 0
+        moralReason: 
+        item: {fileID: 0}
+        amount: 1
+        flag: 
+        quest: {fileID: 11400000, guid: c481d7ca8be2baa4c81e78304b1187db, type: 2}
+        questEndingId: tout_garder
+        money: 0
+      repeatEffects: 0
+    - text: Je repasserai.
+      nextLineId: depart
+      conditions: []
+      effects: []
+      repeatEffects: 0
+  - id: tout
+    text: "C'est son \xE9criture. Il avait honte... Moi, je croyais qu'il m'avait oubli\xE9. Tu pouvais tout garder. Merci."
+    choices: []
+  - id: lettre
+    text: "C'est son \xE9criture. Il parle de 150, dans l'enveloppe. Elle est vide. Quelqu'un a d\xFB passer avant toi, hein ?"
+    choices: []
+  - id: rien
+    text: "Rien. M\xEAme pas un mot. Au moins, il n'a jamais chang\xE9."
+    choices: []
+  - id: depart
+    text: C'est ce qu'il disait aussi.
+    choices: []

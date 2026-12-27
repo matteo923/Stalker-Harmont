@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6116dd1dbaf7f0840a322b20da732a2b, type: 3}
+  m_Name: Note_IlyaLetter
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.Items.NoteData
+  title: "Lettre \xE0 Ilya"
+  text: "Ilya,\n\nSi tu lis ceci, quelqu'un a trouv\xE9 la cl\xE9 sur moi, et il a \xE9t\xE9 honn\xEAte.\n\nLe Syndicat veut l'argent. Je leur ai dit que j'avais tout bu. Ils ne me croient pas. Ils vont revenir.\n\nIl y a 150 dans l'enveloppe. Je les ai gagn\xE9s sans voler personne. Ne paie pas mes dettes avec. Ach\xE8te de bonnes chaussures et va loin d'ici.\n\nJe ne rentrais pas parce que j'avais honte. Ce n'\xE9tait jamais \xE0 cause de toi.\n\nPapa"
+  recording: {fileID: 0}

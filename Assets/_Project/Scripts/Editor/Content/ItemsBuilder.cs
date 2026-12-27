@@ -157,6 +157,21 @@ namespace Harmont.Editor
             },
             new ItemSpec
             {
+                File = "Item_RustyKey", Id = "rusty_key", Name = "Clé rouillée",
+                Description = "Trouvée sur un pendu. La rouille a mangé l'anneau, mais les dents sont propres : elle servait encore.",
+                WeightKg = 0.05f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawRustyKey
+            },
+            new ItemSpec
+            {
+                File = "Item_IlyaEnvelope", Id = "ilya_envelope", Name = "Enveloppe pour Ilya",
+                Description = "Un prénom au crayon : Ilya. Dedans, une lettre et des billets pliés en quatre.",
+                WeightKg = 0.05f, Size = 1, MaxStack = 1, Category = ItemCategory.Quete, SellValue = 0,
+                DrawIcon = DrawEnvelope,
+                Notes = HangedStashBuilder.SaveLetter
+            },
+            new ItemSpec
+            {
                 File = "Artifact_Goutte", Id = "art_goutte", Name = "Goutte",
                 Description = "Larme de métal sombre arrachée à une anomalie gravitationnelle. Étrangement lourde ; portée contre soi, elle allège pourtant le reste du chargement.",
                 WeightKg = 3.0f, Size = 1, MaxStack = 1, Category = ItemCategory.Artefact, SellValue = 2500,
@@ -641,6 +656,45 @@ namespace Harmont.Editor
                 FillRect(p, edge - 2, y, edge, y + 1, paper);
                 FillRect(p, edge, y, 50, y + 1, Clear);
             }
+        }
+
+        static void DrawRustyKey(Color32[] p)
+        {
+            var rust = new Color32(140, 78, 42, 255);
+            var rustDark = new Color32(92, 50, 30, 255);
+            var rustLight = new Color32(186, 116, 66, 255);
+            var steel = new Color32(156, 154, 146, 255);
+
+            Ring(p, 32, 48, 6, 11, rust);             // anneau
+            Ring(p, 32, 48, 6, 7, rustDark);
+            FillCircle(p, 25, 55, 2, rustLight);
+            FillRect(p, 29, 8, 35, 38, rust);         // tige
+            FillRect(p, 33, 8, 35, 38, rustDark);
+            FillRect(p, 27, 34, 37, 37, rustLight);
+            FillRect(p, 35, 8, 46, 13, steel);        // dents, propres
+            FillRect(p, 35, 17, 43, 21, steel);
+        }
+
+        static void DrawEnvelope(Color32[] p)
+        {
+            var paper = new Color32(206, 190, 150, 255);
+            var fold = new Color32(150, 134, 98, 255);
+            var note = new Color32(104, 128, 92, 255);
+            var noteDark = new Color32(70, 90, 64, 255);
+            var ink = new Color32(48, 44, 42, 255);
+
+            FillRect(p, 16, 40, 48, 54, note);        // billets qui dépassent
+            FillRect(p, 16, 50, 48, 51, noteDark);
+            FillRect(p, 8, 12, 56, 46, paper);
+            for (int i = 0; i < 24; i++)              // rabat
+            {
+                FillRect(p, 8 + i, 44 - i * 2 / 3, 10 + i, 46 - i * 2 / 3, fold);
+                FillRect(p, 54 - i, 44 - i * 2 / 3, 56 - i, 46 - i * 2 / 3, fold);
+            }
+            FillRect(p, 22, 18, 24, 25, ink);         // prénom au crayon
+            FillRect(p, 27, 18, 29, 25, ink);
+            FillRect(p, 32, 18, 34, 22, ink);
+            FillRect(p, 37, 18, 42, 22, ink);
         }
 
         static void DrawConserve(Color32[] p)

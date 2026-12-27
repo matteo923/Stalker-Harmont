@@ -581,7 +581,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Habitué debout à son point d'apparition, au repos (AC_Player), qui ouvre son dialogue ; null si incomplet.</summary>
-        static GameObject BuildPatron(string name, string modelPath, Transform spawn, DialogueData dialogue)
+        internal static GameObject BuildPatron(string name, string modelPath, Transform spawn, DialogueData dialogue)
         {
             int layer = LayerMask.NameToLayer(NpcLayer);
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);

@@ -28,13 +28,16 @@ namespace Harmont.Editor
     /// relient les cinq zones en boucles. NavMesh cuite, points d'apparition (SpawnPoints) : arrivée, hôte du
     /// campement, hostiles par zone, devant l'extraction. Ciel gris rouillé, brouillard volumétrique (profil
     /// Volume_Harmont_Sector1Fog) et trois repères lumineux visibles de l'un à l'autre jusqu'au campement.
-    /// Huit anomalies des trois types gardent les passages et les pièces, campement exclu.
+    /// Neuf anomalies des trois types gardent les passages et les pièces, campement exclu.
     /// Butin gardé d'une visite à l'autre (UniqueId) : trois artefacts au bord d'anomalies (ArtifactSpawner, le long
     /// du SafePath de l'arrivée à l'extraction), deux caisses de boulons et deux de munitions contre les murs.
     /// Campement abandonné (Sector1CampBuilder) : tente, réchaud éteint, symbole gravé et trois notes, dont l'indice qui
     /// mène au carnet de Kowalski, au centre de la gravité des carcasses.
     /// Ambulance renversée (Sector1AmbulanceBuilder), dans la zone d'extraction : la gravité y garde la boîte de médicaments de Q01.
     /// Q02 (Sector1SignalBuilder) : PDA de Marek au pied du grillage d'entrée, son corps et sa radio sous un transformateur, zone du pylône.
+    /// Q04 (Sector1YouriBuilder) : Youri pris dans une gelée, dans le recoin entre la grande benne de la cour et le mur ; elle y laisse,
+    /// avec celle du passage ouest, un chemin en S que les boulons révèlent. Corde dans la benne ouverte des carcasses, cache
+    /// contre la voiture retournée, à l'est de la cour, du côté opposé au portail.
     /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
     /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
     /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
@@ -157,6 +160,23 @@ namespace Harmont.Editor
             new(-21.6f, SouthWallZ), // passage cour – carcasses, ouest, près de la grande benne
             new(8f, 3f),             // devant la tête du pylône, après le passage carcasses – pylône
             new(18.4f, NorthWallZ),  // passage pylône – extraction, au bout du tuyau
+            new(-26f, -11.4f),       // recoin nord-ouest de la cour : Youri
+        };
+        const int YouriJelly = 3;
+
+        // Q04 : Youri dans le bord ouest de sa flaque, hors de portée depuis la cour ; on lui parle du couloir le long du mur.
+        static readonly Vector3 YouriPosition = new(-27f, 0f, -11.3f);
+        static readonly Vector3 YouriDryPosition = new(-28.3f, 0f, -11.7f);
+        const float YouriYaw = 50f;
+        const float YouriReach = 1.7f;
+        static readonly Vector3 RopePosition = new(-10.3f, 0f, 10f); // sur le plancher, dans l'axe du battant ouvert de la benne
+        const string CacheName = "Cache_Youri";
+        const string CacheTitle = "Cache de Youri";
+        static readonly Vector3 CachePosition = new(25.56f, 0f, -15.28f);
+        const float CacheYaw = 15f;
+        static readonly (string asset, int amount)[] CacheItems =
+        {
+            ("Item_Medkit", 2), ("Item_Bolts", 2), ("Item_RifleAmmo", 30), ("Item_ShotgunShells", 8), ("Item_Conserve", 2),
         };
         static readonly Vector2[] AngelHairs =
         {
@@ -380,10 +400,14 @@ namespace Harmont.Editor
             BuildExtraction(spawns[1]);
             if (!BuildSaveRadio()) return;
             AnomalyFieldBuilder.BuildAnomalies(jellyShader, Gravities, Jellies, AngelHairs);
+            Transform rope = Sector1YouriBuilder.Build(GameObject.Find($"WitchJelly_{YouriJelly + 1}").GetComponent<WitchJellyAnomaly>(),
+                YouriPosition, YouriYaw, YouriDryPosition, RopePosition);
+            if (rope == null) return;
             AnomalyFieldBuilder.BuildSafePath(SafeRoute);
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
                 TestRoomBuilder.BuildLootCrate(name, new Vector3(x, 0f, z), yaw, items, title);
+            TestRoomBuilder.BuildLootCrate(CacheName, CachePosition, CacheYaw, CacheItems, CacheTitle);
 
             // Ouverte pour les contrôles ; le passage fermé, ils exigent déjà un détour vers chaque point.
             Door grille = BuildGrille(environment, layer, out Transform hinge);
@@ -399,7 +423,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns, notes, signal, medicine) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes, signal, medicine, rope) & CheckNavMesh(spawns);
             hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
@@ -425,7 +449,7 @@ namespace Harmont.Editor
             AssetDatabase.SaveAssets();
             if (walkable)
                 Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
-                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses, {notes.Count} notes.");
+                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses et une cache, {notes.Count} notes.");
         }
 
         // --- Assets -------------------------------------------------------------------------------
@@ -849,7 +873,7 @@ namespace Harmont.Editor
         /// et l'extraction sont atteints, l'enceinte est étanche, et fermer un passage quelconque n'isole aucun point.
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
-        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine)
+        static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine, Transform rope)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -861,6 +885,9 @@ namespace Harmont.Editor
             targets.Add(("SaveRadio", new Vector3(RadioX, 0f, RadioZ), RadioReach));
             foreach (Transform note in notes) targets.Add((note.name, new Vector3(note.position.x, 0f, note.position.z), NoteReach));
             foreach (Transform place in signal) targets.Add((place.name, new Vector3(place.position.x, 0f, place.position.z), NoteReach));
+            targets.Add((rope.name, new Vector3(rope.position.x, 0f, rope.position.z), NoteReach));
+            targets.Add(("Youri", YouriPosition, YouriReach));
+            targets.Add((CacheName, CachePosition, CrateReach));
             targets.Add((medicine.name, new Vector3(medicine.position.x, 0f, medicine.position.z), MedicineReach));
 
             bool ok = true;

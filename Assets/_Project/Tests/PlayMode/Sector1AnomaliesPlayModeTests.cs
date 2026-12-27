@@ -15,7 +15,7 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Tests PlayMode dans S1_IndustrialDump (générée par Build Sector 1) : 6 à 8 anomalies des trois types, et un chemin
+    /// Tests PlayMode dans S1_IndustrialDump (générée par Build Sector 1) : 6 à 9 anomalies des trois types, et un chemin
     /// sûr sur la NavMesh (bande de 1,5 m, AnomalyRegistry.IsDangerous) de l'arrivée à l'extraction, à chaque point
     /// d'apparition et tout autour de chaque anomalie.
     /// </summary>
@@ -66,9 +66,9 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator Dump_HasSixToEightAnomalies_OfAllThreeTypes()
+        public IEnumerator Dump_HasSixToNineAnomalies_OfAllThreeTypes()
         {
-            Assert.That(AnomalyRegistry.All.Count, Is.InRange(6, 8));
+            Assert.That(AnomalyRegistry.All.Count, Is.InRange(6, 9));
             Assert.IsTrue(AnomalyRegistry.All.Any(a => a is GravityAnomaly), "Aucune gravité.");
             Assert.IsTrue(AnomalyRegistry.All.Any(a => a is WitchJellyAnomaly), "Aucune gelée.");
             Assert.IsTrue(AnomalyRegistry.All.Any(a => a is AngelHairAnomaly), "Aucun cheveu d'ange.");
@@ -90,7 +90,9 @@ namespace Harmont.Tests
         [UnityTest]
         public IEnumerator EveryAnomaly_CanBeBypassed_OnNavMesh()
         {
-            List<Vector3> safe = FloodSafe(SpawnPoints().Find(EntranceName).position);
+            Vector3 entrance = SpawnPoints().Find(EntranceName).position;
+            List<Vector3> safe = FloodSafe(entrance);
+            var path = new NavMeshPath();
             Assert.IsNotEmpty(AnomalyRegistry.All);
 
             foreach (AnomalyBase anomaly in AnomalyRegistry.All)
@@ -103,6 +105,8 @@ namespace Harmont.Tests
                     float angle = i * Mathf.PI * 2f / RingPoints;
                     Vector3 p = anomaly.transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
                     if (!IsSafeGround(p, out Vector3 ground)) continue;
+                    // Îlot de NavMesh (intérieur d'une benne) : coupé du reste par le décor, pas par l'anomalie.
+                    if (!NavMesh.CalculatePath(entrance, ground, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                     around++;
                     Assert.IsTrue(IsReached(safe, ground), $"{anomaly.name} : côté {ground} inaccessible sans la traverser.");
                 }

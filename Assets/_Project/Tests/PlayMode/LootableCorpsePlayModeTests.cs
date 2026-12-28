@@ -205,6 +205,40 @@ namespace Harmont.Tests
             Assert.Greater(Vector3.Distance(position, _npc.transform.position), 0.5f, "immobile");
         }
 
+        /// <summary>Blessé et déplacé après le point, arme lâchée en fuyant, sans mourir : tout est rendu, l'alerte oubliée.</summary>
+        [UnityTest]
+        public IEnumerator Retry_RestoresTheLivingNpc()
+        {
+            var checkpoints = Object.FindAnyObjectByType<CheckpointSystem>();
+            var health = _npc.GetComponent<NPCHealth>();
+            var ai = _npc.GetComponent<HostileStalkerAI>();
+            var weapon = _npc.GetComponent<NPCWeapon>();
+            var perception = _npc.GetComponent<NPCPerception>();
+            ai.SetPatrol(); // reste sur place
+            ai.enabled = true;
+            float before = health.Current;
+            Vector3 position = _npc.transform.position;
+            checkpoints.Reach(Object.FindAnyObjectByType<Checkpoint>());
+
+            EventBus.Publish(new NoiseEmitted(position + Vector3.right * 5f, 50f));
+            health.TakeDamage(new DamageInfo(before - 1f, DamageType.Chemical));
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsFalse(health.IsDead);
+            Assert.AreEqual(HostileStalkerState.Flee, ai.State);
+            Assert.IsTrue(weapon.DroppedPose.HasValue, "arme gardée en fuyant");
+            Assert.Greater(Vector3.Distance(position, _npc.transform.position), 0.5f, "n'a pas fui");
+
+            checkpoints.Restore();
+            Assert.AreEqual(before, health.Current, 1e-3f);
+            Assert.Less(Vector3.Distance(position, _npc.transform.position), 0.1f, "place");
+            Assert.IsTrue(weapon.enabled && !weapon.DroppedPose.HasValue, "arme non reprise");
+            Assert.AreEqual(HostileStalkerState.Patrol, ai.State);
+            Assert.IsTrue(ai.enabled);
+            Assert.IsNull(perception.LastHeardPosition, "bruit retenu");
+            yield return null;
+            Assert.AreNotEqual(HostileStalkerState.Flee, ai.State);
+        }
+
         /// <summary>Mort avant le point : il le reste.</summary>
         [UnityTest]
         public IEnumerator Retry_LeavesTheAlreadyDead()

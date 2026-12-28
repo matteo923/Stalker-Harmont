@@ -21,8 +21,8 @@ namespace Harmont.Core
     /// en Playing.
     /// La scène n'est pas rechargée : le contenu des LootContainer, les artefacts pris et le stock des boutiques sont
     /// gardés par référence d'objet, UniqueId ou non, et non dans la partie « monde » de la sauvegarde. Les portes
-    /// reprennent leur position et un PNJ tué depuis le point se relève où il était (<see cref="NPCDeath.Revive"/>) ; un PNJ
-    /// resté vivant n'est pas touché. Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
+    /// reprennent leur position et les PNJ vivants au point, tués depuis ou non, leur place, leurs PV et leur arme
+    /// (<see cref="NPCDeath.Restore"/>). Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
     /// retrouve sa place ; un objet jeté depuis disparaît, puisque l'inventaire rendu le contient ou qu'il est à sa place.
     /// Dans le monde ouvert, un objet dont la cellule a été déchargée est retrouvé par son UniqueId
     /// (<see cref="WorldState.RestoreLoot"/>, <see cref="WorldState.Rewind"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
@@ -168,7 +168,7 @@ namespace Harmont.Core
                 else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.Rewind(at.scene, at.id, door: pair.Value);
             // Avant les conteneurs : le butin remis sur un vivant n'est pas un vol sur un cadavre.
             foreach (var pair in _living)
-                if (pair.Key != null) pair.Key.Revive(pair.Value);
+                if (pair.Key != null) pair.Key.Restore(pair.Value);
                 else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.Rewind(at.scene, at.id, living: pair.Value);
             foreach (var pair in _containers)
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);

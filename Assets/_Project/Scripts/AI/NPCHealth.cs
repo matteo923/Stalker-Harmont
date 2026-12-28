@@ -72,10 +72,11 @@ namespace Harmont.AI
             Changed?.Invoke(current);
         }
 
-        /// <summary>Reprise au point de contrôle : ce mort retrouve ces PV ; <see cref="Changed"/> est levé, sans coup ni auteur.</summary>
-        internal void Revive(float value)
+        /// <summary>Reprise au point de contrôle : ce PNJ, mort ou blessé, retrouve ces PV ; <see cref="Changed"/> est levé, sans coup ni auteur.</summary>
+        internal void Restore(float value)
         {
-            if (!IsDead || value <= 0f) return;
+            EnsureInitialized();
+            if (!initialized || value <= 0f || Mathf.Approximately(current, value)) return;
             current = Mathf.Min(value, Max);
             LastHit = default;
             Changed?.Invoke(current);

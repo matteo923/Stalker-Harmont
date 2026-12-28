@@ -19,7 +19,7 @@ namespace Harmont.AI
         public Pose? weapon;
     }
 
-    /// <summary>PNJ vivant à un point de contrôle : ce qu'une reprise lui rend s'il est mort depuis.</summary>
+    /// <summary>PNJ vivant à un point de contrôle : ce qu'une reprise lui rend, qu'il soit mort depuis ou non.</summary>
     public sealed class LivingState
     {
         public Vector3 position;
@@ -36,7 +36,7 @@ namespace Harmont.AI
     /// <summary>
     /// Mort d'un PNJ (<see cref="NPCHealth"/>) : il lâche son arme, cesse de voir et de marcher, et son corps s'effondre
     /// (<see cref="Ragdoll"/>). Ses colliders de tir disparaissent : le cadavre a les siens et ne gêne personne.
-    /// <see cref="Revive"/> défait tout cela, à une reprise au point de contrôle.
+    /// <see cref="Restore"/> défait tout cela, à une reprise au point de contrôle.
     /// </summary>
     [RequireComponent(typeof(NPCHealth), typeof(Ragdoll))]
     public sealed class NPCDeath : MonoBehaviour
@@ -84,7 +84,7 @@ namespace Harmont.AI
             _removed.Add(hitbox);
         }
 
-        /// <summary>État du PNJ, pour <see cref="Revive"/> ; null s'il est mort.</summary>
+        /// <summary>État du PNJ, pour <see cref="Restore"/> ; null s'il est mort.</summary>
         public LivingState CaptureLiving()
         {
             if (_health.IsDead) return null;
@@ -101,14 +101,16 @@ namespace Harmont.AI
         }
 
         /// <summary>
-        /// Relève ce mort dans l'état où il était au point de contrôle ; sans effet sur un vivant. Il a tout oublié de ce
-        /// qui a suivi et reprend sa ronde.
+        /// Remet ce PNJ, mort ou vivant, dans l'état où il était au point de contrôle. Il a tout oublié de ce qui a suivi et
+        /// reprend sa ronde.
         /// </summary>
-        public void Revive(LivingState state)
+        public void Restore(LivingState state)
         {
-            if (!_health.IsDead) return;
-            _ragdoll.StandUp();
-            transform.SetPositionAndRotation(state.position, state.rotation); // l'agent, encore éteint, s'y posera
+            if (_health.IsDead) _ragdoll.StandUp();
+            else Forget();
+            // L'agent d'un mort, encore éteint, se posera de lui-même à cette place.
+            if (TryGetComponent(out NavMeshAgent agent) && agent.isActiveAndEnabled && agent.isOnNavMesh) agent.Warp(state.position);
+            transform.SetPositionAndRotation(state.position, state.rotation);
             if (state.armed && TryGetComponent(out NPCWeapon weapon)) weapon.PickUp();
             foreach (Collider hitbox in _removed)
                 if (hitbox != null) hitbox.enabled = true;
@@ -117,11 +119,24 @@ namespace Harmont.AI
             _removed.Clear();
             _stopped.Clear();
             _health.Faction = state.faction;
-            _health.Revive(state.health);
+            _health.Restore(state.health);
             if (TryGetComponent(out MoralWitness witness)) witness.Memory = state.memory;
             if (!TryGetComponent(out HostileStalkerAI ai)) return;
             ai.enabled = false; // oublie son combat, s'il n'a pas encore vu sa propre mort
             ai.enabled = state.hostile;
+        }
+
+        /// <summary>Vivant : oublie joueur, bruits et trajet, comme à l'extinction de ces composants.</summary>
+        void Forget()
+        {
+            if (TryGetComponent(out NPCPerception perception) && perception.enabled)
+            {
+                perception.enabled = false;
+                perception.enabled = true;
+            }
+            if (!TryGetComponent(out NPCLocomotion locomotion) || !locomotion.enabled) return;
+            locomotion.enabled = false;
+            locomotion.enabled = true;
         }
 
         /// <summary>Corps et arme là où ils sont ; null s'il est vivant.</summary>

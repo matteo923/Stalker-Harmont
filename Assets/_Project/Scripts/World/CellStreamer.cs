@@ -68,9 +68,10 @@ namespace Harmont.World
 
         /// <summary>Vrai si la cellule doit encore arriver ; faux si elle est là, n'a pas de scène ou est hors du monde.</summary>
         public bool IsPending(Vector2Int cell) =>
-            WorldGrid.Contains(cell) && (!_loaded.ContainsKey(cell) || _leaving == cell) && !_missing.Contains(cell);
+            WorldGrid.Contains(cell) && !IsLoaded(cell) && !_missing.Contains(cell);
 
-        public bool IsLoaded(Vector2Int cell) => _loaded.ContainsKey(cell);
+        /// <summary>Vrai si la cellule est en place ; faux dès que son déchargement commence.</summary>
+        public bool IsLoaded(Vector2Int cell) => _loaded.ContainsKey(cell) && _leaving != cell;
 
         void Awake()
         {

@@ -137,7 +137,7 @@ namespace Harmont.Core
         }
 
         /// <summary>
-        /// Rend à une porte, ou à un PNJ mort depuis (<paramref name="living"/>), son état du point de contrôle alors que sa
+        /// Rend à une porte, ou à un PNJ (<paramref name="living"/>), son état du point de contrôle alors que sa
         /// cellule a été déchargée : dans la mémoire de la scène et, si elle est revenue, sur l'objet. Un PNJ encore
         /// déchargé reviendra vivant à sa place de départ, comme tout PNJ d'une cellule qui se charge.
         /// </summary>
@@ -155,7 +155,7 @@ namespace Harmont.Core
             {
                 if (identity.Id != id) continue;
                 if (door.HasValue && identity.TryGetComponent(out Door live)) live.RestoreState(door.Value);
-                if (living != null && identity.TryGetComponent(out NPCDeath death)) death.Revive(living);
+                if (living != null && identity.TryGetComponent(out NPCDeath death)) death.Restore(living);
                 return;
             }
         }

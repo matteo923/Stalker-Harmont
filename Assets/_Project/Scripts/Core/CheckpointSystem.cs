@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Harmont.Anomalies;
 using Harmont.Items;
@@ -6,7 +7,9 @@ using Harmont.Morale;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.Save;
+using Harmont.World;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Harmont.Core
 {
@@ -18,6 +21,9 @@ namespace Harmont.Core
     /// La scène n'est pas rechargée : le contenu des LootContainer, les artefacts pris et le stock des boutiques sont
     /// gardés par référence d'objet, UniqueId ou non, et non dans la partie « monde » de la sauvegarde. Portes et morts
     /// ne sont pas annulées par une reprise.
+    /// Dans le monde ouvert, un objet dont la cellule a été déchargée est retrouvé par son UniqueId
+    /// (<see cref="WorldState.RestoreLoot"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
+    /// revenue (<see cref="WorldSaveBridge"/>).
     /// </summary>
     public sealed class CheckpointSystem : MonoBehaviour
     {
@@ -31,6 +37,10 @@ namespace Harmont.Core
         readonly Dictionary<LootContainer, InventorySnapshot> _containers = new();
         readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
         readonly Dictionary<ShopManager, int[]> _shopStocks = new();
+        /// <summary>Scène et UniqueId des objets ci-dessus qui en ont un.</summary>
+        readonly Dictionary<Component, (string scene, string id)> _addresses = new();
+        readonly HashSet<(string scene, string id, Type type)> _known = new();
+        bool _waiting;
 
         public bool HasSave { get; private set; }
         public Checkpoint Last { get; private set; }
@@ -72,7 +82,12 @@ namespace Harmont.Core
         }
 
         void OnEnable() => EventBus.Subscribe<RetryRequested>(OnRetryRequested);
-        void OnDisable() => EventBus.Unsubscribe<RetryRequested>(OnRetryRequested);
+        void OnDisable()
+        {
+            EventBus.Unsubscribe<RetryRequested>(OnRetryRequested);
+            StopAllCoroutines();
+            _waiting = false;
+        }
 
         // Point de départ : reprendre sans point atteint ramène au spawn.
         void Start() => SaveStart();
@@ -82,9 +97,16 @@ namespace Harmont.Core
         {
             HasSave = false;
             Last = null;
+            ClearLoot();
+        }
+
+        void ClearLoot()
+        {
             _containers.Clear();
             _artifactsTaken.Clear();
             _shopStocks.Clear();
+            _addresses.Clear();
+            _known.Clear();
         }
 
         /// <summary>Enregistre le point de départ de la scène, si aucun point n'a déjà été atteint.</summary>
@@ -102,18 +124,41 @@ namespace Harmont.Core
             Reached?.Invoke(checkpoint);
         }
 
-        /// <summary>Remet le joueur dans l'état enregistré et repasse en Playing.</summary>
+        /// <summary>
+        /// Remet le joueur dans l'état enregistré et repasse en Playing ; aussitôt, sauf dans le monde ouvert si la cellule
+        /// du point est déchargée : une fois qu'elle est revenue.
+        /// </summary>
         public void Restore()
         {
-            if (!HasSave || health == null) return;
+            if (!HasSave || health == null || _waiting) return;
+            var bridge = FindAnyObjectByType<WorldSaveBridge>();
+            if (bridge != null && bridge.IsMissing(_data.position)) StartCoroutine(RestoreOnArrival(bridge));
+            else RestoreNow();
+        }
 
+        IEnumerator RestoreOnArrival(WorldSaveBridge bridge)
+        {
+            _waiting = true;
+            yield return bridge.Bring(WorldGrid.CellAt(_data.position));
+            yield return null; // les Start de la cellule
+            _waiting = false;
+            RestoreNow();
+            if (bridge != null) bridge.FollowPlayer();
+        }
+
+        void RestoreNow()
+        {
+            if (!HasSave || health == null) return;
             SaveManager.Apply(_data, health, _assets);
             foreach (var pair in _containers)
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);
+                else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.RestoreLoot(at.scene, at.id, contents: pair.Value);
             foreach (var pair in _artifactsTaken)
                 if (pair.Key != null) pair.Key.RestoreTaken(pair.Value);
+                else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.RestoreLoot(at.scene, at.id, artifactsTaken: pair.Value);
             foreach (var pair in _shopStocks)
                 if (pair.Key != null) pair.Key.RestoreStock(pair.Value);
+                else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.RestoreLoot(at.scene, at.id, shopStock: pair.Value);
 
             if (gameState != null) gameState.Revive();
             Restored?.Invoke();
@@ -125,16 +170,42 @@ namespace Harmont.Core
             _data.position = position; // le point de réapparition, pas l'endroit où il a été atteint
             _data.rotation = rotation;
             _assets.Capture(health);
-            _containers.Clear();
+            ClearLoot();
             foreach (var container in FindObjectsByType<LootContainer>(FindObjectsInactive.Include))
-                _containers[container] = container.Inventory.CaptureSnapshot();
-            _artifactsTaken.Clear();
+                if (Locate(container)) _containers[container] = container.Inventory.CaptureSnapshot();
             foreach (var spawner in FindObjectsByType<ArtifactSpawner>(FindObjectsInactive.Include))
-                _artifactsTaken[spawner] = spawner.CaptureTaken();
-            _shopStocks.Clear();
+                if (Locate(spawner)) _artifactsTaken[spawner] = spawner.CaptureTaken();
             foreach (var shop in FindObjectsByType<ShopManager>(FindObjectsInactive.Include))
-                _shopStocks[shop] = shop.CaptureStock();
+                if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
             HasSave = true;
+        }
+
+        /// <summary>
+        /// Ajoute à l'enregistrement une cellule qui arrive, avant ses Start : absente au point de contrôle, elle est encore
+        /// telle qu'elle était alors. Un objet déjà enregistré, dont la cellule revient, garde son état d'alors.
+        /// </summary>
+        internal void Include(Scene cell)
+        {
+            if (!HasSave) return;
+            foreach (GameObject root in cell.GetRootGameObjects())
+            {
+                foreach (var container in root.GetComponentsInChildren<LootContainer>(true))
+                    if (Locate(container)) _containers[container] = container.Inventory.CaptureSnapshot();
+                foreach (var spawner in root.GetComponentsInChildren<ArtifactSpawner>(true))
+                    if (Locate(spawner)) _artifactsTaken[spawner] = spawner.CaptureState().taken; // tirage pas encore fait
+                foreach (var shop in root.GetComponentsInChildren<ShopManager>(true))
+                    if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
+            }
+        }
+
+        /// <summary>Retient où retrouver l'objet une fois détruit ; faux s'il est déjà enregistré.</summary>
+        bool Locate(Component item)
+        {
+            if (!item.TryGetComponent(out UniqueId identity) || string.IsNullOrEmpty(identity.Id)) return true;
+            var address = (item.gameObject.scene.path, identity.Id, item.GetType());
+            if (!_known.Add(address)) return false;
+            _addresses[item] = (address.path, address.Id);
+            return true;
         }
 
         void OnRetryRequested(RetryRequested _) => Restore();

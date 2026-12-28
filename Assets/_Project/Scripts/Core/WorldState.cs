@@ -100,6 +100,35 @@ namespace Harmont.Core
             }
         }
 
+        /// <summary>
+        /// Rend un butin enregistré à un objet dont la cellule a été déchargée depuis : dans la mémoire de sa scène et, si
+        /// elle est revenue, sur l'objet lui-même. Ce qui est null reste tel quel. Pour le <see cref="CheckpointSystem"/>.
+        /// </summary>
+        internal static void RestoreLoot(string scenePath, string id, InventorySnapshot contents = null,
+            bool[] artifactsTaken = null, int[] shopStock = null)
+        {
+            if (Scenes.TryGetValue(scenePath, out SceneRecord record) && record.objects.TryGetValue(id, out ObjectRecord state))
+            {
+                if (contents != null) state.contents = contents;
+                if (artifactsTaken != null && state.artifacts != null)
+                    state.artifacts = new ArtifactSpawnerState { seed = state.artifacts.seed, taken = artifactsTaken };
+                if (shopStock != null) state.shopStock = shopStock;
+            }
+
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            if (!scene.isLoaded) return;
+            foreach (UniqueId identity in Identities(scene))
+            {
+                if (identity.Id != id) continue;
+                if (contents != null && identity.TryGetComponent(out LootContainer container))
+                    container.Inventory.RestoreSnapshot(contents);
+                if (artifactsTaken != null && identity.TryGetComponent(out ArtifactSpawner spawner))
+                    spawner.RestoreTaken(artifactsTaken);
+                if (shopStock != null && identity.TryGetComponent(out ShopManager shop)) shop.RestoreStock(shopStock);
+                return;
+            }
+        }
+
         static ObjectRecord CaptureObject(UniqueId identity)
         {
             var state = new ObjectRecord();

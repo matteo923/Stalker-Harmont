@@ -42,6 +42,7 @@ namespace Harmont.World
         readonly HashSet<Vector2Int> _missing = new();
         AsyncOperation _operation;
         Vector2Int _loading;
+        Vector2Int? _leaving; // cellule en cours de déchargement, encore dans _loaded
         bool _isLoading;
         bool _arriving;
         float _nextSearch;
@@ -67,7 +68,7 @@ namespace Harmont.World
 
         /// <summary>Vrai si la cellule doit encore arriver ; faux si elle est là, n'a pas de scène ou est hors du monde.</summary>
         public bool IsPending(Vector2Int cell) =>
-            WorldGrid.Contains(cell) && !_loaded.ContainsKey(cell) && !_missing.Contains(cell);
+            WorldGrid.Contains(cell) && (!_loaded.ContainsKey(cell) || _leaving == cell) && !_missing.Contains(cell);
 
         public bool IsLoaded(Vector2Int cell) => _loaded.ContainsKey(cell);
 
@@ -169,18 +170,21 @@ namespace Harmont.World
         void UnloadFarthest(Vector2Int center)
         {
             int farthest = UnloadDistance;
+            Vector2Int cell = default;
             Scene scene = default;
             foreach (var pair in _loaded)
             {
                 int distance = Distance(center, pair.Key);
                 if (distance <= farthest) continue;
                 farthest = distance;
+                cell = pair.Key;
                 scene = pair.Value;
             }
             // Le maillage du terrain est stocké dans la scène : sans cette option, il resterait en mémoire.
             if (farthest > UnloadDistance)
             {
                 WorldState.Capture(scene);
+                _leaving = cell;
                 _operation = SceneManager.UnloadSceneAsync(scene, UnloadSceneOptions.UnloadAllEmbeddedSceneObjects);
             }
         }
@@ -207,6 +211,7 @@ namespace Harmont.World
                 if (pair.Value != scene) continue;
                 Vector2Int cell = pair.Key;
                 _loaded.Remove(cell);
+                if (_leaving == cell) _leaving = null;
                 CellUnloaded?.Invoke(cell);
                 return;
             }

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Dialogue;
 using Harmont.Items;
@@ -33,6 +34,7 @@ namespace Harmont.Tests
         const string ItemPath = "Item_Bandage";
         const float Timeout = 30f;
         static readonly Vector2Int Home = new(3, 1);
+        static readonly Vector2Int Far = new(3, 6);
 
         readonly List<Vector2Int> _loads = new();
         string _folder;
@@ -71,7 +73,7 @@ namespace Harmont.Tests
         [Timeout(180000)]
         public IEnumerator SaveAtRadio_Quit_Load_GivesPlaceAndLootBack()
         {
-            yield return GoHome();
+            yield return GoTo(Home);
             PlayerHealth player = Player;
             var inventory = player.GetComponent<InventoryManager>();
             Assert.AreEqual(PickupResult.PickedUp, Find("Taken").GetComponent<WorldItem>().TryPickup(inventory));
@@ -127,11 +129,68 @@ namespace Harmont.Tests
             Assert.Less(Vector3.Distance(position, Player.transform.position), 0.1f);
         }
 
-        IEnumerator GoHome()
+        /// <summary>
+        /// Mort à 5 cellules du point de contrôle, déchargé depuis : la cellule revient avant le joueur, et les caisses
+        /// du point comme d'une cellule vue seulement après lui retrouvent leur contenu d'alors.
+        /// </summary>
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator Retry_CheckpointCellUnloaded_WaitsForItsGround()
         {
-            Vector3 center = WorldGrid.CenterOf(Home);
-            _streamer.Focus = Home;
-            yield return WaitUntil(() => _streamer.IsLoaded(Home));
+            yield return GoTo(Home);
+            yield return SettleCells();
+            PlayerHealth player = Player;
+            var inventory = player.GetComponent<InventoryManager>();
+            Vector3 position = player.transform.position;
+            var point = new GameObject("Checkpoint", typeof(BoxCollider), typeof(Checkpoint));
+            point.GetComponent<Collider>().enabled = false; // atteint à la main
+            point.transform.SetPositionAndRotation(position, player.transform.rotation);
+            Object.FindAnyObjectByType<CheckpointSystem>().Reach(point.GetComponent<Checkpoint>());
+
+            Assert.IsTrue(Find("Crate").GetComponent<LootContainer>().Inventory.Remove(_item));
+            Assert.IsTrue(inventory.TryAdd(_item, 1));
+            yield return GoTo(Far);
+            Assert.IsTrue(Find("Crate", Far).GetComponent<LootContainer>().Inventory.Remove(_item));
+            Assert.IsTrue(inventory.TryAdd(_item, 1));
+            yield return WaitUntil(() => !_streamer.IsLoaded(Home));
+
+            player.TakeDamage(new DamageInfo(10000f, DamageType.Physical));
+            yield return null;
+            var state = Object.FindAnyObjectByType<GameStateController>();
+            Assert.AreEqual(GameState.Dead, state.Current);
+            EventBus.Publish(new RetryRequested());
+            EventBus.Publish(new RetryRequested()); // double clic
+            Assert.AreEqual(GameState.Dead, state.Current, "Reprise sans sol.");
+            yield return WaitUntil(() => state.Current == GameState.Playing);
+            Assert.IsTrue(_streamer.IsLoaded(Home));
+            for (float t = 0f; t < 0.5f; t += Time.deltaTime) yield return null;
+
+            Assert.Less(Vector3.Distance(position, player.transform.position), 0.1f, "Position.");
+            Assert.IsTrue(player.GetComponent<PlayerMotor>().IsGrounded, "Pas de sol.");
+            Assert.IsNull(_streamer.Focus);
+            Assert.AreEqual(0, inventory.Stacks.Count, "Butin gardé.");
+            Assert.IsFalse(Find("Crate").GetComponent<LootContainer>().IsEmpty, "Butin perdu.");
+            yield return GoTo(Far);
+            Assert.IsFalse(Find("Crate", Far).GetComponent<LootContainer>().IsEmpty, "Butin perdu au loin.");
+        }
+
+        /// <summary>Attend une seconde sans nouvelle cellule.</summary>
+        IEnumerator SettleCells()
+        {
+            int count = -1;
+            float quiet = Time.realtimeSinceStartup;
+            yield return WaitUntil(() =>
+            {
+                if (count != _loads.Count) (count, quiet) = (_loads.Count, Time.realtimeSinceStartup);
+                return Time.realtimeSinceStartup - quiet > 1f;
+            });
+        }
+
+        IEnumerator GoTo(Vector2Int cell)
+        {
+            Vector3 center = WorldGrid.CenterOf(cell);
+            _streamer.Focus = cell;
+            yield return WaitUntil(() => _streamer.IsLoaded(cell));
             Assert.IsTrue(Physics.Raycast(center + Vector3.up * 200f, Vector3.down, out RaycastHit ground, 400f));
             Move(ground.point + Vector3.up * 0.1f);
             _streamer.Focus = null;
@@ -222,9 +281,10 @@ namespace Harmont.Tests
                 };
                 return;
             }
-            if (scene.name != WorldGrid.SceneNameOf(Home)) return;
+            Vector2Int cell = scene.name == WorldGrid.SceneNameOf(Far) ? Far : Home;
+            if (scene.name != WorldGrid.SceneNameOf(cell)) return;
 
-            Vector3 center = WorldGrid.CenterOf(Home);
+            Vector3 center = WorldGrid.CenterOf(cell);
             var radio = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(RadioPath), center + new Vector3(3f, 20f, 0f),
                 Quaternion.identity);
             SceneManager.MoveGameObjectToScene(radio, scene);
@@ -244,7 +304,7 @@ namespace Harmont.Tests
             var go = new GameObject(name);
             go.SetActive(false);
             SceneManager.MoveGameObjectToScene(go, scene);
-            go.transform.position = WorldGrid.CenterOf(Home) + Vector3.up * 20f;
+            go.transform.position = WorldGrid.CenterOf(scene.name == WorldGrid.SceneNameOf(Far) ? Far : Home) + Vector3.up * 20f;
             go.AddComponent<CellStateTag>();
             var so = new SerializedObject(go.GetComponent<UniqueId>());
             so.FindProperty("id").stringValue = name;
@@ -253,7 +313,7 @@ namespace Harmont.Tests
             go.SetActive(true);
         }
 
-        static GameObject Find(string name) => SceneManager.GetSceneByName(WorldGrid.SceneNameOf(Home))
+        static GameObject Find(string name, Vector2Int? cell = null) => SceneManager.GetSceneByName(WorldGrid.SceneNameOf(cell ?? Home))
             .GetRootGameObjects().FirstOrDefault(go => go.name == name);
     }
 }

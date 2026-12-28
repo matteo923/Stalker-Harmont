@@ -3,6 +3,7 @@ using Harmont.Core;
 using Harmont.Player;
 using Harmont.Save;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Harmont.World
 {
@@ -10,11 +11,55 @@ namespace Harmont.World
     /// Lien entre la sauvegarde et le <see cref="CellStreamer"/>, à poser à côté de lui. À l'écriture, note la cellule du
     /// joueur ; au chargement, la fait venir en premier et ne pose le joueur qu'une fois son sol en place.
     /// L'état des cellules passe par le <see cref="WorldState"/>, relu avant la scène.
+    /// Sert aussi au <see cref="CheckpointSystem"/> : il lui signale les cellules qui arrivent et fait revenir celle du
+    /// point de contrôle avant une reprise.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(CellStreamer))]
     public sealed class WorldSaveBridge : MonoBehaviour
     {
+        CellStreamer _streamer;
+        CheckpointSystem _checkpoints;
+
+        void Awake()
+        {
+            _streamer = GetComponent<CellStreamer>();
+            _streamer.CellLoaded += OnCellLoaded;
+        }
+
+        void OnDestroy()
+        {
+            if (_streamer != null) _streamer.CellLoaded -= OnCellLoaded;
+        }
+
+        void OnCellLoaded(Vector2Int cell)
+        {
+            if (_checkpoints == null) _checkpoints = FindAnyObjectByType<CheckpointSystem>();
+            if (_checkpoints != null) _checkpoints.Include(SceneManager.GetSceneByName(WorldGrid.SceneNameOf(cell)));
+        }
+
+        /// <summary>Vrai si le sol de cette position doit encore être chargé.</summary>
+        internal bool IsMissing(Vector3 position) =>
+            _streamer.isActiveAndEnabled && _streamer.IsPending(WorldGrid.CellAt(position));
+
+        /// <summary>
+        /// Fait venir cette cellule avant les autres et l'attend. Elle reste au centre du chargement jusqu'à
+        /// <see cref="FollowPlayer"/>, à appeler une fois le joueur posé.
+        /// </summary>
+        internal IEnumerator Bring(Vector2Int cell)
+        {
+            _streamer.Focus = cell;
+            return Wait();
+
+            IEnumerator Wait()
+            {
+                while (this != null && _streamer.isActiveAndEnabled && _streamer.IsPending(cell)) yield return null;
+            }
+        }
+
+        /// <summary>Le chargement suit de nouveau le joueur.</summary>
+        internal void FollowPlayer() => _streamer.Focus = null;
+
         /// <summary>Note la cellule du joueur, d'après sa position déjà relevée.</summary>
         internal void Write(SaveData data)
         {
@@ -28,9 +73,8 @@ namespace Harmont.World
         /// </summary>
         internal IEnumerator Arrive(SaveData data, PlayerHealth player)
         {
-            var streamer = GetComponent<CellStreamer>();
             Vector2Int cell = data.openWorld ? data.cell : WorldGrid.CellAt(data.position);
-            streamer.Focus = cell;
+            IEnumerator arrival = Bring(cell);
             // Éteint, il ne tombe pas et ne déclenche aucune zone du point de départ de la scène.
             var controller = player.GetComponent<CharacterController>();
             bool wasEnabled = controller != null && controller.enabled;
@@ -39,12 +83,12 @@ namespace Harmont.World
 
             IEnumerator Finish()
             {
-                while (streamer != null && streamer.isActiveAndEnabled && streamer.IsPending(cell)) yield return null;
+                while (arrival.MoveNext()) yield return arrival.Current;
                 if (player == null) yield break;
 
                 SpawnPoint.Place(player.transform, data.position, data.rotation);
                 if (wasEnabled) controller.enabled = true;
-                if (streamer != null) streamer.Focus = null;
+                if (this != null) FollowPlayer();
 
                 // Son Start a enregistré le point de départ de la scène : une reprise y ramènerait le joueur.
                 var checkpoints = FindAnyObjectByType<CheckpointSystem>();

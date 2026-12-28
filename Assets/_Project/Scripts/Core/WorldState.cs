@@ -74,7 +74,8 @@ namespace Harmont.Core
             SceneRecord record = RecordOf(scene);
             record.objects.Clear();
             foreach (UniqueId identity in Identities(scene))
-                if (!record.objects.TryAdd(identity.Id, CaptureObject(identity)))
+                if (identity.TryGetComponent(out WorldItem item) && item.IsTaken) continue; // éteint, mais ramassé
+                else if (!record.objects.TryAdd(identity.Id, CaptureObject(identity)))
                     Debug.LogError($"[WorldState] Identifiant « {identity.Id} » en double dans {scene.name}.", identity);
 
             record.taken.Clear();
@@ -89,10 +90,16 @@ namespace Harmont.Core
         public static void Restore(Scene scene)
         {
             if (!Scenes.TryGetValue(scene.path, out SceneRecord record)) return;
+            var checkpoints = record.taken.Count > 0 ? Object.FindAnyObjectByType<CheckpointSystem>() : null;
             foreach (UniqueId identity in Identities(scene))
             {
                 if (record.taken.Contains(identity.Id))
                 {
+                    if (checkpoints != null && identity.TryGetComponent(out WorldItem item) && checkpoints.Remembers(item))
+                    {
+                        item.Withdraw(); // ramassé depuis le point de contrôle : une reprise le rendra
+                        continue;
+                    }
                     identity.gameObject.SetActive(false); // la destruction attend la fin de l'image
                     Object.Destroy(identity.gameObject);
                 }
@@ -127,6 +134,19 @@ namespace Harmont.Core
                 if (shopStock != null && identity.TryGetComponent(out ShopManager shop)) shop.RestoreStock(shopStock);
                 return;
             }
+        }
+
+        /// <summary>
+        /// Oublie le ramassage d'un objet au sol dont la cellule a été déchargée depuis et, si elle est revenue, remet
+        /// l'objet à sa place. Pour le <see cref="CheckpointSystem"/>.
+        /// </summary>
+        internal static void PutBack(string scenePath, string id)
+        {
+            if (Scenes.TryGetValue(scenePath, out SceneRecord record)) record.taken.Remove(id);
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            if (!scene.isLoaded) return;
+            foreach (UniqueId identity in Identities(scene))
+                if (identity.Id == id && identity.TryGetComponent(out WorldItem item)) item.PutBack();
         }
 
         static ObjectRecord CaptureObject(UniqueId identity)

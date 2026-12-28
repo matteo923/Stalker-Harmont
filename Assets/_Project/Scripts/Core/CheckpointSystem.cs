@@ -20,7 +20,8 @@ namespace Harmont.Core
     /// en Playing.
     /// La scène n'est pas rechargée : le contenu des LootContainer, les artefacts pris et le stock des boutiques sont
     /// gardés par référence d'objet, UniqueId ou non, et non dans la partie « monde » de la sauvegarde. Portes et morts
-    /// ne sont pas annulées par une reprise.
+    /// ne sont pas annulées par une reprise. Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
+    /// retrouve sa place ; un objet jeté depuis disparaît, puisque l'inventaire rendu le contient ou qu'il est à sa place.
     /// Dans le monde ouvert, un objet dont la cellule a été déchargée est retrouvé par son UniqueId
     /// (<see cref="WorldState.RestoreLoot"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
     /// revenue (<see cref="WorldSaveBridge"/>).
@@ -37,6 +38,8 @@ namespace Harmont.Core
         readonly Dictionary<LootContainer, InventorySnapshot> _containers = new();
         readonly Dictionary<ArtifactSpawner, bool[]> _artifactsTaken = new();
         readonly Dictionary<ShopManager, int[]> _shopStocks = new();
+        /// <summary>Objets au sol présents au point de contrôle, hors artefacts d'un ArtifactSpawner.</summary>
+        readonly HashSet<WorldItem> _ground = new();
         /// <summary>Scène et UniqueId des objets ci-dessus qui en ont un.</summary>
         readonly Dictionary<Component, (string scene, string id)> _addresses = new();
         readonly HashSet<(string scene, string id, Type type)> _known = new();
@@ -102,6 +105,9 @@ namespace Harmont.Core
 
         void ClearLoot()
         {
+            foreach (WorldItem item in FindObjectsByType<WorldItem>(FindObjectsInactive.Include))
+                if (item.IsTaken) Destroy(item.gameObject); // ramassé pour de bon
+            _ground.Clear();
             _containers.Clear();
             _artifactsTaken.Clear();
             _shopStocks.Clear();
@@ -160,6 +166,12 @@ namespace Harmont.Core
                 if (pair.Key != null) pair.Key.RestoreStock(pair.Value);
                 else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.RestoreLoot(at.scene, at.id, shopStock: pair.Value);
 
+            foreach (WorldItem item in FindObjectsByType<WorldItem>(FindObjectsInactive.Include))
+                if (item.IsDropped && !Remembers(item)) Destroy(item.gameObject);
+            foreach (WorldItem item in _ground)
+                if (item != null) item.PutBack();
+                else if (_addresses.TryGetValue(item, out var at)) WorldState.PutBack(at.scene, at.id);
+
             if (gameState != null) gameState.Revive();
             Restored?.Invoke();
         }
@@ -177,7 +189,25 @@ namespace Harmont.Core
                 if (Locate(spawner)) _artifactsTaken[spawner] = spawner.CaptureTaken();
             foreach (var shop in FindObjectsByType<ShopManager>(FindObjectsInactive.Include))
                 if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
+            foreach (var item in FindObjectsByType<WorldItem>(FindObjectsInactive.Include)) RememberGround(item);
             HasSave = true;
+        }
+
+        /// <summary>L'ArtifactSpawner rend lui-même ce qu'il a posé.</summary>
+        void RememberGround(WorldItem item)
+        {
+            if (!item.IsTaken && item.GetComponentInParent<ArtifactSpawner>(true) == null && Locate(item)) _ground.Add(item);
+        }
+
+        /// <summary>
+        /// Vrai si cet objet était au sol au point de contrôle, même si sa cellule a été rechargée depuis : une reprise
+        /// doit le rendre.
+        /// </summary>
+        internal bool Remembers(WorldItem item)
+        {
+            if (!HasSave) return false;
+            return _ground.Contains(item) || item.TryGetComponent(out UniqueId identity)
+                && _known.Contains((item.gameObject.scene.path, identity.Id, typeof(WorldItem)));
         }
 
         /// <summary>
@@ -195,6 +225,7 @@ namespace Harmont.Core
                     if (Locate(spawner)) _artifactsTaken[spawner] = spawner.CaptureState().taken; // tirage pas encore fait
                 foreach (var shop in root.GetComponentsInChildren<ShopManager>(true))
                     if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
+                foreach (var item in root.GetComponentsInChildren<WorldItem>(true)) RememberGround(item);
             }
         }
 

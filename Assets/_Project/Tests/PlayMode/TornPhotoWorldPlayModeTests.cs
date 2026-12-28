@@ -148,7 +148,7 @@ namespace Harmont.Tests
             Assert.AreSame(half, _player.GetComponent<PlayerInteractor>().Current, $"{name} non visé.");
             yield return Press(Key.F);
             yield return new WaitForSeconds(0.2f);
-            Assert.IsTrue(half == null, $"{name} non ramassé.");
+            Assert.IsTrue(half == null || half.IsTaken, $"{name} non ramassé.");
         }
 
         IEnumerator Aim(Component aimed)

@@ -142,14 +142,13 @@ namespace Harmont.Tests
             PlayerHealth player = Player;
             var inventory = player.GetComponent<InventoryManager>();
             Vector3 position = player.transform.position;
-            var point = new GameObject("Checkpoint", typeof(BoxCollider), typeof(Checkpoint));
-            point.GetComponent<Collider>().enabled = false; // atteint à la main
-            point.transform.SetPositionAndRotation(position, player.transform.rotation);
-            Object.FindAnyObjectByType<CheckpointSystem>().Reach(point.GetComponent<Checkpoint>());
+            Reach();
 
             Assert.IsTrue(Find("Crate").GetComponent<LootContainer>().Inventory.Remove(_item));
             Assert.IsTrue(inventory.TryAdd(_item, 1));
+            Assert.AreEqual(PickupResult.PickedUp, Find("Taken").GetComponent<WorldItem>().TryPickup(inventory));
             yield return GoTo(Far);
+            Assert.AreEqual(PickupResult.PickedUp, Find("Taken", Far).GetComponent<WorldItem>().TryPickup(inventory));
             Assert.IsTrue(Find("Crate", Far).GetComponent<LootContainer>().Inventory.Remove(_item));
             Assert.IsTrue(inventory.TryAdd(_item, 1));
             yield return WaitUntil(() => !_streamer.IsLoaded(Home));
@@ -170,8 +169,57 @@ namespace Harmont.Tests
             Assert.IsNull(_streamer.Focus);
             Assert.AreEqual(0, inventory.Stacks.Count, "Butin gardé.");
             Assert.IsFalse(Find("Crate").GetComponent<LootContainer>().IsEmpty, "Butin perdu.");
+            Assert.IsTrue(Find("Taken").activeInHierarchy, "Objet au sol perdu.");
             yield return GoTo(Far);
             Assert.IsFalse(Find("Crate", Far).GetComponent<LootContainer>().IsEmpty, "Butin perdu au loin.");
+            Assert.IsTrue(Find("Taken", Far).activeInHierarchy, "Objet au sol perdu au loin.");
+        }
+
+        /// <summary>
+        /// Sans changer de cellule : l'objet ramassé revient, celui jeté après le point disparaît ; au point suivant, le
+        /// ramassage devient définitif, dans la sauvegarde aussi.
+        /// </summary>
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator Retry_GroundItem_ComesBack_UntilNextCheckpoint()
+        {
+            yield return GoTo(Home);
+            yield return SettleCells();
+            var inventory = Player.GetComponent<InventoryManager>();
+            Reach();
+
+            var item = Find("Taken").GetComponent<WorldItem>();
+            Assert.AreEqual(PickupResult.PickedUp, item.TryPickup(inventory));
+            Assert.IsTrue(Manager().Save(0));
+            Assert.IsTrue(Manager().TryRead(0, out SaveData saved));
+            CollectionAssert.Contains(saved.world.First(s => s.path == item.gameObject.scene.path).taken, "Taken");
+            var ui = Object.FindAnyObjectByType<Harmont.UI.InventoryUI>(FindObjectsInactive.Include);
+            Assert.IsNotNull(ui, "InventoryUI absent.");
+            WorldItem dropped = ui.DropStack(inventory.Stacks[0]);
+            Assert.IsNotNull(dropped);
+            Object.FindAnyObjectByType<CheckpointSystem>().Restore();
+            yield return null;
+            Assert.IsTrue(item != null && item.gameObject.activeInHierarchy, "Objet au sol perdu.");
+            Assert.IsTrue(dropped == null, "Objet dupliqué.");
+            Assert.AreEqual(0, inventory.Stacks.Count);
+
+            Assert.AreEqual(PickupResult.PickedUp, item.TryPickup(inventory));
+            Reach();
+            yield return null;
+            Assert.IsTrue(item == null, "Objet gardé après le point suivant.");
+            Object.FindAnyObjectByType<CheckpointSystem>().Restore();
+            Assert.IsNull(Find("Taken"));
+            Assert.AreEqual(1, inventory.Stacks.Sum(stack => stack.Amount));
+        }
+
+        /// <summary>Atteint un point de contrôle posé sous le joueur.</summary>
+        static void Reach()
+        {
+            Transform player = Player.transform;
+            var point = new GameObject("Checkpoint", typeof(BoxCollider), typeof(Checkpoint));
+            point.GetComponent<Collider>().enabled = false; // atteint à la main
+            point.transform.SetPositionAndRotation(player.position, player.rotation);
+            Object.FindAnyObjectByType<CheckpointSystem>().Reach(point.GetComponent<Checkpoint>());
         }
 
         /// <summary>Attend une seconde sans nouvelle cellule.</summary>
@@ -195,7 +243,9 @@ namespace Harmont.Tests
             Move(ground.point + Vector3.up * 0.1f);
             _streamer.Focus = null;
             for (float t = 0f; t < 1f; t += Time.deltaTime) yield return null; // se pose
-            Assert.IsTrue(Player.GetComponent<PlayerMotor>().IsGrounded);
+            Assert.IsTrue(Player.GetComponent<PlayerMotor>().IsGrounded, $"{cell} : joueur à {Player.transform.position}, "
+                + $"sol {ground.point} ({ground.collider}), état {Object.FindAnyObjectByType<GameStateController>().Current}, "
+                + $"contrôleur {Player.GetComponent<CharacterController>().enabled}, vitesse {Player.GetComponent<PlayerMotor>().Velocity}.");
         }
 
         IEnumerator Load()

@@ -430,6 +430,7 @@ namespace Harmont.UI
             go.transform.localScale = new Vector3(width, dropSize, dropSize);
             if (dropMaterial != null) go.GetComponent<MeshRenderer>().sharedMaterial = dropMaterial;
             var worldItem = go.AddComponent<WorldItem>();
+            worldItem.IsDropped = true;
             worldItem.Setup(item, amount);
             return worldItem;
         }

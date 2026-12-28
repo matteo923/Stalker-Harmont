@@ -16,6 +16,8 @@ namespace Harmont.Items
     /// Objet posé au sol : « Ramasser &lt;nom&gt; ». Interact ajoute la quantité à l'InventoryManager de l'interacteur
     /// (tout ou rien) puis retire l'objet de la scène ; en cas de refus, le prompt affiche « Inventaire plein »
     /// ou « Trop lourd » pendant <see cref="refusalDuration"/> secondes.
+    /// Un objet que le <see cref="CheckpointSystem"/> devra rendre à une reprise n'est qu'éteint (<see cref="IsTaken"/>) :
+    /// il est détruit au point de contrôle suivant.
     /// </summary>
     public sealed class WorldItem : MonoBehaviour, IInteractable
     {
@@ -34,6 +36,12 @@ namespace Harmont.Items
 
         public ItemData Item => item;
         public int Amount => amount;
+
+        /// <summary>Ramassé, mais gardé éteint pour une reprise au point de contrôle : absent pour tout le jeu.</summary>
+        public bool IsTaken { get; private set; }
+
+        /// <summary>Jeté par le joueur : une reprise, qui le lui rend, le retire s'il l'a été après le point.</summary>
+        public bool IsDropped { get; internal set; }
 
         public string Prompt
         {
@@ -64,7 +72,9 @@ namespace Harmont.Items
             if (inventory.TryAdd(item, amount))
             {
                 _refusal = null;
-                Destroy(gameObject);
+                var checkpoints = FindAnyObjectByType<CheckpointSystem>();
+                if (checkpoints != null && checkpoints.Remembers(this)) Withdraw();
+                else Destroy(gameObject);
                 return PickupResult.PickedUp;
             }
 
@@ -72,6 +82,21 @@ namespace Harmont.Items
             _refusal = tooHeavy ? tooHeavyText : inventoryFullText;
             _refusalUntil = Time.time + refusalDuration;
             return tooHeavy ? PickupResult.TooHeavy : PickupResult.InventoryFull;
+        }
+
+        /// <summary>Éteint l'objet ramassé, jusqu'à <see cref="PutBack"/>.</summary>
+        internal void Withdraw()
+        {
+            IsTaken = true;
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Remet à sa place un objet ramassé ; sans effet sur les autres.</summary>
+        internal void PutBack()
+        {
+            if (!IsTaken) return;
+            IsTaken = false;
+            gameObject.SetActive(true);
         }
 
         static InventoryManager FindInventory(GameObject interactor)

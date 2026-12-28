@@ -15,8 +15,25 @@ Moyenne la plus basse des trois traversées : **435 images par seconde**, pour u
 | 3, rue → décharge | 707 s | 458 | 256 | 130 ms | 241 Mo | 20 | 26 ms |
 
 - **1 % bas** : moyenne du centième d'images le plus lent.
-- **À surveiller** : chaque traversée a au moins une image de 130 à 170 ms, un à-coup visible. Sa cause n'a pas été cherchée.
+- **Pire image** : un seul véritable à-coup, celui de la traversée 1, à l'arrivée de la décharge. Ceux des traversées 2 et 3 viennent du banc d'essai (voir « À-coups »).
 - **Mémoire** : mémoire physique occupée par le jeu, relevée à chaque image. Sa baisse d'une traversée à l'autre peut venir de Windows, qui reprend la mémoire inactive : elle ne prouve pas à elle seule l'absence de fuite. La mémoire réservée (octets privés) était d'environ 1,1 Go lors d'un relevé à part, en début de partie.
+
+## À-coups
+Cherchés après coup, en temps accéléré (× 12) dans le même build, avec le profileur sur l'arrivée de la décharge.
+
+**1. Arrivée de la décharge : 162 ms, une fois par partie.** Toute la cellule (7, 3) s'éveille sur une seule image, quand le joueur est vers X 1250, à 500 m. L'à-coup ne revient pas quand elle se recharge : ce sont surtout des coûts de première utilisation (code compilé à la volée par Mono, premiers chargements). Répartition au profileur, sur une image de 175 ms en build de développement :
+
+| Part | Durée | Origine |
+|---|---|---|
+| Première image `OnGUI` | 59 ms | un script de la décharge a un `OnGUI` (`AngelHairAnomaly`, `LevelExit`) : Unity prépare toute son ancienne interface, même sans rien à dessiner |
+| Éveil des objets | 48 ms | décalcomanies (14), `RadioSignal` et ses sons provisoires (12), `WitchJellyAnomaly` (7), `GravityAnomaly` (6) |
+| Premiers `Start` | 44 ms | `ArtifactSpawner` (29), `AngelHairAnomaly` (12) |
+
+Vérifié : avec un `OnGUI` vide préchauffé au démarrage, l'à-coup passe de 162 à 101 ms. Pas encore corrigé dans le jeu.
+
+**2. Début des traversées 2 et 3 : défaut de la mesure.** Le banc triait les durées du rapport précédent pendant la première image de la traversée suivante. Corrigé dans `WorldCrossing` : la traversée 3 n'a plus d'image au-dessus de 19 ms. Les moyennes et le 1 % bas du tableau n'en sont pas changés de façon notable (une image sur 300 000).
+
+**3. Départ de la décharge, au retour : 34 à 40 ms**, une image, vers X 1000. Cause non cherchée.
 
 ## Conditions
 - 28 décembre 2026, build Windows normal (pas de développement) de `Test_World`, éditeur Unity fermé.
@@ -33,3 +50,5 @@ Moyenne la plus basse des trois traversées : **435 images par seconde**, pour u
 ```
 Builds\Harmont_S17B_Test_World\Harmont.exe -worldbench 3 -benchout bench.txt -quality High -screen-width 1920 -screen-height 1080 -screen-fullscreen 0
 ```
+
+Ajouter `-benchspeed 12` pour chercher un à-coup en trois minutes (les moyennes ne valent alors plus rien) ; chaque image de plus de 30 ms est notée avec sa position et la dernière cellule arrivée ou partie.

@@ -19,10 +19,13 @@ namespace Harmont.Diagnostics
     /// </summary>
     public sealed class WorldCrossing : MonoBehaviour
     {
-        const string BenchArgument = "-worldbench", OutputArgument = "-benchout";
+        const string BenchArgument = "-worldbench", OutputArgument = "-benchout", SpeedArgument = "-benchspeed";
+        /// <summary>Durée (s) au-delà de laquelle une image est notée une par une dans le rapport.</summary>
+        const float SlowFrame = 0.03f;
         const float StuckTime = 5f, StuckDistance = 1f;
         const float LookAhead = 8f;
         const float SettleSeconds = 5f;
+        const int ReportFrames = 10;
 
         [Tooltip("Extrémités de la course (X) et axe de la route (Z), en mètres monde.")]
         [SerializeField] float westX, eastX, roadZ;
@@ -35,6 +38,12 @@ namespace Harmont.Diagnostics
         bool _recording;
         float _peakMemory, _worstLoad;
         int _loads;
+        readonly List<string> _slow = new();
+        /// <summary>Dernier mouvement de cellule et son image, pour situer une image lente.</summary>
+        string _lastMove = "aucun";
+        int _lastMoveFrame, _collections;
+        float _recordStart;
+        Transform _player;
 
         /// <summary>Raison de l'échec de la dernière traversée ; null si elle est allée au bout.</summary>
         public string Failure { get; private set; }
@@ -51,7 +60,15 @@ namespace Harmont.Diagnostics
         void Update()
         {
             if (!_recording) return;
-            _frames.Add(Time.unscaledDeltaTime);
+            float seconds = Time.unscaledDeltaTime;
+            _frames.Add(seconds);
+            int collections = GC.CollectionCount(0);
+            if (seconds > SlowFrame)
+                _slow.Add(string.Format(CultureInfo.InvariantCulture,
+                    "  image {0} à {1:0.0} s : {2:0} ms, x {3:0}, {4} GC, dernière cellule {5} il y a {6} images",
+                    _frames.Count, Time.realtimeSinceStartup - _recordStart, seconds * 1000f, _player.position.x,
+                    collections - _collections, _lastMove, Time.frameCount - _lastMoveFrame));
+            _collections = collections;
             _peakMemory = Mathf.Max(_peakMemory, _probe.MemoryMegabytes);
         }
 
@@ -104,11 +121,15 @@ namespace Harmont.Diagnostics
             _probe = gameObject.AddComponent<WorldPerfProbe>();
             _streamer = FindAnyObjectByType<CellStreamer>();
             _streamer.CellLoaded += OnCellLoaded;
+            _streamer.CellUnloaded += OnCellUnloaded;
+            _player = FindAnyObjectByType<PlayerHealth>().transform;
             string output = Argument(OutputArgument) ?? Path.Combine(Application.persistentDataPath, "world_bench.txt");
             Write(output, $"{SystemInfo.processorType} ; {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) ; "
                 + $"{SystemInfo.systemMemorySize} Mo ; {Screen.width}x{Screen.height} ; vSync {QualitySettings.vSyncCount} ; "
                 + $"dev {Debug.isDebugBuild}");
             yield return new WaitForSecondsRealtime(SettleSeconds); // premières cellules, avant de mesurer
+            if (float.TryParse(Argument(SpeedArgument), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed))
+                Time.timeScale = speed; // pour chercher un à-coup, pas pour mesurer
 
             bool ok = true;
             for (int i = 0; ok && i < crossings; i++)
@@ -116,12 +137,17 @@ namespace Harmont.Diagnostics
                 _frames.Clear();
                 _peakMemory = _worstLoad = 0f;
                 _loads = 0;
-                float start = Time.realtimeSinceStartup;
+                _slow.Clear();
+                _collections = GC.CollectionCount(0);
+                float start = _recordStart = Time.realtimeSinceStartup;
                 _recording = true;
                 yield return Cross(i % 2 == 0);
                 _recording = false;
                 ok = Failure == null;
                 Write(output, Report(i + 1, Time.realtimeSinceStartup - start));
+                foreach (string slow in _slow) Write(output, slow);
+                // Le tri des durées et l'écriture ralentissent l'image en cours : elle ne doit pas compter dans la suivante.
+                for (int frame = 0; frame < ReportFrames; frame++) yield return null;
             }
             Application.Quit(ok ? 0 : 1);
         }
@@ -143,15 +169,20 @@ namespace Harmont.Diagnostics
                 worst * 1000f, _peakMemory, _loads, _worstLoad * 1000f);
         }
 
-        void OnCellLoaded(Vector2Int _)
+        void OnCellLoaded(Vector2Int cell)
         {
             _loads++;
+            (_lastMove, _lastMoveFrame) = ($"+{cell}", Time.frameCount);
             _worstLoad = Mathf.Max(_worstLoad, _streamer.LastLoadSeconds);
         }
 
+        void OnCellUnloaded(Vector2Int cell) => (_lastMove, _lastMoveFrame) = ($"-{cell}", Time.frameCount);
+
         void OnDestroy()
         {
-            if (_streamer != null) _streamer.CellLoaded -= OnCellLoaded;
+            if (_streamer == null) return;
+            _streamer.CellLoaded -= OnCellLoaded;
+            _streamer.CellUnloaded -= OnCellUnloaded;
         }
 
         static void Write(string path, string line)

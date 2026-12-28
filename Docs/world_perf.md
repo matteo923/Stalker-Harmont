@@ -2,7 +2,7 @@
 
 ## Verdict : GO
 
-Moyenne la plus basse des trois traversées : **435 images par seconde**, pour un seuil de 60. Le bloc de 8 × 8 cellules (4 km²) est gardé ; le repli sur 6 × 6 cellules (2,25 km²) n'est pas nécessaire.
+Moyenne la plus basse des trois traversées : **489 images par seconde**, pour un seuil de 60. Le bloc de 8 × 8 cellules (4 km²) est gardé ; le repli sur 6 × 6 cellules (2,25 km²) n'est pas nécessaire.
 
 **Portée du verdict :** il valide le chargement par cellules, le terrain, le brouillard et la distance de vue. Il ne valide pas un monde rempli : seules la rue Harmont (0, 3) et la décharge (7, 3) ont un décor, les 62 autres cellules n'ont que leur terrain. À remesurer quand le Camp du Carrefour, le marais et la voie ferrée seront construits.
 
@@ -10,12 +10,14 @@ Moyenne la plus basse des trois traversées : **435 images par seconde**, pour u
 
 | Traversée | Durée | Images/s, moyenne | Images/s, 1 % bas | Pire image | Mémoire maximale | Chargements | Chargement le plus long |
 |---|---|---|---|---|---|---|---|
-| 1, rue → décharge | 704 s | 447 | 191 | 169 ms | 578 Mo | 25 | 79 ms |
-| 2, décharge → rue | 706 s | 435 | 257 | 155 ms | 299 Mo | 20 | 10 ms |
-| 3, rue → décharge | 707 s | 458 | 256 | 130 ms | 241 Mo | 20 | 26 ms |
+| 1, rue → décharge | 704 s | 491 | 246 | 34 ms | 594 Mo | 25 | 41 ms |
+| 2, décharge → rue | 707 s | 489 | 302 | 13 ms | 253 Mo | 20 | 9 ms |
+| 3, rue → décharge | 707 s | 494 | 301 | 15 ms | 251 Mo | 20 | 18 ms |
+
+Mesure refaite après la correction de l'à-coup de la décharge. Avant elle, dans le même ordre : moyennes 447, 435 et 458 ; 1 % bas 191, 257 et 256 ; pires images 169, 155 et 130 ms ; mémoire 578, 299 et 241 Mo. Le gain sur les pires images vient des corrections décrites plus bas. Celui de la moyenne (environ 10 %) n'est pas expliqué : la charge de fond de la machine n'avait pas été relevée la première fois.
 
 - **1 % bas** : moyenne du centième d'images le plus lent.
-- **Pire image** : un seul véritable à-coup, celui de la traversée 1, à l'arrivée de la décharge. Ceux des traversées 2 et 3 viennent du banc d'essai (voir « À-coups »).
+- **Pire image** : deux images seulement dépassent 30 ms sur les trois traversées, toutes deux dans la première : 31 ms à l'arrivée de la décharge, et 34 ms vers X 1693, loin de tout chargement de cellule (cause non cherchée).
 - **Mémoire** : mémoire physique occupée par le jeu, relevée à chaque image. Sa baisse d'une traversée à l'autre peut venir de Windows, qui reprend la mémoire inactive : elle ne prouve pas à elle seule l'absence de fuite. La mémoire réservée (octets privés) était d'environ 1,1 Go lors d'un relevé à part, en début de partie.
 
 ## À-coups
@@ -37,14 +39,14 @@ Cherchés après coup, en temps accéléré (× 12) dans le même build, avec le
 | `FirstUseWarmup` : au démarrage, par tranches d'environ 2 ms, compile le code du jeu et prépare `OnGUI` et les sons provisoires | 56 ms |
 | `ArtifactSpawner` pose une anomalie par image ; décalcomanies préparées au démarrage | 28 ms |
 
-Le préchauffage dure 3 à 4 s après le lancement. Le tableau des résultats, en haut, date d'avant cette correction : les trois traversées à vitesse réelle n'ont pas été refaites.
+Le préchauffage dure 3 à 4 s après le lancement. À vitesse réelle, l'arrivée de la décharge prend 31 ms.
 
-**2. Début des traversées 2 et 3 : défaut de la mesure.** Le banc triait les durées du rapport précédent pendant la première image de la traversée suivante. Corrigé dans `WorldCrossing` : la traversée 3 n'a plus d'image au-dessus de 19 ms. Les moyennes et le 1 % bas du tableau n'en sont pas changés de façon notable (une image sur 300 000).
+**2. Début des traversées 2 et 3 : défaut de la mesure.** Le banc triait les durées du rapport précédent pendant la première image de la traversée suivante. Corrigé dans `WorldCrossing` : la traversée 3 n'a plus d'image au-dessus de 19 ms. À vitesse réelle, les pires images des traversées 2 et 3 sont passées de 155 et 130 ms à 13 et 15 ms.
 
 **3. Départ de la décharge, au retour : 34 à 40 ms** avant la correction, une image, vers X 1000. Cause non cherchée. Après la correction, un contrôle de deux traversées accélérées n'a plus aucune image au-dessus de 30 ms (pires : 27,0 et 26,4 ms).
 
 ## Conditions
-- 28 décembre 2026, build Windows normal (pas de développement) de `Test_World`, éditeur Unity fermé.
+- 28 décembre 2026, build Windows normal (pas de développement) de `Test_World`, éditeur Unity fermé, processeur au repos avant le lancement.
 - AMD Ryzen 7 260, NVIDIA GeForce RTX 5050 Laptop, 16 Go, sur secteur, Direct3D 12.
 - Fenêtre de 1920 × 1080, préréglage High (rendu 3D à 0,66), sans synchronisation verticale.
 - Trois traversées complètes à la suite, dans une même partie : aller, retour, aller, de la cellule (0, 3) à la cellule (7, 3), environ 1,6 km chacune.

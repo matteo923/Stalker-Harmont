@@ -20,7 +20,8 @@ namespace Harmont.UI
     /// survolée ou sélectionnée : résumé, étapes franchies, étape en cours.
     /// Onglet Notes : notes lues (<see cref="NoteArchive"/>), les plus récentes d'abord, et texte de la note sélectionnée.
     /// Valider ou cliquer une note à enregistrement (<see cref="AudioLog"/>) le lit ou l'arrête ; la lecture continue PDA fermé.
-    /// Onglet Carte : cellules du monde déjà visitées et position du joueur, dessinées par <see cref="PDAMapUI"/>.
+    /// Onglet Carte : cellules du monde déjà visitées, position du joueur et repères, dessinés par <see cref="PDAMapUI"/> ;
+    /// valider ou cliquer une ligne affiche ou masque une couche, la dernière pose ou enlève le repère du joueur.
     /// Onglet Bilan : bilan des actes finis (<see cref="ActRecap"/>), découvertes et choix ; masqué tant qu'aucun acte n'est fini.
     /// Gauche et droite, ou un clic, changent d'onglet : sélectionner le bouton d'un onglet l'ouvre.
     /// Relit <see cref="QuestManager"/> à l'ouverture et à chaque changement de quête tant qu'il est ouvert.
@@ -64,6 +65,14 @@ namespace Harmont.UI
         [SerializeField] string noNoteText = "Aucune note archivée.";
         [SerializeField] string visitedHeader = "ZONES VISITÉES ({0})";
         [SerializeField] string noPositionText = "Position inconnue";
+        [SerializeField] string layersHeader = "COUCHES";
+        [Tooltip("{0} = nom de la couche.")]
+        [SerializeField] string shownLayerText = "[x] {0}";
+        [SerializeField] string hiddenLayerText = "[  ] {0}";
+        [SerializeField] string placeMarkerText = "Poser mon repère ici";
+        [SerializeField] string removeMarkerText = "Enlever mon repère";
+        [Tooltip("Sans position connue, seul un clic peut placer le repère.")]
+        [SerializeField] string clickMarkerText = "Cliquer la carte : mon repère";
         [SerializeField] string recapsHeader = "ACTES TERMINÉS ({0})";
         [SerializeField] string noRecapText = "Aucun acte terminé.";
         [SerializeField] string discoveriesHeader = "DÉCOUVERTES";
@@ -100,6 +109,7 @@ namespace Harmont.UI
         readonly List<QuestData> _quests = new List<QuestData>(); // une par ligne, dans l'ordre affiché
         readonly List<NoteData> _notes = new List<NoteData>(); // une par ligne, dans l'ordre affiché
         readonly List<ActRecap> _recaps = new List<ActRecap>(); // un par ligne, dans l'ordre affiché
+        int _mapRow; // ligne sélectionnée de l'onglet Carte
         readonly List<Button> _rows = new List<Button>();
         readonly List<Texture2D> _textures = new List<Texture2D>();
         readonly StringBuilder _text = new StringBuilder();
@@ -130,6 +140,7 @@ namespace Harmont.UI
             if (gameState == null) gameState = FindAnyObjectByType<GameStateController>();
             Recorder = gameObject.AddComponent<AudioLogPlayer>();
             Recorder.Changed += OnRecorderChanged;
+            map.PlayerMarkerChanged += OnPlayerMarkerChanged;
             Wear(casingWear, 60, 900, false);
             Wear(screenWear, 14, 120, true);
             if (content != null) content.SetActive(false);
@@ -158,6 +169,7 @@ namespace Harmont.UI
         void OnDestroy()
         {
             foreach (Texture2D texture in _textures) Destroy(texture);
+            if (map != null) map.PlayerMarkerChanged -= OnPlayerMarkerChanged;
         }
 
         void OnJournalPressed()
@@ -179,6 +191,7 @@ namespace Harmont.UI
             SelectedQuest = null;
             SelectedNote = null;
             SelectedRecap = null;
+            _mapRow = 0;
             ShowTab(PDATab.Quests);
         }
 
@@ -229,7 +242,7 @@ namespace Harmont.UI
         {
             PDATab.Quests => _quests.IndexOf(SelectedQuest),
             PDATab.Notes => _notes.IndexOf(SelectedNote),
-            PDATab.Map => -1,
+            PDATab.Map => _mapRow,
             _ => _recaps.IndexOf(SelectedRecap),
         };
 
@@ -287,7 +300,6 @@ namespace Harmont.UI
                 {
                     PDATab.Quests => noQuestText,
                     PDATab.Notes => noNoteText,
-                    PDATab.Map => string.Empty, // la carte prend la place de la fiche
                     _ => noRecapText,
                 };
                 SelectRow(-1);
@@ -322,11 +334,42 @@ namespace Harmont.UI
             }
         }
 
-        /// <summary>Aucune ligne à sélectionner : l'onglet garde la sélection.</summary>
+        /// <summary>Une ligne par couche, puis celle du repère du joueur.</summary>
         void FillMap()
         {
             CreateHeader(visitedHeader, VisitedCells.Count);
             if (!map.HasPosition) CreateLabel(CreateLine("NoPosition"), noPositionText, dimColor, FontStyle.Italic);
+            CreateLabel(CreateLine("Header"), layersHeader, dimColor, FontStyle.Bold);
+            foreach (MapLayer layer in map.Layers)
+            {
+                Button row = CreateRow(layer.name, string.Empty, layer.Color);
+                PaintLayer(row, layer);
+                row.onClick.AddListener(() =>
+                {
+                    layer.IsShown = !layer.IsShown;
+                    PaintLayer(row, layer);
+                });
+                _rows.Add(row);
+            }
+            Button markerRow = CreateRow("PlayerMarker", string.Empty, textColor);
+            markerRow.onClick.AddListener(() => map.TogglePlayerMarker());
+            _rows.Add(markerRow);
+            PaintMarkerRow();
+        }
+
+        void PaintLayer(Button row, MapLayer layer)
+        {
+            var label = row.GetComponentInChildren<Text>();
+            label.text = string.Format(layer.IsShown ? shownLayerText : hiddenLayerText, layer.Label);
+            label.color = layer.IsShown ? layer.Color : dimColor;
+        }
+
+        void PaintMarkerRow() => _rows[^1].GetComponentInChildren<Text>().text =
+            MapMarker.PlayerPosition.HasValue ? removeMarkerText : map.HasPosition ? placeMarkerText : clickMarkerText;
+
+        void OnPlayerMarkerChanged()
+        {
+            if (IsOpen && CurrentTab == PDATab.Map) PaintMarkerRow();
         }
 
         void FillRecaps()
@@ -368,6 +411,11 @@ namespace Harmont.UI
             {
                 SelectedNote = _notes[index];
                 detailsLabel.text = Describe(SelectedNote);
+            }
+            else if (CurrentTab == PDATab.Map)
+            {
+                _mapRow = index;
+                detailsLabel.text = string.Empty; // la carte prend la place de la fiche
             }
             else
             {

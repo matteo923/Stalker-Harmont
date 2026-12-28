@@ -640,6 +640,7 @@ namespace Harmont.Editor
 
             RawImage cells = CreatePdaWear("Cells", content.transform);
             cells.color = Color.white;
+            cells.raycastTarget = true; // un clic y place le repère du joueur
             var cellsRect = (RectTransform)cells.transform;
             cellsRect.anchorMin = cellsRect.anchorMax = cellsRect.pivot = new Vector2(0.5f, 0f);
             cellsRect.sizeDelta = new Vector2(PdaMapSize, PdaMapSize);
@@ -664,6 +665,10 @@ namespace Harmont.Editor
             so.FindProperty("content").objectReferenceValue = content;
             so.FindProperty("cells").objectReferenceValue = cells;
             so.FindProperty("marker").objectReferenceValue = marker;
+            MapLayer[] saved = MapLayersBuilder.Save();
+            SerializedProperty layers = so.FindProperty("layers");
+            layers.arraySize = saved.Length;
+            for (int i = 0; i < saved.Length; i++) layers.GetArrayElementAtIndex(i).objectReferenceValue = saved[i];
             so.ApplyModifiedPropertiesWithoutUndo();
             return map;
         }

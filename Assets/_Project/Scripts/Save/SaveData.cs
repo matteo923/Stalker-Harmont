@@ -48,6 +48,9 @@ namespace Harmont.Save
         public SavedMoral moral = new();
         /// <summary>Cellules du monde ouvert où le joueur est entré (VisitedCells) ; vide dans un fichier plus ancien que ce champ.</summary>
         public Vector2Int[] visited = Array.Empty<Vector2Int>();
+        /// <summary>Repère placé par le joueur sur la carte (MapMarker), si <see cref="hasMapMarker"/> ; absent d'un fichier plus ancien.</summary>
+        public Vector3 mapMarker;
+        public bool hasMapMarker;
         /// <summary>État de chaque scène visitée, donc de chaque cellule du monde ouvert.</summary>
         public SavedScene[] world = Array.Empty<SavedScene>();
 

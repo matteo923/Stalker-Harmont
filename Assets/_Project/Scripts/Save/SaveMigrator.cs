@@ -114,6 +114,7 @@ namespace Harmont.Save
             Repair(ref data.notes);
             Repair(ref data.flags);
             Repair(ref data.visited);
+            if (!IsFinite(data.mapMarker)) (data.mapMarker, data.hasMapMarker) = (Vector3.zero, false);
             data.quests = ValidQuests(data.quests);
 
             data.moral ??= new SavedMoral();

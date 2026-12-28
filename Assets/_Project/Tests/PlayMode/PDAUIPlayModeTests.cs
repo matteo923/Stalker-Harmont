@@ -42,6 +42,8 @@ namespace Harmont.Tests
             QuestManager.Clear();
             NoteArchive.Clear();
             VisitedCells.Clear();
+            MapMarker.Clear();
+            MapLayer.ShowAll();
             DialogueFlags.Clear();
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _gamepad = InputSystem.AddDevice<Gamepad>();
@@ -70,6 +72,8 @@ namespace Harmont.Tests
             QuestManager.Clear();
             NoteArchive.Clear();
             VisitedCells.Clear();
+            MapMarker.Clear();
+            MapLayer.ShowAll();
             DialogueFlags.Clear();
             InputSystem.actions.FindActionMap("UI").Disable();
             InputSystem.actions.FindActionMap("Player").Enable();
@@ -377,6 +381,148 @@ namespace Harmont.Tests
             VisitedCells.Saveable.LoadFrom(SaveData.FromJson(data.ToJson()), null);
             yield return OpenMap();
             AssertMap(walked);
+        }
+
+        static MapLayer Layer(string id)
+        {
+            var layer = AssetDatabase.LoadAssetAtPath<MapLayer>($"Assets/_Project/ScriptableObjects/UI/MapLayer_{id}.asset");
+            Assert.IsNotNull(layer, $"Couche {id} absente (Tools/Harmont/Build HUD).");
+            return layer;
+        }
+
+        /// <summary>Positions en cellules des repères visibles de ce nom.</summary>
+        List<Vector2> Shown(string markerName)
+        {
+            var shown = new List<Vector2>();
+            foreach (RawImage image in _pda.GetComponentsInChildren<RawImage>())
+                if (image.name == markerName) shown.Add(image.rectTransform.anchorMin * WorldGrid.CellsPerSide);
+            return shown;
+        }
+
+        /// <summary>Quête de test : pose son repère quand elle démarre, l'enlève quand elle échoue.</summary>
+        [UnityTest]
+        public IEnumerator MapLayers_QuestPlacesMarker_PlayerHidesIt()
+        {
+            QuestData quest = Quest("a");
+            MapLayer layer = Layer("Quests");
+            MapMarker placed = null;
+            System.Action<QuestStarted> onStarted = _ => placed = MapMarker.Place(layer, WorldGrid.CenterOf(new Vector2Int(6, 3)));
+            System.Action<QuestFailed> onFailed = _ => placed.Remove();
+            EventBus.Subscribe(onStarted);
+            EventBus.Subscribe(onFailed);
+            try
+            {
+                Assert.IsTrue(QuestManager.TryStart(quest));
+                yield return OpenMap();
+                Assert.AreEqual(4, _pda.Rows.Count, "Trois couches et le repère du joueur.");
+                CollectionAssert.AreEqual(new[] { new Vector2(6.5f, 3.5f) }, Shown("LayerMarker"));
+                Text label = _pda.Rows[0].GetComponentInChildren<Text>();
+                StringAssert.Contains("Quêtes", label.text);
+                string shownText = label.text;
+
+                yield return Press(Key.Enter);
+                Assert.IsEmpty(Shown("LayerMarker"), "Couche masquée.");
+                Assert.AreNotEqual(shownText, label.text);
+                yield return Press(Key.J);
+                yield return OpenMap();
+                Assert.IsEmpty(Shown("LayerMarker"), "Le choix tient d'une ouverture à l'autre.");
+
+                yield return Press(Key.DownArrow);
+                yield return Press(Key.Enter);
+                Assert.IsFalse(Layer("Sites").IsShown);
+                Assert.IsEmpty(Shown("LayerMarker"), "Une autre couche ne change rien.");
+                yield return Press(Key.UpArrow);
+                yield return Press(GamepadButton.South);
+                Assert.AreEqual(1, Shown("LayerMarker").Count, "Couche affichée de nouveau.");
+
+                Assert.IsTrue(QuestManager.TryFail(quest));
+                yield return null;
+                Assert.IsEmpty(Shown("LayerMarker"), "Repère enlevé par la quête.");
+            }
+            finally
+            {
+                EventBus.Unsubscribe(onStarted);
+                EventBus.Unsubscribe(onFailed);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MapLayers_SiteAppearsOnlyOnceDiscovered()
+        {
+            var cell = new Vector2Int(3, 3);
+            MapMarker.Place(Layer("Sites"), WorldGrid.CenterOf(cell));
+            yield return OpenMap();
+            Assert.IsEmpty(Shown("LayerMarker"), "Site inconnu dévoilé.");
+            VisitedCells.Add(cell);
+            yield return null;
+            Assert.AreEqual(1, Shown("LayerMarker").Count);
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerMarker_ClickPlacesAndRemoves_AndSurvivesSave()
+        {
+            yield return OpenMap();
+            Assert.IsEmpty(Shown("PlayerMarker"));
+            yield return ClickMap(new Vector2(6.5f, 3.5f), PointerEventData.InputButton.Left);
+            AssertPlayerMarker(new Vector2(6.5f, 3.5f));
+            yield return ClickMap(new Vector2(20.5f, 10.5f), PointerEventData.InputButton.Left);
+            AssertPlayerMarker(new Vector2(20.5f, 10.5f));
+
+            var data = new SaveData { scene = "Assets/A.unity" };
+            MapMarker.Saveable.SaveTo(data);
+            yield return ClickMap(new Vector2(20.5f, 10.5f), PointerEventData.InputButton.Right);
+            Assert.IsEmpty(Shown("PlayerMarker"));
+            MapMarker.Saveable.LoadFrom(SaveData.FromJson(data.ToJson()), null);
+            yield return null;
+            AssertPlayerMarker(new Vector2(20.5f, 10.5f));
+
+            // Au clavier : la dernière ligne enlève le repère.
+            for (int i = 0; i < 3; i++) yield return Press(Key.DownArrow);
+            yield return Press(Key.Enter);
+            Assert.IsEmpty(Shown("PlayerMarker"));
+            yield return Press(Key.Enter);
+            Assert.IsEmpty(Shown("PlayerMarker"), "Hors du monde ouvert, pas de position où le poser.");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerMarker_RowPlacesItAtPlayer()
+        {
+            var player = new GameObject("Walker");
+            _created.Add(player);
+            player.transform.position = WorldGrid.CenterOf(new Vector2Int(20, 20));
+            var world = new GameObject("World");
+            _created.Add(world);
+            world.AddComponent<CellStreamer>().Target = player.transform;
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return OpenMap();
+            for (int i = 0; i < 3; i++) yield return Press(GamepadButton.DpadDown);
+            yield return Press(GamepadButton.South);
+            AssertPlayerMarker(new Vector2(20.5f, 20.5f));
+        }
+
+        void AssertPlayerMarker(Vector2 expected)
+        {
+            List<Vector2> shown = Shown("PlayerMarker");
+            Assert.AreEqual(1, shown.Count);
+            Assert.Less(Vector2.Distance(expected, shown[0]), 0.1f, $"Repère en {shown[0]}.");
+        }
+
+        /// <summary>Clic à cette position de la carte, en cellules, sur l'élément réellement sous le pointeur.</summary>
+        IEnumerator ClickMap(Vector2 cell, PointerEventData.InputButton button)
+        {
+            RawImage map = System.Array.Find(_pda.GetComponentsInChildren<RawImage>(), i => i.name == "Cells");
+            Vector2 local = Rect.NormalizedToPoint(map.rectTransform.rect, cell / WorldGrid.CellsPerSide);
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = button,
+                position = RectTransformUtility.WorldToScreenPoint(null, map.transform.TransformPoint(local)),
+            };
+            var hits = new List<RaycastResult>();
+            _pda.GetComponentInParent<GraphicRaycaster>().Raycast(pointer, hits);
+            Assert.IsNotEmpty(hits, "Rien sous le pointeur.");
+            pointer.pointerPressRaycast = pointer.pointerCurrentRaycast = hits[0];
+            ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler);
+            yield return null;
         }
 
         /// <summary>Ouvre le PDA et relève les deux onglets : lignes dans l'ordre et fiche de chacune.</summary>

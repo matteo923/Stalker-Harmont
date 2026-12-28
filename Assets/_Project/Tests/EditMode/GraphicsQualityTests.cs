@@ -58,6 +58,7 @@ namespace Harmont.Tests
         {
             Assert.AreEqual("Assets/_Project/Scenes/Harmont_Street.unity", BuildScript.SceneList[0]);
             CollectionAssert.Contains(BuildScript.SceneList, "Assets/_Project/Scenes/S1_IndustrialDump.unity");
+            CollectionAssert.Contains(BuildScript.SceneList, "Assets/_Project/Scenes/World/Cell_7_3.unity");
             CollectionAssert.DoesNotContain(BuildScript.SceneList, "Assets/_Project/Scenes/AnomalyField.unity");
         }
     }

@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Dialogue;
+using Harmont.Items;
 using Harmont.Quests;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 #if HARMONT_URP
 using Harmont.Core.Rendering;
@@ -18,8 +20,9 @@ namespace Harmont.Editor
     /// Construit Scenes/Harmont_Street.unity : rue de nuit de 60 m (axe +Z, de z = -30 à +30) au kit de sol
     /// (trottoirs, bordures, caniveaux, chaussée de 4 m), façades de deux niveaux au kit de murs (portes
     /// condamnées avec marche), façade du bar, mobilier, épave, lampadaires, flaques, brouillard volumétrique
-    /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord vers la zone de sortie
-    /// SceneExit (décharge, S1_IndustrialDump) ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
+    /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord fermé par une porte
+    /// (Gate_World, verrouillée tant que Q_Main_Act1 n'a pas commencé) qui donne sur la friche ; bâtie autour de l'origine, la rue
+    /// est posée dans le monde à la fin (WorldAttachBuilder.PlaceStreet), avec le CellStreamer ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
     /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre), porte du bar
     /// accessible depuis son point d'arrivée. Anya (Q09_TornPhoto) se tient sur la marche de la porte est ; on l'atteint du trottoir. Réexécutable.
     /// </summary>
@@ -29,7 +32,7 @@ namespace Harmont.Editor
         const string MenuPath = "Tools/Harmont/Build Harmont Street";
         const string SceneFolder = "Assets/_Project/Scenes";
         public const string SceneName = "Harmont_Street";
-        const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
+        internal const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
         /// <summary>Champ de test : plus relié à la rue, mais il y ramène et les tests le chargent par la liste de l'éditeur.</summary>
         const string FieldScenePath = SceneFolder + "/AnomalyField.unity";
         public const string ArrivalSpawnId = "Street_North";
@@ -86,7 +89,7 @@ namespace Harmont.Editor
         const float BarDoorRelief = 0.03f;  // dépasse du collider plein de la façade, pour être visée
         const float BarArrivalDistance = 1.2f;
 
-        // Impasse au nord : passage de 4 m (chaussée) jusqu'au fond z = 34, sortie dedans.
+        // Passage au nord : 4 m de large (chaussée), jusqu'à la porte du monde en z = 34.
         const float PassageHalfWidth = 2f;
         const float PassageEnd = 34f;
         const float PassageWallHeight = 4f;
@@ -94,8 +97,18 @@ namespace Harmont.Editor
         const float BackdropHeight = 7f;
         const float Thickness = 0.2f;
 
-        static readonly Vector3 ExitZoneCenter = new Vector3(0f, 0f, 32.5f);
-        static readonly Vector3 ExitZoneSize = new Vector3(4f, 2.5f, 3f);
+        /// <summary>Emprise au sol autour de l'origine : façades et fond aveugle, passage au nord.</summary>
+        internal static readonly Rect Footprint = Rect.MinMaxRect(-WallLine - BackdropOffset, -HalfLength, WallLine + BackdropOffset, PassageEnd + Thickness);
+
+        // Porte du monde, au fond du passage : ouverture au milieu du mur, battant plein, verrou du contrat.
+        public const string GateName = "Gate_World";
+        const string GateLockedPrompt = "Verrouillée : aucun contrat";
+        const float GateHalfWidth = 0.75f;
+        const float GateTop = 2.4f;
+        const float GateGap = 0.05f;
+        const float GateThickness = 0.06f;
+        const int GateSeed = 18;
+        static readonly Vector3 PassageGoal = new Vector3(0f, 0f, 32.5f);
         static readonly Vector3 ExitArrival = new Vector3(0.8f, RoadTop, 27.5f);
 
         static readonly Vector3 PlayerSpawn = new Vector3(0.8f, RoadTop, -27f);
@@ -207,7 +220,10 @@ namespace Harmont.Editor
             BuildLamps(environment, environmentLayer, lampPrefab);
             BuildProps(environment, environmentLayer);
             BuildPuddles(environment, environmentLayer);
-            BuildExit();
+            BuildArrival();
+            QuestData contract = MainQuestBuilder.SaveAct1();
+            if (contract == null) return; // erreur déjà signalée
+            BuildGate(contract);
             SceneExit barDoor = BuildBarDoor(bar);
 
             GameObject anya = BuildAnya();
@@ -222,7 +238,8 @@ namespace Harmont.Editor
             TestRoomBuilder.BuildPersistentRoot(player);
             TestRoomBuilder.BuildBoltPool();
 
-            TestRoomBuilder.AssignUniqueIds(scene);
+            TestRoomBuilder.AssignUniqueIds(scene); // avant la pose : les identifiants ne dépendent pas du monde
+            if (!WorldAttachBuilder.PlaceStreet(scene)) return;
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError($"[Harmont] Build Harmont Street : échec de l'enregistrement de {ScenePath}.");
@@ -386,9 +403,21 @@ namespace Harmont.Editor
                 Block(side < 0 ? "Passage_West" : "Passage_East", group, layer, concrete,
                     new Vector3(side * (PassageHalfWidth + Thickness * 0.5f), PassageWallHeight * 0.5f, midZ),
                     new Vector3(Thickness, PassageWallHeight, length));
-            Block("Passage_End", group, layer, concrete,
-                new Vector3(0f, PassageWallHeight * 0.5f, PassageEnd + Thickness * 0.5f),
-                new Vector3(PassageHalfWidth * 2f + Thickness * 2f, PassageWallHeight, Thickness));
+            // Fond du passage, ouvert au milieu pour la porte du monde.
+            const float gateZ = PassageEnd + Thickness * 0.5f;
+            const float cheek = PassageHalfWidth + Thickness - GateHalfWidth;
+            foreach (int s in new[] { -1, 1 })
+            {
+                Block(s < 0 ? "Passage_End_West" : "Passage_End_East", group, layer, concrete,
+                    new Vector3(s * (GateHalfWidth + cheek * 0.5f), PassageWallHeight * 0.5f, gateZ), new Vector3(cheek, PassageWallHeight, Thickness));
+                // Vide entre façades et fond aveugle : visible et accessible depuis la friche.
+                foreach (int end in new[] { -1, 1 })
+                    Block($"Backdrop_End_{s}_{end}", group, layer, concrete,
+                        new Vector3(s * (WallLine + BackdropOffset * 0.5f), BackdropHeight * 0.5f, end * HalfLength),
+                        new Vector3(BackdropOffset, BackdropHeight, Thickness));
+            }
+            Block("Passage_End_Top", group, layer, concrete, new Vector3(0f, (GateTop + PassageWallHeight) * 0.5f, gateZ),
+                new Vector3(GateHalfWidth * 2f, PassageWallHeight - GateTop, Thickness));
         }
 
         static void BuildLamps(Transform parent, int layer, GameObject lampPrefab)
@@ -471,29 +500,47 @@ namespace Harmont.Editor
             return material;
         }
 
-        /// <summary>Zone de sortie au fond du passage nord, vers l'entrée de la décharge, ouverte même sans contrat ; arrivée dans la rue, dos au passage.</summary>
-        static void BuildExit()
+        /// <summary>Arrivée du champ d'anomalies, dos au passage nord.</summary>
+        static void BuildArrival()
         {
-            var go = new GameObject("SceneExit_Dump") { layer = IgnoreRaycastLayer };
-            go.transform.position = ExitZoneCenter + Vector3.up * RoadTop;
-            var box = go.AddComponent<BoxCollider>();
-            box.isTrigger = true;
-            box.size = ExitZoneSize;
-            box.center = Vector3.up * (ExitZoneSize.y * 0.5f);
-
-            var arrival = new GameObject("Arrival");
-            arrival.transform.SetParent(go.transform, false);
+            var arrival = new GameObject("Arrival_North");
             arrival.transform.SetPositionAndRotation(ExitArrival, Quaternion.Euler(0f, 180f, 0f));
             var spawn = new SerializedObject(arrival.AddComponent<SpawnPoint>());
             spawn.FindProperty("id").stringValue = ArrivalSpawnId;
             spawn.ApplyModifiedPropertiesWithoutUndo();
+        }
 
-            var exit = go.AddComponent<SceneExit>();
-            var so = new SerializedObject(exit);
-            so.FindProperty("targetScene").stringValue = Sector1Builder.SceneName;
-            so.FindProperty("targetSpawnId").stringValue = Sector1Builder.EntranceSpawnId;
-            so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
-            so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
+        /// <summary>
+        /// Porte du monde au fond du passage : hors du décor, pour rester absente de la NavMesh cuite, qu'elle découpe elle-même.
+        /// Fermée tant que le contrat n'est pas pris.
+        /// </summary>
+        static void BuildGate(QuestData contract)
+        {
+            const float width = (GateHalfWidth - GateGap) * 2f;
+            const float height = GateTop - RoadTop - GateGap * 2f;
+            var root = new GameObject(GateName);
+            root.transform.position = new Vector3(-GateHalfWidth + GateGap, RoadTop, PassageEnd + Thickness * 0.5f);
+            Transform hinge = new GameObject("Hinge").transform;
+            hinge.SetParent(root.transform, false);
+            var body = hinge.gameObject.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+
+            GameObject leaf = SurfaceMeshFactory.Create("Leaf", hinge, LayerMask.NameToLayer(InteractableLayer), Surface("CorrugatedSheet"),
+                hinge.TransformPoint(new Vector3(width * 0.5f, GateGap + height * 0.5f, 0f)), new Vector3(width, height, GateThickness),
+                SurfaceTurns.Half, GateSeed);
+            leaf.isStatic = false;
+            var obstacle = leaf.AddComponent<NavMeshObstacle>();
+            obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.size = new Vector3(width, height, GateThickness);
+            obstacle.carving = true;
+
+            var so = new SerializedObject(root.AddComponent<Door>());
+            so.FindProperty("hinge").objectReferenceValue = hinge;
+            so.FindProperty("leaf").objectReferenceValue = leaf.GetComponent<BoxCollider>();
+            so.FindProperty("requiredQuest").objectReferenceValue = contract;
+            so.FindProperty("lockedPrompt").stringValue = GateLockedPrompt;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -631,7 +678,7 @@ namespace Harmont.Editor
                 }
             }
 
-            Vector3 goal = ExitZoneCenter;
+            Vector3 goal = PassageGoal;
             Vector3 start = PlayerSpawn;
             float distance = Vector2.Distance(new Vector2(start.x, start.z), new Vector2(goal.x, goal.z));
             float previous = float.NaN;

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Harmont.World;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
@@ -10,7 +11,7 @@ namespace Harmont.Trailer
     /// Démarre un plan : charge en additif sa scène de décor, y désactive les objets portant un type listé par
     /// <see cref="TrailerSettings"/> (joueur, HUD, IA, directeurs), puis lance le PlayableDirector.
     /// La désactivation a lieu dans <see cref="SceneManager.sceneLoaded"/>, donc après les Awake du décor mais avant
-    /// ses Start et avant toute image. L'image reste noire pendant le chargement et une fois la Timeline finie.
+    /// ses Start et avant toute image. Un décor posé dans le monde (<see cref="WorldPlacement"/>) revient à l'origine. L'image reste noire pendant le chargement et une fois la Timeline finie.
     /// </summary>
     public sealed class TrailerShotLoader : MonoBehaviour
     {
@@ -73,6 +74,7 @@ namespace Harmont.Trailer
         {
             if (scene.path != decorScenePath) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
+            foreach (WorldPlacement placement in FindObjectsByType<WorldPlacement>()) placement.ResetToOrigin();
             DisableGameplay();
         }
 
@@ -82,6 +84,9 @@ namespace Harmont.Trailer
         /// </summary>
         void DisableGameplay()
         {
+            // Le plan se joue à l'origine, sans les cellules ni la vue du monde ouvert.
+            foreach (CellStreamer streamer in FindObjectsByType<CellStreamer>()) streamer.gameObject.SetActive(false);
+
             var types = new HashSet<string>(settings.DisabledTypes);
             foreach (MonoBehaviour behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
             {

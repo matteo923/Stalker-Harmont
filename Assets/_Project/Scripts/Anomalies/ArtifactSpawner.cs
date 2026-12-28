@@ -177,9 +177,10 @@ namespace Harmont.Anomalies
             }
         }
 
-        static int CompareByPosition(AnomalyBase a, AnomalyBase b)
+        /// <summary>Dans le repère du lieu : le même tirage où qu'il soit posé, et tourné, dans le monde.</summary>
+        int CompareByPosition(AnomalyBase a, AnomalyBase b)
         {
-            Vector3 pa = a.transform.position, pb = b.transform.position;
+            Vector3 pa = transform.InverseTransformPoint(a.transform.position), pb = transform.InverseTransformPoint(b.transform.position);
             int c = pa.x.CompareTo(pb.x);
             return c != 0 ? c : pa.z.CompareTo(pb.z);
         }

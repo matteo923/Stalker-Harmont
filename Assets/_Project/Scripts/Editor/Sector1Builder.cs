@@ -48,6 +48,8 @@ namespace Harmont.Editor
     /// Contrôles à la construction : le joueur atteint chaque point sans sortir de l'enceinte, encore quand un
     /// passage quelconque est fermé (boucles), et la NavMesh relie tous les points ; chaque point est atteint et chaque
     /// passage franchi sans approcher une anomalie à moins de SafeClearance. Réexécutable : écrase la scène.
+    /// Close et bâtie autour de l'origine, cette scène est le modèle de la décharge du monde, copiée dans sa cellule par
+    /// WorldAttachBuilder : relancer Build World Attach ensuite.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
     public static class Sector1Builder
@@ -80,6 +82,9 @@ namespace Harmont.Editor
         const int EntranceBays = 9;
         const float HalfX = GateHalf + EntranceBays * FenceBay;
         const float HalfZ = 30f;
+        /// <summary>Emprise au sol, murs compris, autour de l'origine.</summary>
+        internal static readonly Vector2 HalfSize = new(HalfX + WallThickness, HalfZ + WallThickness);
+        const float SouthOpening = 4f;          // dans le mur sud, devant l'arrivée, une fois la décharge dans le monde
         const float WallHeight = 3f;
         const float WallThickness = 0.2f;
         const float BarrierHeight = 2.5f;
@@ -341,9 +346,11 @@ namespace Harmont.Editor
         /// Points d'apparition (nom, x, z, cap), l'arrivée du joueur en premier. Les noms des deux points d'arrivée
         /// entre scènes sont ceux de leur composant SpawnPoint.
         /// </summary>
+        internal static readonly Vector3 EntrancePosition = new(GatePassageX, 0f, -27.5f);
+
         static readonly (string name, float x, float z, float yaw)[] Spawns =
         {
-            (EntranceSpawnId, GatePassageX, -27.5f, 0f),
+            (EntranceSpawnId, EntrancePosition.x, EntrancePosition.z, 0f),
             (ExtractionSpawnId, 24f, 25f, 180f),
             ("Spawn_Camp_Host", -14f, 23.6f, 200f),
             ("Spawn_Hostile_Yard", 18f, -12f, 230f),
@@ -465,6 +472,7 @@ namespace Harmont.Editor
             }
             AddToBuildScenes();
             AssetDatabase.SaveAssets();
+            Debug.Log(LogPrefix + "relancer Tools/Harmont/Build World Attach pour reporter la décharge dans le monde.");
             if (walkable)
                 Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
                     + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses, une cache et un casier, {notes.Count} notes.");
@@ -517,6 +525,21 @@ namespace Harmont.Editor
         static void Wall(string name, Transform parent, int layer, string surface, Vector3 position, Vector3 size)
         {
             SurfaceMeshFactory.Create(name, parent, layer, Surface(surface), position, size, SurfaceTurns.Half, SurfaceSeed);
+        }
+
+        /// <summary>Ouvre le mur sud devant l'arrivée : on y entre à pied depuis le monde. Décor encore autour de l'origine.</summary>
+        internal static bool OpenSouthWall(Transform environment, int layer)
+        {
+            Transform walls = environment.Find("Enclosure");
+            Transform south = walls != null ? walls.Find("Wall_South") : null;
+            if (south == null) return false;
+            Object.DestroyImmediate(south.gameObject);
+            Segment("Wall_South_West", -HalfX - WallThickness, GatePassageX - SouthOpening * 0.5f);
+            Segment("Wall_South_East", GatePassageX + SouthOpening * 0.5f, HalfX + WallThickness);
+            return true;
+
+            void Segment(string name, float from, float to) => Wall(name, walls, layer, EnclosureSurface,
+                new Vector3((from + to) * 0.5f, WallHeight * 0.5f, -HalfZ - WallThickness * 0.5f), new Vector3(to - from, WallHeight, WallThickness));
         }
 
         /// <summary>Deux murs est-ouest d'un bord à l'autre, interrompus par les passages qui les coupent.</summary>

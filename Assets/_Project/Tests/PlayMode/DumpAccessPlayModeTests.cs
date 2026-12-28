@@ -19,8 +19,8 @@ using UnityEngine.TestTools;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Aller et retour entre Hub_BarBorscht et S1_IndustrialDump : la porte de derrière du bar est fermée sans contrat,
-    /// ouverte une fois Q_Main_Act1 commencée ; l'extraction ramène devant elle. Un poste radio attend à l'arrivée.
+    /// Porte de derrière de Hub_BarBorscht : un décor, elle ne mène plus à la décharge, même avec le contrat ; l'extraction de
+    /// S1_IndustrialDump ramène devant elle. Un poste radio attend à l'arrivée.
     /// </summary>
     public sealed class DumpAccessPlayModeTests
     {
@@ -59,7 +59,7 @@ namespace Harmont.Tests
         }
 
         [UnityTest]
-        public IEnumerator Door_IsClosedWithoutContract_ThenLeadsToDumpAndBack()
+        public IEnumerator BackDoor_LeadsNowhere_ButDumpStillReturnsToIt()
         {
             PlayerHealth player = Object.FindAnyObjectByType<PlayerHealth>();
             Transform front = FindSpawn(BarSpawnId);
@@ -67,21 +67,11 @@ namespace Harmont.Tests
             player.GetComponent<PlayerCameraController>().SnapBehindPlayer();
             yield return new WaitForSeconds(0.5f);
 
-            var door = player.GetComponent<PlayerInteractor>().Current as SceneExit;
-            Assert.IsNotNull(door, "Porte de la décharge non visée.");
-            Assert.AreEqual("S1_IndustrialDump", door.TargetScene);
-            string lockedPrompt = door.Prompt;
-            Assert.IsTrue(door.IsLocked, "Sans contrat, la porte doit être fermée.");
-            door.Interact(player.gameObject);
-            Assert.IsFalse(door.Use(player));
-            yield return new WaitForSeconds(0.2f);
-            Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage lancé sans contrat.");
-            Assert.AreEqual(BarPath, SceneManager.GetActiveScene().path);
-
             Assert.IsTrue(QuestManager.TryStart(AssetDatabase.LoadAssetAtPath<QuestData>(QuestPath)));
-            Assert.IsFalse(door.IsLocked, "Le contrat doit ouvrir la porte.");
-            Assert.AreNotEqual(lockedPrompt, door.Prompt);
-            door.Interact(player.gameObject);
+            yield return null;
+            Assert.IsNull(player.GetComponent<PlayerInteractor>().Current, "La porte de derrière ne doit plus s'utiliser.");
+            Assert.IsFalse(Object.FindObjectsByType<SceneExit>().Any(e => e.TargetScene == "S1_IndustrialDump"), "Le bar mène encore à la décharge.");
+            Assert.IsTrue(SceneTransitionManager.Load(player, DumpPath, DumpSpawnId, 0.1f, Color.black));
             yield return Arrive(player, DumpPath, DumpSpawnId);
 
             // Lieu écrit sur la ligne d'une sauvegarde faite ici.

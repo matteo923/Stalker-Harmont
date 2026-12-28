@@ -7,6 +7,7 @@ using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.World;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,13 +21,12 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Boucle Harmont_Street → S1_IndustrialDump → Hub_BarBorscht → Harmont_Street, deux fois, par les vraies sorties
-    /// (passage nord sans contrat, extraction, porte du bar) : inventaire, morale, quêtes et artefacts pris sont conservés.
+    /// Boucle Harmont_Street → décharge de la cellule (7, 3) → Hub_BarBorscht → Harmont_Street, deux fois, par les vraies sorties
+    /// (extraction, porte du bar), la friche étant sautée (WorldAttachPlayModeTests la traverse à pied) : inventaire, morale, quêtes et artefacts pris sont conservés.
     /// </summary>
     public sealed class StreetDumpLoopPlayModeTests
     {
         const string StreetPath = "Assets/_Project/Scenes/Harmont_Street.unity";
-        const string DumpPath = "Assets/_Project/Scenes/S1_IndustrialDump.unity";
         const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
         const string DumpSpawnId = "S1_Entrance";
         const string StreetSpawnId = "Street_Bar";
@@ -85,9 +85,8 @@ namespace Harmont.Tests
             Assert.IsTrue(QuestManager.TryAdvance(_quest, _quest.steps[0].id));
             string[] carried = Carried();
 
-            yield return TakeExit(DumpPath);
+            yield return GoToDump();
             AssertKept(carried, moral, "arrivée à la décharge");
-            AssertArrivedAt(DumpSpawnId);
 
             // À la décharge : un artefact pris, un second choix moral.
             string[] all = Artifacts();
@@ -106,7 +105,7 @@ namespace Harmont.Tests
             AssertKept(loaded, moral, "retour dans la rue");
             AssertArrivedAt(StreetSpawnId);
 
-            yield return TakeExit(DumpPath);
+            yield return GoToDump();
             AssertKept(loaded, moral, "second aller");
             CollectionAssert.AreEquivalent(left, Artifacts(), "Artefact pris réapparu, ou un autre perdu.");
 
@@ -121,12 +120,35 @@ namespace Harmont.Tests
             Assert.Less(Vector3.Distance(arrival, Player.transform.position), 0.2f, $"Arrivée à {spawnId}.");
         }
 
+        /// <summary>De la rue, pose le joueur à l'arrivée de la décharge une fois sa cellule chargée.</summary>
+        static IEnumerator GoToDump()
+        {
+            var cell = new Vector2Int(7, 3);
+            var streamer = Object.FindAnyObjectByType<CellStreamer>();
+            Assert.IsNotNull(streamer, "CellStreamer absent de la rue (Build Harmont Street).");
+            streamer.Focus = cell;
+            for (float end = Time.realtimeSinceStartup + Timeout; !streamer.IsLoaded(cell); )
+            {
+                Assert.Less(Time.realtimeSinceStartup, end, "Cellule de la décharge non chargée.");
+                yield return null;
+            }
+            yield return null;
+            var controller = Player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            Player.transform.position = GameObject.Find(DumpSpawnId).transform.position + Vector3.up * 0.05f;
+            controller.enabled = true;
+            Physics.SyncTransforms();
+            streamer.Focus = null;
+            yield return new WaitForSeconds(0.5f);
+        }
+
         /// <summary>Prend la sortie menant à <paramref name="targetPath"/> (entre dans la zone ou ouvre la porte), sans renvoi à l'arrivée.</summary>
         static IEnumerator TakeExit(string targetPath)
         {
             string target = System.IO.Path.GetFileNameWithoutExtension(targetPath);
-            SceneExit exit = Object.FindObjectsByType<SceneExit>()
-                .SingleOrDefault(e => e.TargetScene == target);
+            // La porte du bar et l'extraction mènent toutes deux au bar : la plus proche.
+            SceneExit exit = Object.FindObjectsByType<SceneExit>().Where(e => e.TargetScene == target)
+                .OrderBy(e => Vector3.Distance(e.transform.position, Player.transform.position)).FirstOrDefault();
             Assert.IsNotNull(exit, $"Aucune sortie vers {target} dans {SceneManager.GetActiveScene().name}.");
 
             PlayerHealth player = Player;

@@ -3,6 +3,7 @@ using System.Globalization;
 using Harmont.Core;
 using Harmont.Places;
 using Harmont.Save;
+using Harmont.World;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -255,7 +256,7 @@ namespace Harmont.UI
                 ? savedAt.ToLocalTime().ToString(dateFormat, CultureInfo.InvariantCulture)
                 : unknownDateText; // sauvegarde antérieure à ce champ
             TimeSpan played = TimeSpan.FromSeconds(data.playTime);
-            return string.Format(detailsFormat, date, PlaceOf(data.scene),
+            return string.Format(detailsFormat, date, PlaceOfSave(data),
                 string.Format(durationFormat, (int)played.TotalHours, played.Minutes));
         }
 
@@ -268,6 +269,18 @@ namespace Harmont.UI
             SaveProblem.Inaccessible => inaccessibleText,
             _ => unreadableText,
         };
+
+        /// <summary>Dans le monde ouvert, le lieu de la cellule s'il a un nom ; sinon celui de la scène de base.</summary>
+        string PlaceOfSave(SaveData data)
+        {
+            if (data.openWorld && WorldGrid.Contains(data.cell))
+            {
+                string file = $"/{WorldGrid.SceneNameOf(data.cell)}.unity";
+                foreach (ScenePlace entry in places)
+                    if (entry.place != null && entry.scene.EndsWith(file, StringComparison.Ordinal)) return entry.place.DisplayName;
+            }
+            return PlaceOf(data.scene);
+        }
 
         string PlaceOf(string scene)
         {

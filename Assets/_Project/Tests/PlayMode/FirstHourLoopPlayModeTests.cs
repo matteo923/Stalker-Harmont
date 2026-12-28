@@ -117,13 +117,10 @@ namespace Harmont.Tests
             AssertStep("campement");
             EndLeg("Entrée du bar, contrat");
 
-            Transform back = FindSpawn(BarSpawnId);
-            yield return WalkTo(back.position);
-            SceneExit door = FindExit("S1_IndustrialDump");
-            yield return AimAt(door);
-            yield return Press(Key.F);
+            // La décharge seule, sans la marche depuis la rue : WorldAttachPlayModeTests s'en charge.
+            Assert.IsTrue(SceneTransitionManager.Load(_player, DumpPath, DumpSpawnId, 0.5f, Color.black));
             yield return Arrive(DumpPath, DumpSpawnId);
-            EndLeg("Table, porte de la décharge, chargement");
+            EndLeg("Passage à la décharge");
 
             // Décharge : campement, indice, carnet.
             var clue = GameObject.Find("Note_S1_Camp_1_Tente").GetComponent<ReadableNote>();

@@ -18,6 +18,8 @@ namespace Harmont.Editor
     /// monde : deux cellules voisines ont les mêmes sommets sur leur bord commun, ce que le builder contrôle à la fin.
     /// Chaque cellule a sa NavMesh, pour le type d'agent des PNJ, dans un asset à part (la scène passerait en binaire), et un
     /// <see cref="WorldNavMesh"/> qui la relie aux cellules voisines chargées.
+    /// Le relief s'aplanit sous les lieux posés dans le monde (<see cref="WorldAttachBuilder.Pads"/>), que Build World
+    /// remet en place à la fin (<see cref="WorldAttachBuilder.Attach"/>).
     /// Les cellules sont inscrites dans la liste des scènes du build.
     /// Réexécutable : seul l'objet Terrain est refait, sur place ; le reste de la scène est conservé.
     /// </summary>
@@ -31,7 +33,7 @@ namespace Harmont.Editor
         const string MaterialPath = "Assets/_Project/Art/Materials/M_Terrain.mat";
         const string NpcPrefabPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string EnvironmentLayer = "Environment";
-        const string TerrainName = "Terrain";
+        internal const string TerrainName = "Terrain";
 
         /// <summary>Acte I : cellules 0 à 7 sur chaque axe.</summary>
         const int BlockSide = 8;
@@ -67,6 +69,12 @@ namespace Harmont.Editor
 
         /// <summary>Hauteur du volume de cuisson, centré sur la hauteur 0, en mètres.</summary>
         const float NavMeshHeight = 100f;
+
+        // Cellules qui portent un lieu : mêmes réglages que la décharge, sinon les chemins passent sur les capots et les bancs.
+        const float FineClimb = 0.3f, FineVoxelSize = 0.1f, FineMinRegionArea = 12f;
+
+        // Socle des lieux posés : juste sous leur sol, plat au-delà d'une maille du terrain, puis fondu dans le relief.
+        const float PadHeight = -0.05f, PadMargin = 8f, PadBlend = 25f;
 
         /// <summary>Écart horizontal admis entre un point de bord et la NavMesh, en mètres.</summary>
         const float BorderTolerance = 0.01f;
@@ -104,6 +112,7 @@ namespace Harmont.Editor
                     AddToBuildSettings();
                     Debug.Log($"[Harmont] Build World : {BlockSide * BlockSide} cellules dans {SceneFolder}, raccords exacts, NavMesh cuites, "
                         + "inscrites dans la liste des scènes du build.");
+                    WorldAttachBuilder.Attach();
                 }
             }
             finally
@@ -196,7 +205,12 @@ namespace Harmont.Editor
         }
 
         /// <summary>Cuit le décor (layer Environment) dans les limites de la cellule, puis relève ses bords.</summary>
-        static void BuildNavMesh(GameObject terrain, Vector2Int cell, int layer, int agentType)
+        /// <remarks>
+        /// Les scènes voisines doivent être ouvertes, NavMesh retirées. <paramref name="fine"/> : cellule qui porte un lieu.
+        /// <paramref name="check"/> : appelé avec la seule NavMesh fraîche en place ; l'asset réécrit, lui, n'est relu qu'à la réouverture.
+        /// </remarks>
+        internal static void BuildNavMesh(GameObject terrain, Vector2Int cell, int layer, int agentType, bool fine = false,
+            System.Action check = null)
         {
             var surface = GetOrAdd<NavMeshSurface>(terrain);
             surface.agentTypeID = agentType;
@@ -205,7 +219,8 @@ namespace Harmont.Editor
             surface.size = new Vector3(WorldGrid.CellSize, NavMeshHeight, WorldGrid.CellSize);
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             surface.layerMask = 1 << layer;
-            surface.BuildNavMesh();
+            if (fine) BuildFine(surface);
+            else surface.BuildNavMesh();
 
             var heights = new float[4 * WorldNavMesh.SegmentsPerSide];
             int closed = 0;
@@ -219,8 +234,31 @@ namespace Harmont.Editor
                 Debug.LogWarning($"[Harmont] Build World : {WorldGrid.SceneNameOf(cell)}, {closed} tronçon(s) de bord sans liaison.");
             GetOrAdd<WorldNavMesh>(terrain).SetBorders(cell, heights);
 
+            check?.Invoke();
             surface.RemoveData(); // le relevé des voisines ne doit voir que leur propre NavMesh
             surface.navMeshData = SaveNavMesh(surface.navMeshData, cell);
+        }
+
+        /// <summary>Comme NavMeshSurface.BuildNavMesh, avec la hauteur de marche des personnages, qu'elle ne sait pas régler.</summary>
+        static void BuildFine(NavMeshSurface surface)
+        {
+            NavMeshBuildSettings settings = surface.GetBuildSettings();
+            settings.agentClimb = FineClimb;
+            settings.minRegionArea = FineMinRegionArea;
+            settings.overrideVoxelSize = true;
+            settings.voxelSize = FineVoxelSize;
+
+            Transform t = surface.transform;
+            var bounds = new Bounds(surface.center, surface.size);
+            // Au-delà du bord aussi, pour que la NavMesh l'atteigne sans le retrait du rayon de l'agent.
+            var collected = new Bounds(t.position + surface.center, surface.size + Vector3.one * (settings.agentRadius * 4f));
+            var sources = new List<NavMeshBuildSource>();
+            NavMeshBuilder.CollectSources(collected, surface.layerMask, surface.useGeometry, 0, new List<NavMeshBuildMarkup>(), sources);
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, t.position, t.rotation);
+            data.name = surface.gameObject.name;
+            surface.RemoveData();
+            surface.navMeshData = data;
+            surface.AddData();
         }
 
         static bool HasNeighbour(Vector2Int cell, CellSide side) => side switch
@@ -311,8 +349,17 @@ namespace Harmont.Editor
         }
 
         /// <summary>Hauteur du terrain, en mètres, à une position du monde ; 0 en moyenne.</summary>
-        static float HeightAt(float x, float z) =>
-            Noise(x, z, HillLength, HillOffset) * HillHeight + Noise(x, z, BumpLength, BumpOffset) * BumpHeight;
+        static float HeightAt(float x, float z)
+        {
+            float height = Noise(x, z, HillLength, HillOffset) * HillHeight + Noise(x, z, BumpLength, BumpOffset) * BumpHeight;
+            foreach (Rect pad in WorldAttachBuilder.Pads)
+            {
+                float dx = Mathf.Max(pad.xMin - x, 0f, x - pad.xMax), dz = Mathf.Max(pad.yMin - z, 0f, z - pad.yMax);
+                float distance = Mathf.Sqrt(dx * dx + dz * dz);
+                height = Mathf.Lerp(PadHeight, height, Mathf.SmoothStep(0f, 1f, (distance - PadMargin) / PadBlend));
+            }
+            return height;
+        }
 
         static float Noise(float x, float z, float length, float offset) =>
             Mathf.PerlinNoise(x / length + offset, z / length + offset) - 0.5f;
@@ -448,7 +495,15 @@ namespace Harmont.Editor
                     yield return new Vector2Int(x, y);
         }
 
-        static string ScenePathOf(Vector2Int cell) => $"{SceneFolder}/{WorldGrid.SceneNameOf(cell)}.unity";
+        /// <summary>Scènes des cellules de l'Acte I, pour la liste du build.</summary>
+        internal static IEnumerable<string> CellScenePaths()
+        {
+            foreach (Vector2Int cell in Cells()) yield return ScenePathOf(cell);
+        }
+
+        internal static bool IsInBlock(Vector2Int cell) => cell.x >= 0 && cell.x < BlockSide && cell.y >= 0 && cell.y < BlockSide;
+
+        internal static string ScenePathOf(Vector2Int cell) => $"{SceneFolder}/{WorldGrid.SceneNameOf(cell)}.unity";
 
         static void ShowProgress(string step, Vector2Int cell) =>
             EditorUtility.DisplayProgressBar("Build World", $"{step} : {WorldGrid.SceneNameOf(cell)}",

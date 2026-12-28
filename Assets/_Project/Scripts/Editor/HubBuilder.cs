@@ -27,8 +27,8 @@ namespace Harmont.Editor
     /// fermée, NavMesh à la taille des personnages, Player à l'entrée et points d'apparition (SpawnPoints :
     /// entrée, retour de la décharge, barman, un client par table, un au comptoir). Contrôle à la construction : le joueur atteint
     /// chaque point et ne sort de la salle nulle part, la NavMesh relie tous les points. La porte est une
-    /// SceneExit vers Harmont_Street, devant la façade du bar ; une porte de derrière, au bout du comptoir, mène à la
-    /// décharge (S1_IndustrialDump), verrouillée tant que le contrat du Receleur n'est pas pris. La salle entière est une
+    /// SceneExit vers Harmont_Street, devant la façade du bar ; une porte de derrière, au bout du comptoir, n'est
+    /// qu'un décor devant lequel on revient de la décharge : on y va par la rue Harmont. La salle entière est une
     /// SafeZone (armes rangées, pas de Visiteur). Le Barman attend derrière le comptoir (DialogueNPC,
     /// Dial_Barman, et Dial_Barman_Photo pour Q09_TornPhoto), le Receleur à sa table (Dial_Fence*, selon la quête Q_Main_Act1 dont
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
@@ -130,9 +130,7 @@ namespace Harmont.Editor
         const float EntranceDistance = 1.2f;    // devant la porte
 
         // Porte de derrière : copie du battant de l'entrée, plaquée au mur du fond, entre le meuble à bouteilles et le coin.
-        const string DumpDoorName = "SceneExit_Dump";
-        const string DumpPrompt = "Aller à la décharge";
-        const string DumpLockedPrompt = "Verrouillée : aucun contrat";
+        const string DumpDoorName = "BackDoor";
         const float DumpDoorRelief = 0.07f;     // du mur à l'axe du battant, devant le lambris
         const float DumpFrameWidth = 0.09f;
         const float DumpFrameDepth = 0.14f;
@@ -209,7 +207,6 @@ namespace Harmont.Editor
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
             if (!BuildExit(bar, spawns[0])) return;
-            BuildDumpExit(dumpDoor, spawns.Find(s => s.name == DumpSpawnId), contract);
             BakeNavMesh(environment.gameObject, layer);
             bool walkable = CheckWalkable(spawns) & CheckNavMesh(spawns);
             // Après les contrôles : leurs colliders occupent leurs points d'apparition.
@@ -825,16 +822,6 @@ namespace Harmont.Editor
 
             void Frame(string name, Vector3 local, Vector3 size) => SurfaceMeshFactory.Create(name, root, layer, wood,
                 root.TransformPoint(local), size, SurfaceTurns.Half, FrameSeed);
-        }
-
-        /// <summary>La porte de derrière mène à l'arrivée de la décharge, une fois le contrat pris.</summary>
-        static void BuildDumpExit(Transform door, Transform front, QuestData contract)
-        {
-            SerializedObject exit = AddDoorExit(door.GetComponent<Collider>(), Sector1Builder.SceneName,
-                Sector1Builder.EntranceSpawnId, DumpPrompt, front);
-            exit.FindProperty("requiredQuest").objectReferenceValue = contract;
-            exit.FindProperty("lockedPrompt").stringValue = DumpLockedPrompt;
-            exit.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>

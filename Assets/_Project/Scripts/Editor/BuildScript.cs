@@ -36,7 +36,8 @@ namespace Harmont.Editor
         /// <summary>Scènes du build, la première est chargée au démarrage.</summary>
         public static System.Collections.Generic.IReadOnlyList<string> SceneList => Scenes;
 
-        static readonly string[] Scenes =
+        /// <summary>Les scènes du jeu et de test, puis les cellules du monde, chargées par le CellStreamer.</summary>
+        static readonly string[] Scenes = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(new[]
         {
             "Assets/_Project/Scenes/Harmont_Street.unity",
             "Assets/_Project/Scenes/Hub_BarBorscht.unity",
@@ -47,7 +48,7 @@ namespace Harmont.Editor
             "Assets/_Project/Scenes/Test_Visitor.unity",
             "Assets/_Project/Scenes/Test_Stalkers.unity",
             "Assets/_Project/Scenes/Test_Combat.unity",
-        };
+        }, WorldTerrainBuilder.CellScenePaths()));
 
         [MenuItem(MenuPath)]
         static void BuildFromMenu() => BuildAndReveal(false);

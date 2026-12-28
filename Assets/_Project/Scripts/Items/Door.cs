@@ -1,4 +1,5 @@
 using Harmont.Core;
+using Harmont.Quests;
 using UnityEngine;
 
 namespace Harmont.Items
@@ -20,7 +21,7 @@ namespace Harmont.Items
 
     /// <summary>
     /// Porte battante qui pivote sur le côté (charnière). S'ouvre à l'opposé de celui qui interagit,
-    /// se ferme, peut être verrouillée. Le battant n'avance jamais dans un CharacterController :
+    /// se ferme, peut être verrouillée, par <see cref="Lock"/> ou tant que <see cref="requiredQuest"/> n'a pas commencé. Le battant n'avance jamais dans un CharacterController :
     /// s'il le toucherait au pas suivant, il attend sur place (le joueur ne peut pas être coincé).
     /// </summary>
     public sealed class Door : MonoBehaviour, IInteractable
@@ -36,6 +37,8 @@ namespace Harmont.Items
         [Tooltip("Marge autour du battant pour le test de blocage (m).")]
         [SerializeField, Min(0f)] float clearance = 0.03f;
         [SerializeField] bool locked;
+        [Tooltip("Quête à avoir commencée pour ouvrir (même finie) ; vide : aucune.")]
+        [SerializeField] QuestData requiredQuest;
 
         [SerializeField] string openPrompt = "Ouvrir";
         [SerializeField] string closePrompt = "Fermer";
@@ -50,9 +53,10 @@ namespace Harmont.Items
         bool _open;
 
         public bool IsOpen => _open;
-        public bool IsLocked => locked;
+        /// <summary>Verrouillée, ou quête exigée pas encore commencée.</summary>
+        public bool IsLocked => locked || requiredQuest != null && QuestManager.GetStatus(requiredQuest) == QuestStatus.NotStarted;
 
-        public string Prompt => locked ? lockedPrompt : (_open ? closePrompt : openPrompt);
+        public string Prompt => IsLocked ? lockedPrompt : (_open ? closePrompt : openPrompt);
 
         void Awake()
         {
@@ -70,7 +74,7 @@ namespace Harmont.Items
 
         public void Interact(GameObject interactor)
         {
-            if (locked) return;
+            if (IsLocked) return;
             if (_open) Close();
             else Open(interactor != null ? interactor.transform.position : (Vector3?)null);
         }
@@ -109,7 +113,7 @@ namespace Harmont.Items
 
         void Open(Vector3? awayFrom)
         {
-            if (locked) return;
+            if (IsLocked) return;
             float sign = 1f;
             if (awayFrom.HasValue)
             {

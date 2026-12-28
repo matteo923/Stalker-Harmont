@@ -1064,6 +1064,7 @@ namespace Harmont.Editor
             {
                 (scene: HubBuilder.ScenePath, place: BarFacadeBuilder.LoadOrCreatePlaceName()),
                 (scene: Sector1Builder.ScenePath, place: BarFacadeBuilder.LoadOrCreateDumpPlaceName()),
+                (scene: WorldTerrainBuilder.ScenePathOf(WorldAttachBuilder.DumpCell), place: BarFacadeBuilder.LoadOrCreateDumpPlaceName()),
             };
             places.arraySize = known.Length;
             for (int i = 0; i < known.Length; i++)

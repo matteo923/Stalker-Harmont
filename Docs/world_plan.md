@@ -40,6 +40,11 @@ Nord en haut, un caractère par cellule :
 | D | Décharge | (7, 3 à 4) | entrée (1760, 875), campement (1900, 900) |
 | . | Bordure, sans contenu prévu | les autres | |
 
+## Lieux posés (Build World Attach)
+Tournés d'un quart de tour : le nord de leur scène d'origine regarde l'est.
+- Rue Harmont : centre (125, 875), porte de sortie (159, 875).
+- Décharge : arrivée (1760, 875), emprise de X 1757 à 1818 et de Z 846 à 906 ; son campement tombe vers (1808, 891), et non sur la cible (1900, 900).
+
 ## Trajet de l'Acte I
 1. Rue Harmont → friche → Camp du Carrefour, par la route, d'ouest en est : 750 m.
 2. Du Camp à la jonction, au choix :
@@ -64,4 +69,4 @@ Total : environ 2,1 km par l'un ou l'autre itinéraire. Le cordon barre toute la
 
 - Q09 : les deux moitiés se ramassent dans n'importe quel ordre. « Campement » désigne celui de la décharge, où la moitié se trouve déjà, et non le Camp du Carrefour.
 - Q13 : la ferme est au nord de la route, le pylône au sud, à environ 490 m l'un de l'autre.
-- Aujourd'hui, ces éléments sont tous dans `S1_IndustrialDump` ; ce plan fixe leur destination, pas leur déplacement.
+- Aujourd'hui, ces éléments sont tous dans `S1_IndustrialDump`, donc dans la décharge de `Cell_7_3` ; ce plan fixe leur destination, pas leur déplacement.

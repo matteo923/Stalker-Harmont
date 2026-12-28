@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -8,6 +9,7 @@ using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.World;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -67,6 +69,8 @@ namespace Harmont.Save
 
             SaveData data = Capture(player);
             WorldState.Saveable.SaveTo(data);
+            var bridge = FindAnyObjectByType<WorldSaveBridge>();
+            if (bridge != null) bridge.Write(data);
             data.savedAt = DateTime.UtcNow.ToString("o");
             data.playTime = PlayTime;
             try
@@ -108,7 +112,8 @@ namespace Harmont.Save
         /// <summary>
         /// Remplace la partie en cours, même joueur mort, par celle de l'emplacement. Faux, sans rien changer, si elle
         /// est absente ou illisible, si sa scène n'existe plus ou pendant un changement de scène. L'état est en place
-        /// à la fin du passage (<see cref="SceneTransitionManager.IsTransitioning"/>).
+        /// à la fin du passage (<see cref="SceneTransitionManager.IsTransitioning"/>). Dans le monde ouvert, la cellule du
+        /// joueur est chargée d'abord, sous le voile, puis le joueur y est posé (<see cref="WorldSaveBridge"/>).
         /// </summary>
         public bool Load(int slot)
         {
@@ -116,11 +121,16 @@ namespace Harmont.Save
             // Le composant sera détruit avant l'arrivée : seuls ses catalogues servent encore.
             return SceneTransitionManager.LoadSave(data.scene, fadeDuration, fadeColor,
                 () => WorldState.Saveable.LoadFrom(data, this),
-                player =>
-                {
-                    Apply(data, player, this);
-                    if (player.TryGetComponent(out SaveManager manager)) manager.PlayTime = data.playTime;
-                });
+                player => Arrive(data, player, this));
+        }
+
+        /// <summary>Rend l'état avant les Start ; la suite renvoyée, s'il y en a une, est à dérouler sous le voile.</summary>
+        static IEnumerator Arrive(SaveData data, PlayerHealth player, ISaveAssets assets)
+        {
+            var bridge = FindAnyObjectByType<WorldSaveBridge>();
+            Apply(data, player, assets, place: bridge == null);
+            if (player.TryGetComponent(out SaveManager manager)) manager.PlayTime = data.playTime;
+            return bridge != null ? bridge.Arrive(data, player) : null;
         }
 
         /// <summary>Relève la partie en cours, sauf le <see cref="WorldState"/> ; aussi utilisé par le CheckpointSystem.</summary>
@@ -131,10 +141,14 @@ namespace Harmont.Save
             return data;
         }
 
-        /// <summary>Rend l'état relevé par <see cref="Capture"/>, dans l'ordre des <see cref="ISaveable.LoadOrder"/>.</summary>
-        internal static void Apply(SaveData data, PlayerHealth player, ISaveAssets assets)
+        /// <summary>
+        /// Rend l'état relevé par <see cref="Capture"/>, dans l'ordre des <see cref="ISaveable.LoadOrder"/>.
+        /// <paramref name="place"/> faux : tout sauf la position du joueur, à poser plus tard.
+        /// </summary>
+        internal static void Apply(SaveData data, PlayerHealth player, ISaveAssets assets, bool place = true)
         {
             List<ISaveable> systems = Systems(player);
+            if (!place) systems.RemoveAll(system => system is PlayerMotor);
             var ranks = new SortedSet<int>();
             foreach (ISaveable system in systems) ranks.Add(system.LoadOrder);
             foreach (int rank in ranks)

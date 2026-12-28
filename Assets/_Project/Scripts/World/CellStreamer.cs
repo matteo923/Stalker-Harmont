@@ -59,6 +59,16 @@ namespace Harmont.World
             set => target = value;
         }
 
+        /// <summary>
+        /// Cellule autour de laquelle charger à la place de celle du joueur ; null : le joueur. Sert au chargement d'une
+        /// sauvegarde, où le joueur n'est posé qu'ensuite (<see cref="WorldSaveBridge"/>).
+        /// </summary>
+        public Vector2Int? Focus { get; set; }
+
+        /// <summary>Vrai si la cellule doit encore arriver ; faux si elle est là, n'a pas de scène ou est hors du monde.</summary>
+        public bool IsPending(Vector2Int cell) =>
+            WorldGrid.Contains(cell) && !_loaded.ContainsKey(cell) && !_missing.Contains(cell);
+
         public bool IsLoaded(Vector2Int cell) => _loaded.ContainsKey(cell);
 
         void Awake()
@@ -87,8 +97,8 @@ namespace Harmont.World
                 _isLoading = false;
             }
 
-            if (!FindTarget()) return;
-            Vector2Int center = WorldGrid.CellAt(target.position);
+            if (!Focus.HasValue && !FindTarget()) return;
+            Vector2Int center = Focus ?? WorldGrid.CellAt(target.position);
             if (!LoadNearest(center)) UnloadFarthest(center);
         }
 

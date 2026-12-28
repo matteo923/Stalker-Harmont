@@ -28,6 +28,10 @@ namespace Harmont.Save
         public string scene = "";
         public Vector3 position;
         public Quaternion rotation = Quaternion.identity;
+        /// <summary>Partie sauvegardée dans le monde ouvert (WorldSaveBridge) ; faux dans un fichier plus ancien que ce champ.</summary>
+        public bool openWorld;
+        /// <summary>Cellule du joueur dans le monde ouvert (WorldGrid), chargée avant de l'y poser.</summary>
+        public Vector2Int cell;
         public float health;
         public int money;
 
@@ -42,6 +46,7 @@ namespace Harmont.Save
         public string[] notes = Array.Empty<string>();
         public string[] flags = Array.Empty<string>();
         public SavedMoral moral = new();
+        /// <summary>État de chaque scène visitée, donc de chaque cellule du monde ouvert.</summary>
         public SavedScene[] world = Array.Empty<SavedScene>();
 
         public string ToJson(bool prettyPrint = false) => JsonUtility.ToJson(this, prettyPrint);

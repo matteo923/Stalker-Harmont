@@ -58,6 +58,8 @@ namespace Harmont.Tests
             Assert.AreEqual(data.playTime, read.playTime, 1e-6);
             Assert.AreEqual(data.position.x, read.position.x, 0f);
             Assert.AreEqual(data.rotation.w, read.rotation.w, 0f);
+            Assert.IsTrue(read.openWorld);
+            Assert.AreEqual(data.cell, read.cell);
             Assert.AreEqual(data.health, read.health, 0f);
             Assert.AreEqual(int.MaxValue, read.money);
             CollectionAssert.AreEqual(data.inventory, read.inventory);
@@ -231,6 +233,8 @@ namespace Harmont.Tests
             playTime = 360000.123,
             position = new Vector3(0.1f, -1f / 3f, 12345.678f),
             rotation = Quaternion.Euler(12.3f, 45.6f, 78.9f),
+            openWorld = true,
+            cell = new Vector2Int(3, 31),
             health = 0.1f + 0.2f,
             money = int.MaxValue,
             inventory = new[] { new SavedStack { item = "bandage", slot = 3, amount = 2 } },

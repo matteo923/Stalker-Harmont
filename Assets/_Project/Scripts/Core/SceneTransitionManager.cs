@@ -51,7 +51,8 @@ namespace Harmont.Core
         float _alpha;
         bool _arrived;
         Action _restoreWorld; // non nul : chargement d'une sauvegarde
-        Action<PlayerHealth> _restorePlayer;
+        Func<PlayerHealth, IEnumerator> _restorePlayer;
+        IEnumerator _arrival; // suite de _restorePlayer, déroulée sous le voile
 
         /// <summary>
         /// Lance le passage du joueur vers une scène du build (nom ou chemin). <paramref name="spawnId"/> vide :
@@ -71,10 +72,11 @@ namespace Harmont.Core
         /// Charge la scène d'une sauvegarde, même joueur mort ou absent. Sous le voile, la scène en cours est éteinte et les
         /// objets conservés sont détruits (<see cref="PersistentRoot.Clear"/>) : rien de la partie en cours ne subsiste.
         /// <paramref name="restoreWorld"/> remplit alors le <see cref="WorldState"/> ; <paramref name="restorePlayer"/>
-        /// reçoit le joueur de la nouvelle scène, entre ses Awake et ses Start.
+        /// reçoit le joueur de la nouvelle scène, entre ses Awake et ses Start ; la suite qu'il renvoie (ou null) est
+        /// déroulée sous le voile, qui ne se lève qu'après elle.
         /// </summary>
         internal static bool LoadSave(string scene, float fadeDuration, Color fadeColor, Action restoreWorld,
-            Action<PlayerHealth> restorePlayer)
+            Func<PlayerHealth, IEnumerator> restorePlayer)
         {
             if (!TryCreate(scene, fadeDuration, fadeColor, out SceneTransitionManager manager)) return false;
             manager._restoreWorld = restoreWorld;
@@ -130,6 +132,7 @@ namespace Harmont.Core
                 AsyncOperation load = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 while (load != null && !load.isDone) yield return null;
                 SceneManager.sceneLoaded -= OnSceneLoaded;
+                if (_arrival != null) yield return _arrival;
                 yield return null; // un rendu de la nouvelle scène sous le voile
             }
 
@@ -137,10 +140,15 @@ namespace Harmont.Core
             End();
         }
 
-        /// <summary>Abandonne la partie en cours ; la scène est éteinte d'abord, pour ne pas tourner sans joueur jusqu'à son déchargement.</summary>
+        /// <summary>Abandonne la partie en cours ; les scènes chargées, cellules comprises, sont éteintes d'abord, pour ne pas tourner sans joueur jusqu'à leur déchargement.</summary>
         void LeaveGame()
         {
-            foreach (GameObject root in SceneManager.GetActiveScene().GetRootGameObjects()) root.SetActive(false);
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene scene = SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+                foreach (GameObject root in scene.GetRootGameObjects()) root.SetActive(false);
+            }
             PersistentRoot.Clear();
             _restoreWorld();
         }
@@ -199,7 +207,7 @@ namespace Harmont.Core
 
             if (_restorePlayer != null)
             {
-                _restorePlayer(player);
+                _arrival = _restorePlayer(player);
                 return;
             }
             if (!kept) ApplyState(player);

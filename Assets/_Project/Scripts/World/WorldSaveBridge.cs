@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Harmont.Core;
 using Harmont.Player;
 using Harmont.Save;
@@ -9,7 +10,8 @@ namespace Harmont.World
 {
     /// <summary>
     /// Lien entre la sauvegarde et le <see cref="CellStreamer"/>, à poser à côté de lui. À l'écriture, note la cellule du
-    /// joueur ; au chargement, la fait venir en premier et ne pose le joueur qu'une fois son sol en place.
+    /// joueur ; au chargement, la fait venir en premier, puis ses voisines, et ne pose le joueur qu'ensuite :
+    /// le brouillard cache tout au-delà des voisines (<see cref="WorldViewConfig"/>), rien n'apparaît donc à vue.
     /// L'état des cellules passe par le <see cref="WorldState"/>, relu avant la scène.
     /// Sert aussi au <see cref="CheckpointSystem"/> : il lui signale les cellules qui arrivent et fait revenir celle du
     /// point de contrôle avant une reprise.
@@ -20,6 +22,7 @@ namespace Harmont.World
     {
         CellStreamer _streamer;
         CheckpointSystem _checkpoints;
+        readonly List<Vector2Int> _neighbours = new();
 
         void Awake()
         {
@@ -38,12 +41,21 @@ namespace Harmont.World
             if (_checkpoints != null) _checkpoints.Include(SceneManager.GetSceneByName(WorldGrid.SceneNameOf(cell)));
         }
 
-        /// <summary>Vrai si le sol de cette position doit encore être chargé.</summary>
-        internal bool IsMissing(Vector3 position) =>
-            _streamer.isActiveAndEnabled && _streamer.IsPending(WorldGrid.CellAt(position));
+        /// <summary>Vrai si le sol de cette position ou une cellule voisine doit encore être chargé.</summary>
+        internal bool IsMissing(Vector3 position) => IsMissing(WorldGrid.CellAt(position));
+
+        bool IsMissing(Vector2Int cell)
+        {
+            if (!_streamer.isActiveAndEnabled) return false;
+            if (_streamer.IsPending(cell)) return true;
+            WorldGrid.GetNeighbours(cell, _neighbours);
+            foreach (Vector2Int neighbour in _neighbours)
+                if (_streamer.IsPending(neighbour)) return true;
+            return false;
+        }
 
         /// <summary>
-        /// Fait venir cette cellule avant les autres et l'attend. Elle reste au centre du chargement jusqu'à
+        /// Fait venir cette cellule avant les autres et l'attend, voisines comprises. Elle reste au centre du chargement jusqu'à
         /// <see cref="FollowPlayer"/>, à appeler une fois le joueur posé.
         /// </summary>
         internal IEnumerator Bring(Vector2Int cell)
@@ -53,7 +65,7 @@ namespace Harmont.World
 
             IEnumerator Wait()
             {
-                while (this != null && _streamer.isActiveAndEnabled && _streamer.IsPending(cell)) yield return null;
+                while (this != null && IsMissing(cell)) yield return null;
             }
         }
 
@@ -69,7 +81,7 @@ namespace Harmont.World
 
         /// <summary>
         /// Immobilise aussitôt le joueur et demande la cellule sauvegardée. La suite, à dérouler sous le voile, attend
-        /// cette cellule puis pose le joueur. Une cellule sans scène ou hors du monde n'est pas attendue.
+        /// cette cellule et ses voisines puis pose le joueur. Une cellule sans scène ou hors du monde n'est pas attendue.
         /// </summary>
         internal IEnumerator Arrive(SaveData data, PlayerHealth player)
         {

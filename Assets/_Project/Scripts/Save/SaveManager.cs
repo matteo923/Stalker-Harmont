@@ -113,7 +113,7 @@ namespace Harmont.Save
         /// Remplace la partie en cours, même joueur mort, par celle de l'emplacement. Faux, sans rien changer, si elle
         /// est absente ou illisible, si sa scène n'existe plus ou pendant un changement de scène. L'état est en place
         /// à la fin du passage (<see cref="SceneTransitionManager.IsTransitioning"/>). Dans le monde ouvert, la cellule du
-        /// joueur est chargée d'abord, sous le voile, puis le joueur y est posé (<see cref="WorldSaveBridge"/>).
+        /// joueur est chargée d'abord, puis ses voisines, sous le voile, puis le joueur y est posé (<see cref="WorldSaveBridge"/>).
         /// </summary>
         public bool Load(int slot)
         {

@@ -102,7 +102,12 @@ namespace Harmont.Tests
             yield return Open();
             Assert.AreEqual(0, Player.GetComponent<InventoryManager>().Stacks.Count, "Partie non quittée.");
 
-            yield return Load();
+            Assert.IsTrue(Manager().Load(0));
+            yield return WaitUntil(() => Player != null && Vector3.Distance(position, Player.transform.position) < 0.1f);
+            Assert.IsTrue(SceneTransitionManager.IsTransitioning, "Joueur posé après le voile.");
+            AssertSurrounded(Home);
+            yield return WaitUntil(() => !SceneTransitionManager.IsTransitioning);
+            yield return null;
             Assert.AreEqual(Home, _loads[0], "La cellule du joueur vient en premier.");
             Assert.Greater(Vector3.Distance(position, _playerAtCellLoad), 100f, "Joueur posé avant sa cellule.");
             for (int i = 0; i < 30; i++) yield return null;
@@ -166,6 +171,7 @@ namespace Harmont.Tests
             Assert.AreEqual(GameState.Dead, state.Current, "Reprise sans sol.");
             yield return WaitUntil(() => state.Current == GameState.Playing);
             Assert.IsTrue(_streamer.IsLoaded(Home));
+            AssertSurrounded(Home);
             for (float t = 0f; t < 0.5f; t += Time.deltaTime) yield return null;
 
             Assert.Less(Vector3.Distance(position, player.transform.position), 0.1f, "Position.");
@@ -218,6 +224,40 @@ namespace Harmont.Tests
             Object.FindAnyObjectByType<CheckpointSystem>().Restore();
             Assert.IsNull(Find("Taken"));
             Assert.AreEqual(1, inventory.Stacks.Sum(stack => stack.Amount));
+        }
+
+        /// <summary>Mort à 3 cellules du point : la sienne est restée, une rangée de voisines est partie.</summary>
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator Retry_OnlyNeighboursUnloaded_WaitsForThem()
+        {
+            yield return GoTo(Home);
+            yield return SettleCells();
+            Vector3 position = Player.transform.position;
+            Reach();
+            yield return GoTo(Home + new Vector2Int(0, 3));
+            yield return SettleCells();
+            Assert.IsTrue(_streamer.IsLoaded(Home));
+            Assert.IsFalse(_streamer.IsLoaded(Home + Vector2Int.down), "Voisine encore là : le test ne prouve rien.");
+
+            Player.TakeDamage(new DamageInfo(10000f, DamageType.Physical));
+            yield return null;
+            var state = Object.FindAnyObjectByType<GameStateController>();
+            EventBus.Publish(new RetryRequested());
+            Assert.AreEqual(GameState.Dead, state.Current, "Reprise sans ses voisines.");
+            yield return WaitUntil(() => state.Current == GameState.Playing);
+            AssertSurrounded(Home);
+            Assert.Less(Vector3.Distance(position, Player.transform.position), 0.1f, "Position.");
+            Assert.IsNull(_streamer.Focus);
+        }
+
+        /// <summary>Aucune voisine à venir : rien n'apparaîtra à vue.</summary>
+        void AssertSurrounded(Vector2Int cell)
+        {
+            var neighbours = new List<Vector2Int>();
+            WorldGrid.GetNeighbours(cell, neighbours);
+            foreach (Vector2Int neighbour in neighbours)
+                Assert.IsTrue(_streamer.IsLoaded(neighbour), $"{neighbour} apparaîtrait à vue.");
         }
 
         static void OpenAndKill(Vector2Int cell)

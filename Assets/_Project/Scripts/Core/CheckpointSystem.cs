@@ -25,8 +25,8 @@ namespace Harmont.Core
     /// (<see cref="NPCDeath.Restore"/>). Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
     /// retrouve sa place ; un objet jeté depuis disparaît, puisque l'inventaire rendu le contient ou qu'il est à sa place.
     /// Dans le monde ouvert, un objet dont la cellule a été déchargée est retrouvé par son UniqueId
-    /// (<see cref="WorldState.RestoreLoot"/>, <see cref="WorldState.Rewind"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
-    /// revenue (<see cref="WorldSaveBridge"/>).
+    /// (<see cref="WorldState.RestoreLoot"/>, <see cref="WorldState.Rewind"/>), et la reprise attend, écran de mort affiché, que la cellule du point et
+    /// ses voisines soient revenues (<see cref="WorldSaveBridge"/>).
     /// </summary>
     public sealed class CheckpointSystem : MonoBehaviour
     {
@@ -139,7 +139,7 @@ namespace Harmont.Core
 
         /// <summary>
         /// Remet le joueur dans l'état enregistré et repasse en Playing ; aussitôt, sauf dans le monde ouvert si la cellule
-        /// du point est déchargée : une fois qu'elle est revenue.
+        /// du point ou une voisine est déchargée : une fois qu'elles sont revenues.
         /// </summary>
         public void Restore()
         {

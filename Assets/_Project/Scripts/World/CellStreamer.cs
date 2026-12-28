@@ -46,6 +46,13 @@ namespace Harmont.World
         bool _isLoading;
         bool _arriving;
         float _nextSearch;
+        float _loadStart;
+
+        /// <summary>Nombre de cellules en place.</summary>
+        public int LoadedCount => _loaded.Count;
+
+        /// <summary>Durée du dernier chargement de cellule, de sa demande à sa mise en place, en secondes ; 0 avant le premier.</summary>
+        public float LastLoadSeconds { get; private set; }
 
         /// <summary>Cellule en place, entre les Awake et les Start de ses objets.</summary>
         public event Action<Vector2Int> CellLoaded;
@@ -146,6 +153,7 @@ namespace Harmont.World
 
             _loading = cell;
             _isLoading = true;
+            _loadStart = Time.realtimeSinceStartup;
             _operation = LoadAsync(sceneName);
             if (_operation != null) return true;
             _isLoading = false;
@@ -195,6 +203,7 @@ namespace Harmont.World
             if (!_isLoading || scene.name != WorldGrid.SceneNameOf(_loading)) return;
             _isLoading = false;
             WorldState.Restore(scene);
+            LastLoadSeconds = Time.realtimeSinceStartup - _loadStart;
             Add(_loading, scene);
         }
 

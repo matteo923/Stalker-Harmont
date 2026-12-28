@@ -1,7 +1,9 @@
 using Harmont.Core;
+using Harmont.Diagnostics;
 using Harmont.Items;
 using Harmont.Morale;
 using Harmont.Player;
+using Harmont.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -9,7 +11,9 @@ using UnityEngine.UI;
 namespace Harmont.UI
 {
     /// <summary>
-    /// Overlay de debug basculé par F1 : FPS, PV, vitesse, endurance, batterie de lampe, état du jeu, morale.
+    /// Overlay de debug basculé par F1 : FPS, PV, vitesse, endurance, batterie de lampe, état du jeu, morale,
+    /// et mesures du monde ouvert (<see cref="WorldPerfProbe"/>) : FPS moyen et 1 % bas, mémoire, cellules chargées,
+    /// durée du dernier chargement de cellule.
     /// Un curseur de morale (bornes de MoralConfig, 0 à 100), créé à l'exécution sous le texte, modifie le score
     /// via <see cref="MoralManager.ModifyMoral"/> (lève OnMoralChanged) ; utilisable quand la souris est libre (pause).
     /// Actif seulement dans l'Editor et les builds de développement (détruit sinon).
@@ -37,6 +41,7 @@ namespace Harmont.UI
         GameStateController _gameState;
         MoralManager _moral;
         Slider _moralSlider;
+        WorldPerfProbe _probe;
         float _refreshTimer, _fpsTime;
         int _fpsFrames;
         float _fps;
@@ -50,6 +55,7 @@ namespace Harmont.UI
             }
 
             _text = GetComponent<Text>();
+            _probe = gameObject.AddComponent<WorldPerfProbe>();
             _moralSlider = CreateMoralSlider();
             SetVisible(startVisible);
         }
@@ -118,7 +124,15 @@ namespace Harmont.UI
                 ? $"{_moral.State} ({_moral.Score:0}){(_moral.IsUnstable ? " instable" : "")}"
                 : "—";
 
-            _text.text = $"FPS {_fps:0}\nPV {health}\nVitesse {speed}\nEndurance {stamina}\nBatterie {battery}\nÉtat {state}\nMorale {moral}";
+            CellStreamer streamer = _probe.Streamer;
+            string cells = streamer != null ? streamer.LoadedCount.ToString() : "—";
+            string load = streamer != null && streamer.LastLoadSeconds > 0f ? $"{streamer.LastLoadSeconds * 1000f:0} ms" : "—";
+
+            _text.text = $"FPS {_fps:0} (moyenne {_probe.AverageFps:0}, 1 % bas {_probe.OnePercentLowFps():0})\n"
+                + $"Mémoire {_probe.MemoryMegabytes:0} Mo\nCellules {cells}\nDernier chargement {load}\n"
+                + $"PV {health}\nVitesse {speed}\nEndurance {stamina}\nBatterie {battery}\nÉtat {state}\nMorale {moral}";
+            // Le curseur de morale est accroché au bas du texte.
+            _text.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _text.preferredHeight);
         }
 
         /// <summary>Se branche sur le MoralManager actif (il peut apparaître ou changer après le démarrage).</summary>

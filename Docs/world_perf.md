@@ -29,11 +29,19 @@ Cherchés après coup, en temps accéléré (× 12) dans le même build, avec le
 | Éveil des objets | 48 ms | décalcomanies (14), `RadioSignal` et ses sons provisoires (12), `WitchJellyAnomaly` (7), `GravityAnomaly` (6) |
 | Premiers `Start` | 44 ms | `ArtifactSpawner` (29), `AngelHairAnomaly` (12) |
 
-Vérifié : avec un `OnGUI` vide préchauffé au démarrage, l'à-coup passe de 162 à 101 ms. Pas encore corrigé dans le jeu.
+**Corrigé : 28 ms au lieu de 162** (une traversée accélérée par étape, build de release) :
+
+| Étape | Image d'arrivée |
+|---|---|
+| Avant | 162 ms |
+| `FirstUseWarmup` : au démarrage, par tranches d'environ 2 ms, compile le code du jeu et prépare `OnGUI` et les sons provisoires | 56 ms |
+| `ArtifactSpawner` pose une anomalie par image ; décalcomanies préparées au démarrage | 28 ms |
+
+Le préchauffage dure 3 à 4 s après le lancement. Le tableau des résultats, en haut, date d'avant cette correction : les trois traversées à vitesse réelle n'ont pas été refaites.
 
 **2. Début des traversées 2 et 3 : défaut de la mesure.** Le banc triait les durées du rapport précédent pendant la première image de la traversée suivante. Corrigé dans `WorldCrossing` : la traversée 3 n'a plus d'image au-dessus de 19 ms. Les moyennes et le 1 % bas du tableau n'en sont pas changés de façon notable (une image sur 300 000).
 
-**3. Départ de la décharge, au retour : 34 à 40 ms**, une image, vers X 1000. Cause non cherchée.
+**3. Départ de la décharge, au retour : 34 à 40 ms** avant la correction, une image, vers X 1000. Cause non cherchée. Après la correction, un contrôle de deux traversées accélérées n'a plus aucune image au-dessus de 30 ms (pires : 27,0 et 26,4 ms).
 
 ## Conditions
 - 28 décembre 2026, build Windows normal (pas de développement) de `Test_World`, éditeur Unity fermé.

@@ -302,6 +302,37 @@ namespace Harmont.Tests
                 Assert.Less(Vector3.Distance(before[i], spawner.Pairs[i].artifact.transform.position), 0.01f);
         }
 
+        /// <summary>La pose suit le chargement, un artefact par image ; une sauvegarde faite pendant la pose les a tous.</summary>
+        [UnityTest]
+        public IEnumerator ArtifactSpawner_SpreadsOverFrames_CaptureMeanwhileIsComplete()
+        {
+            var spawner = Object.FindAnyObjectByType<ArtifactSpawner>();
+            int placed = spawner.transform.childCount; // sans passer par Spawned, qui terminerait la pose
+            Assert.Greater(placed, 1, "La pose doit s'être terminée seule après le chargement.");
+            Assert.AreEqual(placed, spawner.Spawned.Count, "La pose ne s'est pas terminée seule.");
+
+            ArtifactSpawner captured = Copy(spawner), interrupted = Copy(spawner);
+            yield return null;
+            Assert.Less(captured.transform.childCount, placed, "Tout a été posé sur la première image.");
+            ArtifactSpawnerState state = captured.CaptureState();
+            Assert.AreEqual(placed, state.taken.Length, "Sauvegarde incomplète pendant la pose.");
+            Assert.AreEqual(spawner.CaptureState().seed, state.seed);
+
+            interrupted.gameObject.SetActive(false);
+            yield return null;
+            interrupted.gameObject.SetActive(true);
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(placed, interrupted.transform.childCount, "La pose doit reprendre après une désactivation.");
+        }
+
+        ArtifactSpawner Copy(ArtifactSpawner source)
+        {
+            ArtifactSpawner copy = Object.Instantiate(source, source.transform.parent);
+            for (int i = copy.transform.childCount - 1; i >= 0; i--)
+                Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
+            return copy;
+        }
+
         [UnityTest]
         public IEnumerator Artifact_UnderReticleFromItsSide_ShowsPromptAndIsPickedUp()
         {

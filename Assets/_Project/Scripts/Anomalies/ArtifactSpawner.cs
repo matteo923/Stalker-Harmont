@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Harmont.Items;
 using UnityEngine;
@@ -21,6 +22,8 @@ namespace Harmont.Anomalies
     /// à <see cref="standDistance"/> le voit sans obstacle, est hors de tout volume pour un corps de rayon
     /// <see cref="bodyRadius"/>, et se rejoint en ligne droite sans danger ni obstacle depuis le chemin sûr
     /// (<see cref="SafePath"/>, s'il existe). Sans emplacement valable, l'anomalie reste sans artefact.
+    /// La pose suit le chargement, une anomalie par image, pour ne pas figer l'arrivée d'une cellule ; lire ou
+    /// enregistrer les artefacts la termine aussitôt.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ArtifactSpawner : MonoBehaviour
@@ -78,36 +81,85 @@ namespace Harmont.Anomalies
         readonly List<(ArtifactPickup prefab, Vector3 position, Quaternion rotation, string name)> _slots = new();
 
         /// <summary>Artefacts posés au chargement (null une fois ramassés).</summary>
-        public IReadOnlyList<ArtifactPickup> Spawned => _spawned;
+        public IReadOnlyList<ArtifactPickup> Spawned
+        {
+            get
+            {
+                Complete();
+                return _spawned;
+            }
+        }
+
         /// <summary>Anomalie de chaque artefact posé.</summary>
-        public IReadOnlyList<(AnomalyBase anomaly, ArtifactPickup artifact)> Pairs => _pairs;
+        public IReadOnlyList<(AnomalyBase anomaly, ArtifactPickup artifact)> Pairs
+        {
+            get
+            {
+                Complete();
+                return _pairs;
+            }
+        }
+
         public float EdgeDistance => edgeDistance;
         public float BodyRadius => bodyRadius;
 
         int _drawnSeed;
         ArtifactSpawnerState _restored;
+        /// <summary>Pose en cours, avancée d'une anomalie par image ; null une fois finie.</summary>
+        IEnumerator _pending;
 
         void Start()
         {
-            if (_restored == null)
-            {
-                Spawn();
-                return;
-            }
-            Spawn(_restored.seed);
-            RestoreTaken(_restored.taken);
+            _pending = _restored == null ? Draw(NewSeed(), null) : Draw(_restored.seed, _restored.taken);
             _restored = null;
+            StartCoroutine(SpawnOverFrames());
         }
 
-        public ArtifactSpawnerState CaptureState() => _restored ?? new() { seed = _drawnSeed, taken = CaptureTaken() };
+        void OnEnable()
+        {
+            if (_pending != null) StartCoroutine(SpawnOverFrames()); // désactivé pendant la pose : elle reprend
+        }
+
+        IEnumerator SpawnOverFrames()
+        {
+            do yield return null;
+            while (Step());
+        }
+
+        /// <summary>Avance la pose d'une anomalie ; faux quand elle est finie.</summary>
+        bool Step()
+        {
+            if (_pending == null) return false;
+            if (_pending.MoveNext()) return true;
+            _pending = null;
+            return false;
+        }
+
+        void Complete()
+        {
+            while (Step()) { }
+        }
+
+        public ArtifactSpawnerState CaptureState()
+        {
+            if (_restored != null) return _restored;
+            bool[] taken = CaptureTaken(); // termine la pose, donc fixe la graine
+            return new() { seed = _drawnSeed, taken = taken };
+        }
 
         /// <summary>À appeler avant Start : même tirage qu'à la visite précédente, sans les artefacts déjà pris.</summary>
         public void RestoreState(ArtifactSpawnerState state) => _restored = state;
 
         /// <summary>Retire les artefacts posés puis refait le tirage.</summary>
-        public void Spawn() => Spawn(randomizeSeed ? Environment.TickCount : seed);
+        public void Spawn()
+        {
+            _pending = Draw(NewSeed(), null);
+            Complete();
+        }
 
-        void Spawn(int drawSeed)
+        int NewSeed() => randomizeSeed ? Environment.TickCount : seed;
+
+        IEnumerator Draw(int drawSeed, IReadOnlyList<bool> taken)
         {
             _drawnSeed = drawSeed;
             Clear();
@@ -120,10 +172,15 @@ namespace Harmont.Anomalies
             var random = new System.Random(drawSeed);
             foreach (var anomaly in anomalies)
             {
+                if (anomaly == null) continue; // déchargée pendant la pose
                 ArtifactPickup prefab = PrefabFor(anomaly.Config);
                 if (prefab == null) continue;
                 if (random.NextDouble() >= chance) continue;
-                if (!TryFindSpot(anomaly, path, random, out Vector3 spot)) continue;
+                if (!TryFindSpot(anomaly, path, random, out Vector3 spot))
+                {
+                    yield return null;
+                    continue;
+                }
 
                 Quaternion yaw = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
                 ArtifactPickup artifact = Instantiate(prefab, spot, yaw, transform);
@@ -131,7 +188,9 @@ namespace Harmont.Anomalies
                 _spawned.Add(artifact);
                 _pairs.Add((anomaly, artifact));
                 _slots.Add((prefab, spot, yaw, artifact.name));
+                yield return null;
             }
+            if (taken != null) ApplyTaken(taken);
         }
 
         void Clear()
@@ -146,6 +205,7 @@ namespace Harmont.Anomalies
         /// <summary>Pour chaque artefact posé, vrai s'il a été ramassé (point de contrôle).</summary>
         public bool[] CaptureTaken()
         {
+            Complete();
             var taken = new bool[_spawned.Count];
             for (int i = 0; i < taken.Length; i++) taken[i] = _spawned[i] == null;
             return taken;
@@ -157,6 +217,12 @@ namespace Harmont.Anomalies
         /// quand le point de départ est enregistré avant le tirage) compte comme présent.
         /// </summary>
         public void RestoreTaken(IReadOnlyList<bool> taken)
+        {
+            Complete();
+            ApplyTaken(taken);
+        }
+
+        void ApplyTaken(IReadOnlyList<bool> taken)
         {
             for (int i = 0; i < _slots.Count; i++)
             {

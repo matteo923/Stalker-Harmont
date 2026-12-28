@@ -82,12 +82,18 @@ namespace Harmont.Diagnostics // pas Harmont.Debug : ce nom masquerait UnityEngi
         /// <summary>Images par seconde moyennes du centième d'images le plus lent (une au moins) ; 0 sans mesure.</summary>
         public float OnePercentLowFps()
         {
-            if (_count == 0) return 0f;
             for (int i = 0; i < _count; i++) _sorted[i] = _frames[(_next - _count + i + Capacity) % Capacity];
-            Array.Sort(_sorted, 0, _count);
-            int worst = Mathf.Max(1, Mathf.CeilToInt(_count * WorstShare));
+            return OnePercentLow(_sorted, _count);
+        }
+
+        /// <summary>Même calcul sur les <paramref name="count"/> premières durées d'image du tableau, qu'il trie sur place.</summary>
+        public static float OnePercentLow(float[] seconds, int count)
+        {
+            if (count == 0) return 0f;
+            Array.Sort(seconds, 0, count);
+            int worst = Mathf.Max(1, Mathf.CeilToInt(count * WorstShare));
             float total = 0f;
-            for (int i = _count - worst; i < _count; i++) total += _sorted[i];
+            for (int i = count - worst; i < count; i++) total += seconds[i];
             return total > 0f ? worst / total : 0f;
         }
 

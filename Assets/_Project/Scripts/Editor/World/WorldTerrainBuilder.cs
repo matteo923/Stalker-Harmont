@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.IO;
 using Harmont.World;
+using Unity.AI.Navigation;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 namespace Harmont.Editor
@@ -14,6 +16,8 @@ namespace Harmont.Editor
     /// cellule de <see cref="WorldGrid"/>, avec un maillage de 250 m au pas de 5 m, son MeshCollider et M_Terrain
     /// (copie de M_Earth avec couleur de sommet). Hauteur, normale et couleur ne dépendent que de la position dans le
     /// monde : deux cellules voisines ont les mêmes sommets sur leur bord commun, ce que le builder contrôle à la fin.
+    /// Chaque cellule a sa NavMesh, pour le type d'agent des PNJ, dans un asset à part (la scène passerait en binaire), et un
+    /// <see cref="WorldNavMesh"/> qui la relie aux cellules voisines chargées.
     /// Les cellules sont inscrites dans la liste des scènes du build.
     /// Réexécutable : seul l'objet Terrain est refait, sur place ; le reste de la scène est conservé.
     /// </summary>
@@ -22,8 +26,10 @@ namespace Harmont.Editor
     {
         const string MenuPath = "Tools/Harmont/Build World";
         const string SceneFolder = "Assets/_Project/Scenes/World";
+        const string NavMeshFolder = SceneFolder + "/NavMesh";
         const string SourceMaterialPath = "Assets/_Project/Art/Materials/M_Earth.mat";
         const string MaterialPath = "Assets/_Project/Art/Materials/M_Terrain.mat";
+        const string NpcPrefabPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string EnvironmentLayer = "Environment";
         const string TerrainName = "Terrain";
 
@@ -59,6 +65,12 @@ namespace Harmont.Editor
         /// <summary>Largeur du fondu de couleur, à cheval sur le bord des cellules, en mètres.</summary>
         const float BlendWidth = 60f;
 
+        /// <summary>Hauteur du volume de cuisson, centré sur la hauteur 0, en mètres.</summary>
+        const float NavMeshHeight = 100f;
+
+        /// <summary>Écart horizontal admis entre un point de bord et la NavMesh, en mètres.</summary>
+        const float BorderTolerance = 0.01f;
+
         static readonly int AffineId = Shader.PropertyToID("_AffineAmount");
         static readonly int VertexColorId = Shader.PropertyToID("_UseVertexColor");
 
@@ -75,15 +87,22 @@ namespace Harmont.Editor
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             Material material = LoadOrCreateMaterial();
             if (material == null) return;
+            var npc = AssetDatabase.LoadAssetAtPath<GameObject>(NpcPrefabPath);
+            if (npc == null || !npc.TryGetComponent(out NavMeshAgent agent))
+            {
+                Debug.LogError($"[Harmont] Build World : {NpcPrefabPath} introuvable ou sans NavMeshAgent (Tools/Harmont/Build NPC Stalker).");
+                return;
+            }
             TestRoomBuilder.EnsureFolder(SceneFolder);
+            TestRoomBuilder.EnsureFolder(NavMeshFolder);
 
             SceneSetup[] openScenes = EditorSceneManager.GetSceneManagerSetup();
             try
             {
-                if (BuildCells(layer, material) && CheckSeams())
+                if (BuildCells(layer, material) && BuildNavMeshes(layer, agent.agentTypeID) && CheckSeams())
                 {
                     AddToBuildSettings();
-                    Debug.Log($"[Harmont] Build World : {BlockSide * BlockSide} cellules dans {SceneFolder}, raccords exacts, "
+                    Debug.Log($"[Harmont] Build World : {BlockSide * BlockSide} cellules dans {SceneFolder}, raccords exacts, NavMesh cuites, "
                         + "inscrites dans la liste des scènes du build.");
                 }
             }
@@ -141,6 +160,111 @@ namespace Harmont.Editor
             collider.sharedMesh = null; // force la prise en compte du maillage modifié
             collider.sharedMesh = mesh;
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        /// <summary>
+        /// Cuit toutes les cellules, ouvertes ensemble : le décor des voisines porte chaque NavMesh jusqu'au bord,
+        /// sans le retrait du rayon de l'agent.
+        /// </summary>
+        static bool BuildNavMeshes(int layer, int agentType)
+        {
+            var terrains = new Dictionary<Vector2Int, GameObject>();
+            OpenSceneMode mode = OpenSceneMode.Single;
+            foreach (Vector2Int cell in Cells())
+            {
+                Scene scene = EditorSceneManager.OpenScene(ScenePathOf(cell), mode);
+                mode = OpenSceneMode.Additive;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    if (root.name != TerrainName) continue;
+                    terrains[cell] = root;
+                    if (root.TryGetComponent(out NavMeshSurface surface)) surface.RemoveData();
+                }
+            }
+            Physics.SyncTransforms();
+
+            foreach (Vector2Int cell in Cells())
+            {
+                ShowProgress("NavMesh", cell);
+                BuildNavMesh(terrains[cell], cell, layer, agentType);
+                EditorSceneManager.MarkSceneDirty(terrains[cell].scene);
+                if (EditorSceneManager.SaveScene(terrains[cell].scene)) continue;
+                Debug.LogError($"[Harmont] Build World : échec de l'enregistrement de {ScenePathOf(cell)}.");
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Cuit le décor (layer Environment) dans les limites de la cellule, puis relève ses bords.</summary>
+        static void BuildNavMesh(GameObject terrain, Vector2Int cell, int layer, int agentType)
+        {
+            var surface = GetOrAdd<NavMeshSurface>(terrain);
+            surface.agentTypeID = agentType;
+            surface.collectObjects = CollectObjects.Volume;
+            surface.center = new Vector3(WorldGrid.CellSize * 0.5f, 0f, WorldGrid.CellSize * 0.5f);
+            surface.size = new Vector3(WorldGrid.CellSize, NavMeshHeight, WorldGrid.CellSize);
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = 1 << layer;
+            surface.BuildNavMesh();
+
+            var heights = new float[4 * WorldNavMesh.SegmentsPerSide];
+            int closed = 0;
+            for (int i = 0; i < heights.Length; i++)
+            {
+                var side = (CellSide)(i / WorldNavMesh.SegmentsPerSide);
+                heights[i] = BorderHeight(cell, side, i % WorldNavMesh.SegmentsPerSide, agentType);
+                if (heights[i] <= WorldNavMesh.Closed && HasNeighbour(cell, side)) closed++;
+            }
+            if (closed > 0)
+                Debug.LogWarning($"[Harmont] Build World : {WorldGrid.SceneNameOf(cell)}, {closed} tronçon(s) de bord sans liaison.");
+            GetOrAdd<WorldNavMesh>(terrain).SetBorders(cell, heights);
+
+            surface.RemoveData(); // le relevé des voisines ne doit voir que leur propre NavMesh
+            surface.navMeshData = SaveNavMesh(surface.navMeshData, cell);
+        }
+
+        static bool HasNeighbour(Vector2Int cell, CellSide side) => side switch
+        {
+            CellSide.South => cell.y > 0,
+            CellSide.West => cell.x > 0,
+            CellSide.North => cell.y < BlockSide - 1,
+            _ => cell.x < BlockSide - 1,
+        };
+
+        /// <summary>Écrit l'asset de la cellule sur place : il garde son GUID, et la scène sa référence.</summary>
+        static NavMeshData SaveNavMesh(NavMeshData baked, Vector2Int cell)
+        {
+            string path = $"{NavMeshFolder}/NavMesh-{WorldGrid.SceneNameOf(cell)}.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<NavMeshData>(path);
+            if (asset == null)
+            {
+                AssetDatabase.CreateAsset(baked, path);
+                return baked;
+            }
+            baked.name = asset.name;
+            EditorUtility.CopySerialized(baked, asset);
+            AssetDatabase.SaveAssetIfDirty(asset);
+            Object.DestroyImmediate(baked);
+            return asset;
+        }
+
+        /// <summary>Hauteur de la NavMesh au milieu du tronçon, ou Closed s'il n'est pas praticable d'un bout à l'autre.</summary>
+        static float BorderHeight(Vector2Int cell, CellSide side, int segment, int agentType)
+        {
+            Vector3 along = side is CellSide.South or CellSide.North ? Vector3.right : Vector3.forward;
+            var filter = new NavMeshQueryFilter { agentTypeID = agentType, areaMask = NavMesh.AllAreas };
+            float height = WorldNavMesh.Closed;
+            // Les bouts d'abord, le milieu en dernier ; à 1 m du bout, hors du retrait des coins de la cellule.
+            foreach (float offset in new[] { -1f, 1f, 0f })
+            {
+                Vector3 point = WorldNavMesh.BorderPoint(cell, side, segment) + along * (offset * (WorldNavMesh.SegmentLength * 0.5f - 1f));
+                point.y = HeightAt(point.x, point.z);
+                if (!NavMesh.SamplePosition(point, out NavMeshHit hit, 1f, filter)) return WorldNavMesh.Closed;
+                if (Vector2.Distance(new Vector2(hit.position.x, hit.position.z), new Vector2(point.x, point.z)) > BorderTolerance)
+                    return WorldNavMesh.Closed;
+                height = hit.position.y;
+            }
+            return height;
         }
 
         static void FillMesh(Mesh mesh, Vector2Int cell)
@@ -235,6 +359,11 @@ namespace Harmont.Editor
                 {
                     if (root.name != TerrainName) continue;
                     terrains++;
+                    if (root.GetComponent<NavMeshSurface>().navMeshData == null)
+                    {
+                        Debug.LogError($"[Harmont] Build World : NavMesh absente de {scene.path}.");
+                        return false;
+                    }
                     Mesh mesh = root.GetComponent<MeshCollider>().sharedMesh;
                     Vector3[] positions = mesh.vertices;
                     for (int i = 0; i < positions.Length; i++) positions[i] = root.transform.TransformPoint(positions[i]);

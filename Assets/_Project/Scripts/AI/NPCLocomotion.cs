@@ -19,7 +19,8 @@ namespace Harmont.AI
     /// ralentit, voire pivote sur place, tant qu'il ne lui fait pas face. En visée, la couche UpperBody tient la pose de
     /// visée ; les jambes marchent droit devant, de côté ou à reculons, jamais en diagonale (le mélange des clips y fait
     /// glisser les pieds), et le buste pivote du reste vers le point visé, que la tête regarde. <see cref="Lean"/> penche
-    /// le buste de côté (<see cref="BodyLean"/>).
+    /// le buste de côté (<see cref="BodyLean"/>). Une liaison de NavMesh (bord de cellule) est franchie à l'allure du
+    /// trajet : l'agent, lui, la sauterait en une image.
     /// </summary>
     [DefaultExecutionOrder(-10)] // buste et tête en place avant que NPCPerception regarde
     [RequireComponent(typeof(NavMeshAgent))]
@@ -59,6 +60,8 @@ namespace Harmont.AI
         float _twist;
         int _strafeQuarter; // sens de marche en visée : quarts de tour depuis le point visé
         bool _strafing;
+        bool _onLink;
+        Vector3 _linkVelocity;
 
         /// <summary>Allure du trajet en cours, modifiable en route.</summary>
         public NPCGait Gait { get; set; }
@@ -82,7 +85,7 @@ namespace Harmont.AI
             get => lean != null ? lean.Target : 0f;
             set { if (lean != null) lean.Target = value; }
         }
-        public Vector3 Velocity => _agent != null ? _agent.velocity : Vector3.zero;
+        public Vector3 Velocity => _onLink ? _linkVelocity : _agent != null ? _agent.velocity : Vector3.zero;
 
         void Awake()
         {
@@ -107,10 +110,12 @@ namespace Harmont.AI
             _agent.acceleration = config.acceleration;
             _agent.stoppingDistance = 0f;
             _agent.autoBraking = true;
+            _agent.autoTraverseOffMeshLink = false; // voir UpdateLink
         }
 
         void OnDisable()
         {
+            _onLink = false;
             if (_agent != null) Stop();
         }
 
@@ -150,6 +155,7 @@ namespace Harmont.AI
 
         void Update()
         {
+            UpdateLink();
             UpdateArrival();
             UpdateFacing();
             UpdateLocomotion();
@@ -157,6 +163,26 @@ namespace Harmont.AI
         }
 
         void LateUpdate() => TwistTorso();
+
+        /// <summary>Franchit une liaison en ligne droite, en gardant la vitesse d'entrée, rendue à l'agent à la sortie.</summary>
+        void UpdateLink()
+        {
+            if (!_agent.isOnOffMeshLink)
+            {
+                _onLink = false;
+                _linkVelocity = _agent.velocity;
+                return;
+            }
+            _onLink = true;
+            Vector3 position = transform.position;
+            Vector3 end = _agent.currentOffMeshLinkData.endPos + Vector3.up * _agent.baseOffset;
+            float speed = Mathf.MoveTowards(_linkVelocity.magnitude, _agent.speed, _agent.acceleration * Time.deltaTime);
+            _linkVelocity = (end - position).normalized * speed;
+            transform.position = Vector3.MoveTowards(position, end, speed * Time.deltaTime);
+            if (transform.position != end) return;
+            _agent.CompleteOffMeshLink();
+            _agent.velocity = _linkVelocity;
+        }
 
         void UpdateArrival()
         {
@@ -167,7 +193,8 @@ namespace Harmont.AI
 
         void UpdateFacing()
         {
-            Vector3 path = IsMoving && !_agent.pathPending ? Flat(_agent.steeringTarget - transform.position) : Vector3.zero;
+            Vector3 path = _onLink ? Flat(_linkVelocity)
+                : IsMoving && !_agent.pathPending ? Flat(_agent.steeringTarget - transform.position) : Vector3.zero;
             Vector3 aim = IsAiming ? Flat(_aimPoint - transform.position) : Vector3.zero;
             Vector3 direction = IsAiming ? StrafeFacing(aim, path) : path;
 
@@ -247,7 +274,7 @@ namespace Harmont.AI
 
         void UpdateLocomotion()
         {
-            Vector3 local = transform.InverseTransformDirection(_agent.velocity);
+            Vector3 local = transform.InverseTransformDirection(Velocity);
             var target = new Vector2(local.x, local.z);
             if (target.magnitude < StoppedSpeed) target = Vector2.zero;
             _smoothed = Vector2.SmoothDamp(_smoothed, target, ref _smoothVelocity, config.animationDampTime,

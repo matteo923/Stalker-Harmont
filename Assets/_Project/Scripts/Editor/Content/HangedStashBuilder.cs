@@ -24,7 +24,10 @@ namespace Harmont.Editor
         const string LetterPath = ItemsFolder + "/Notes/Note_IlyaLetter.asset";
 
         /// <summary>Cible de l'étape « ilya », à donner au QuestTrigger de la scène.</summary>
-        public const string IlyaPlaceTarget = "porte_ilya";
+        public const string IlyaPlaceTarget = "ilya_bar";
+
+        /// <summary>Posé en ouvrant la cachette avec la clé.</summary>
+        public const string LockerOpenFlag = "q13_casier_ouvert";
 
         public const string GiveAllEnding = "tout_remettre";
         public const string LetterOnlyEnding = "lettre_seule";
@@ -91,7 +94,7 @@ namespace Harmont.Editor
                     QuestBuilderUtil.Collect("cle", "Prendre la clé rouillée du pendu.", key),
                     QuestBuilderUtil.Collect("enveloppe", "Trouver la cachette que la clé ouvre.", envelope),
                     // Un lieu et non un dialogue : arrivé près d'Ilya, le joueur ouvre aussitôt le dialogue du choix.
-                    QuestBuilderUtil.Reach("ilya", "Lire la lettre (PDA, onglet Notes), puis trouver Ilya. Il habite la rue du bar.", IlyaPlaceTarget),
+                    QuestBuilderUtil.Reach("ilya", "Lire la lettre (PDA, onglet Notes), puis trouver Ilya. Il traîne au bar.", IlyaPlaceTarget),
                 };
                 QuestEnding letterOnly = QuestBuilderUtil.Ending(LetterOnlyEnding, $"Donner la lettre à Ilya et garder l'argent, {Money}.",
                     LetterOnlyMoral, "Hanged stash: gave the letter, kept the money");

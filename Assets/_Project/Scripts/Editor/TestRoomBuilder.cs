@@ -643,17 +643,6 @@ namespace Harmont.Editor
         internal static LootContainer BuildLootCrate(string name, Vector3 position, float yaw, (string asset, int amount)[] items,
             string displayName = CrateDisplayName)
         {
-            EnsureFolder(ItemsConfigFolder);
-            var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
-            if (config == null)
-            {
-                config = ScriptableObject.CreateInstance<InventoryConfig>();
-                config.slotCount = CrateSlots;
-                config.slotsPerRow = CrateSlotsPerRow;
-                config.maxWeightKg = CrateMaxWeightKg;
-                AssetDatabase.CreateAsset(config, CrateConfigPath);
-            }
-
             GameObject crate;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(CrateModelPath);
             if (model != null)
@@ -676,6 +665,23 @@ namespace Harmont.Editor
             int layer = LayerMask.NameToLayer(InteractableLayer);
             if (layer >= 0)
                 foreach (Transform t in crate.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+
+            return AddLootContainer(crate, items, displayName);
+        }
+
+        /// <summary>Rend <paramref name="crate"/> fouillable : InventoryManager relié à InventoryConfig_Crate et LootContainer rempli de <paramref name="items"/>.</summary>
+        internal static LootContainer AddLootContainer(GameObject crate, (string asset, int amount)[] items, string displayName)
+        {
+            EnsureFolder(ItemsConfigFolder);
+            var config = AssetDatabase.LoadAssetAtPath<InventoryConfig>(CrateConfigPath);
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<InventoryConfig>();
+                config.slotCount = CrateSlots;
+                config.slotsPerRow = CrateSlotsPerRow;
+                config.maxWeightKg = CrateMaxWeightKg;
+                AssetDatabase.CreateAsset(config, CrateConfigPath);
+            }
 
             var inventory = crate.AddComponent<InventoryManager>();
             var inventorySo = new SerializedObject(inventory);

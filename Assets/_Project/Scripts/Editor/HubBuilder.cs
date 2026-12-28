@@ -34,7 +34,7 @@ namespace Harmont.Editor
     /// il fait avancer les étapes « contrat » et « retour » ; ShopManager sur Shop_Fence), Tomas à la sienne
     /// (Dial_Tomas*, selon Q01_PriceOfMilk dont il fait avancer les étapes ; après la
     /// vente, il marche jusqu'à la porte et ne revient plus : QuestAftermathNPC), Irina au bout du comptoir côté mur
-    /// (Dial_Irina*, selon Q02_LastFrequency), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
+    /// (Dial_Irina*, selon Q02_LastFrequency), Ilya contre le mur, entre les tables 2 et 4 (Dial_Ilya*, selon Q13_HangedStash), trois clients aux autres tables et au comptoir, dont l'accueil suit la morale
     /// (BarPatronNPC), comme l'atmosphère de la salle (HubAtmosphereController), qui joue aussi la musique et les sons du
     /// bar : murmures, verres au comptoir, radio au meuble à bouteilles. Un poste radio posé sur le comptoir
     /// (SaveRadio.prefab) sauvegarde la partie. Réexécutable.
@@ -71,6 +71,12 @@ namespace Harmont.Editor
         const string IrinaName = "Irina";
         const string IrinaModelPath = "Assets/_Project/Art/Models/Characters/SK_Civil_Client3.fbx"; // provisoire : pas encore de modèle à elle
         const string IrinaSpawnId = "Spawn_Irina";
+        const string IlyaName = "Ilya";
+        const string IlyaModelPath = "Assets/_Project/Art/Models/Characters/SK_Stalker_NPC.fbx"; // provisoire : pas encore de modèle à lui
+        const string IlyaMaskPart = "SK_Stalker_NPC_GasMask";
+        const string IlyaSpawnId = "Spawn_Ilya";
+        const int IlyaTableA = 2, IlyaTableB = 4; // debout entre ces deux tables, à l'écart de l'entrée
+        const float IlyaWallDistance = 0.7f;
         const float IrinaWallDistance = 0.9f;   // du mur au bout du comptoir, au-delà du dernier tabouret
         const string LocomotionConfigPath = "Assets/_Project/ScriptableObjects/AI/NPCLocomotionConfig.asset";
         const float DoorstepDistance = 0.55f;   // devant la porte, là où Tomas disparaît en partant
@@ -197,6 +203,8 @@ namespace Harmont.Editor
             if (frequency == null) return;
             QuestData photo = TornPhotoBuilder.Save();
             if (photo == null) return;
+            QuestData stash = HangedStashBuilder.Save();
+            if (stash == null) return;
             Transform dumpDoor = BuildDumpDoor(bar, environment, layer);
             Physics.SyncTransforms();
             List<Transform> spawns = BuildSpawnPoints(bar, dumpDoor);
@@ -235,6 +243,14 @@ namespace Harmont.Editor
             if (!irina) return;
             irina.GetComponent<DialogueNPC>().Setup(irinaDialogues);
             BuildFrequencyTriggers(irina, frequency);
+            DialogueOption[] ilyaDialogues = HangedStashBuilder.SaveIlya(stash);
+            if (ilyaDialogues == null) return;
+            GameObject ilya = BuildPatron(IlyaName, IlyaModelPath, spawns.Find(s => s.name == IlyaSpawnId), ilyaDialogues[0].dialogue);
+            if (!ilya) return;
+            ilya.GetComponent<DialogueNPC>().Setup(ilyaDialogues);
+            Transform mask = Find(ilya.transform, IlyaMaskPart);
+            if (mask != null) mask.gameObject.SetActive(false); // à visage découvert au bar
+            BuildTableZone("QuestZone_Ilya", ilya, stash, HangedStashBuilder.IlyaPlaceTarget);
             if (!BuildClients(spawns)) return;
             if (!BuildSaveRadio(bar)) return;
 
@@ -578,6 +594,11 @@ namespace Harmont.Editor
             // Irina : à l'autre bout, entre le dernier tabouret et le mur.
             var atWall = new Vector3(-openSide * (InnerX - IrinaWallDistance), 0f, atCounter.z);
             Add(IrinaSpawnId, atWall, atWall - Vector3.forward * roomSide);
+
+            // Ilya : adossé au mur, entre deux tables, face à la salle.
+            Vector3 between = (Find(bar, TableName(IlyaTableA)).position + Find(bar, TableName(IlyaTableB)).position) * 0.5f;
+            var aside = new Vector3(Mathf.Sign(between.x) * (InnerX - IlyaWallDistance), 0f, between.z);
+            Add(IlyaSpawnId, aside, aside - Vector3.right * Mathf.Sign(aside.x));
 
             for (int i = 1; i <= TableCount; i++)
             {

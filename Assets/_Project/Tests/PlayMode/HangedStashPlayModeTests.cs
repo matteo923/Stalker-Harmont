@@ -20,8 +20,8 @@ using Object = UnityEngine.Object;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Q13_HangedStash dans Hub_BarBorscht (Build Hub) : clé et enveloppe ajoutées par code, lettre versée au PDA, puis un Ilya de
-    /// fortune : tout remettre (morale +10), la lettre seule (150, morale -5) ou tout garder (150, morale -10), une seule fois.
+    /// Q13_HangedStash dans Hub_BarBorscht (Build Hub) : clé et enveloppe ajoutées par code, lettre versée au PDA, puis Ilya, à sa
+    /// place : tout remettre (morale +10), la lettre seule (150, morale -5) ou tout garder (150, morale -10), une seule fois.
     /// </summary>
     public sealed class HangedStashPlayModeTests
     {
@@ -58,16 +58,8 @@ namespace Harmont.Tests
             _inventory = _player.GetComponent<InventoryManager>();
             _dialogue = Object.FindAnyObjectByType<DialogueManager>();
 
-            // Mêmes options que HangedStashBuilder.SaveIlya, hors de portée de cet assembly.
-            _ilya = GameObject.CreatePrimitive(PrimitiveType.Capsule).AddComponent<DialogueNPC>();
-            _ilya.transform.position = new Vector3(0f, 50f, 0f);
-            _ilya.Setup(
-                Option("Dial_Ilya", new DialogueCondition
-                    { type = DialogueConditionType.QuestState, quest = _quest, questState = DialogueQuestState.AwaitingEnding }),
-                Option("Dial_Ilya_Given", new DialogueCondition { type = DialogueConditionType.Flag, flag = GiveAllFlag }),
-                Option("Dial_Ilya_Letter", new DialogueCondition { type = DialogueConditionType.Flag, flag = LetterOnlyFlag }),
-                Option("Dial_Ilya_Robbed", new DialogueCondition { type = DialogueConditionType.Flag, flag = KeepAllFlag }));
-            // Le pendu et sa cachette ne sont pas encore dans le monde : même déclencheur que celui de leur future scène.
+            _ilya = GameObject.Find("Ilya").GetComponent<DialogueNPC>();
+            // Le pendu et sa cachette sont à la décharge : même déclencheur que le sien.
             new GameObject("QuestCollect_HangedStash").AddComponent<QuestTrigger>().Setup(_quest, QuestStepType.Collect, newStartsQuest: true);
             yield return new WaitForSeconds(0.3f);
             _money = _wallet.Balance;
@@ -130,7 +122,11 @@ namespace Harmont.Tests
             CollectionAssert.Contains(NoteArchive.Notes, letter, "La lettre doit se lire dans le PDA.");
             yield return ReadPda(_quest.steps[2].objective);
 
-            Assert.IsTrue(QuestManager.TryAdvance(_quest, "ilya")); // sa porte n'est pas encore dans le monde
+            var controller = _player.GetComponent<CharacterController>();
+            controller.enabled = false;
+            _player.transform.position = _ilya.transform.position + _ilya.transform.forward * 1.4f;
+            controller.enabled = true;
+            yield return new WaitForSeconds(0.2f);
             Assert.IsTrue(QuestManager.IsAwaitingEnding(_quest));
             yield return ReadPda("Prendre une décision.");
         }
@@ -209,12 +205,6 @@ namespace Harmont.Tests
             Assert.IsFalse(_dialogue.IsOpen, "Le dialogue doit finir.");
             yield return null;
         }
-
-        static DialogueOption Option(string file, DialogueCondition condition) => new DialogueOption
-        {
-            dialogue = Load<DialogueData>("Dialogues/" + file),
-            conditions = new[] { condition },
-        };
 
         static T Load<T>(string file) where T : Object
         {

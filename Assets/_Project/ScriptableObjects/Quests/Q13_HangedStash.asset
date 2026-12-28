@@ -32,9 +32,9 @@ MonoBehaviour:
     amount: 1
     flag: 
   - id: ilya
-    objective: Lire la lettre (PDA, onglet Notes), puis trouver Ilya. Il habite la rue du bar.
+    objective: "Lire la lettre (PDA, onglet Notes), puis trouver Ilya. Il tra\xEEne au bar."
     type: 2
-    targetId: porte_ilya
+    targetId: ilya_bar
     item: {fileID: 0}
     amount: 1
     flag: 

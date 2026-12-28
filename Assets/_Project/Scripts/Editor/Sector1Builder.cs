@@ -39,6 +39,8 @@ namespace Harmont.Editor
     /// Q04 (Sector1YouriBuilder) : Youri pris dans une gelée, dans le recoin entre la grande benne de la cour et le mur ; elle y laisse,
     /// avec celle du passage ouest, un chemin en S que les boulons révèlent. Corde dans la benne ouverte des carcasses, cache
     /// contre la voiture retournée, à l'est de la cour, du côté opposé au portail.
+    /// Q13 (Sector1StashBuilder) : clé rouillée au bord d'une bâche, dans la cour, sous le premier repère ; casier sous le fût du
+    /// pylône, à côté des cheveux d'ange, qui ne s'ouvre qu'avec elle.
     /// Deux rencontres scriptées (VisitorScriptedEncounter), jouées une fois : à l'entrée dans la cour, un Visiteur
     /// traverse au fond le passage du centre, sous le premier repère, d'un mur à l'autre ; puis, dans les carcasses, il
     /// ferme la grille du passage vers le campement, sous le deuxième repère. Le détour reste ouvert par les autres.
@@ -182,6 +184,12 @@ namespace Harmont.Editor
         // Q09 : une moitié dans le break au milieu des carcasses, l'autre au bout du banc, près du feu ; ordre libre.
         const int PhotoWreck = 11; // CarWagon de SectorPieces, flanc sans portes vers le passage du centre
         static readonly Vector3 PhotoBench = new(-12.38f, 0f, 21.1f);
+
+        // Q13 : bâche au pied du mur sud, à l'est du premier repère ; casier sous le fût du pylône, porte vers le sud, d'où on l'atteint.
+        static readonly Vector3 TarpPosition = new(5.3f, 0f, -9.3f);
+        const float TarpYaw = 98f;
+        static readonly Vector3 LockerPosition = new(15.2f, 0f, 2.75f);
+        const float LockerYaw = 180f;
 
         static readonly Vector2[] AngelHairs =
         {
@@ -411,6 +419,8 @@ namespace Harmont.Editor
             var photoWreck = SectorPieces[PhotoWreck];
             List<Transform> photos = Sector1PhotoBuilder.Build(layer, new Vector3(photoWreck.x, 0f, photoWreck.z), photoWreck.yaw, PhotoBench);
             if (photos == null) return;
+            List<Transform> stash = Sector1StashBuilder.Build(layer, TarpPosition, TarpYaw, LockerPosition, LockerYaw);
+            if (stash == null) return;
             AnomalyFieldBuilder.BuildSafePath(SafeRoute);
             if (!AnomalyFieldBuilder.BuildArtifactSpawner(layer, ArtifactChance, ArtifactSeed)) return;
             foreach (var (name, title, x, z, yaw, items) in LootCrates)
@@ -431,7 +441,7 @@ namespace Harmont.Editor
 
             Physics.SyncTransforms();
             BakeNavMesh(environment.gameObject, layer);
-            bool walkable = CheckWalkable(spawns, notes, signal, medicine, rope, photos) & CheckNavMesh(spawns);
+            bool walkable = CheckWalkable(spawns, notes, signal, medicine, rope, photos, stash) & CheckNavMesh(spawns);
             hinge.localRotation = Quaternion.identity; // Door prend la pose enregistrée pour la position fermée
 
             // Rechargé : NewScene a déchargé les assets sans référence. Posé après les contrôles, qu'il gênerait.
@@ -457,7 +467,7 @@ namespace Harmont.Editor
             AssetDatabase.SaveAssets();
             if (walkable)
                 Debug.Log(LogPrefix + $"{ScenePath} généré, {spawns.Count} points atteints, {Passages.Length} passages en boucles, "
-                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses et une cache, {notes.Count} notes.");
+                    + $"{Gravities.Length + Jellies.Length + AngelHairs.Length} anomalies contournables, {LootCrates.Length} caisses, une cache et un casier, {notes.Count} notes.");
         }
 
         // --- Assets -------------------------------------------------------------------------------
@@ -882,7 +892,7 @@ namespace Harmont.Editor
         /// Puis à SafeClearance de toute anomalie : chaque point est encore atteint et chaque passage se franchit.
         /// </summary>
         static bool CheckWalkable(List<Transform> spawns, List<Transform> notes, List<Transform> signal, Transform medicine, Transform rope,
-            List<Transform> photos)
+            List<Transform> photos, List<Transform> stash)
         {
             Vector3 start = spawns[0].position;
             var links = new Dictionary<Vector2Int, List<Vector2Int>>();
@@ -896,6 +906,7 @@ namespace Harmont.Editor
             foreach (Transform place in signal) targets.Add((place.name, new Vector3(place.position.x, 0f, place.position.z), NoteReach));
             targets.Add((rope.name, new Vector3(rope.position.x, 0f, rope.position.z), NoteReach));
             foreach (Transform photo in photos) targets.Add((photo.name, new Vector3(photo.position.x, 0f, photo.position.z), NoteReach));
+            foreach (Transform place in stash) targets.Add((place.name, new Vector3(place.position.x, 0f, place.position.z), NoteReach));
             targets.Add(("Youri", YouriPosition, YouriReach));
             targets.Add((CacheName, CachePosition, CrateReach));
             targets.Add((medicine.name, new Vector3(medicine.position.x, 0f, medicine.position.z), MedicineReach));

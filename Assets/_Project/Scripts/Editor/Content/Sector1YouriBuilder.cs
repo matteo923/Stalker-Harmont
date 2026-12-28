@@ -116,7 +116,7 @@ namespace Harmont.Editor
         }
 
         /// <summary>Tores empilés, couleurs de sommet alternées comme des torons.</summary>
-        static Mesh RopeMesh()
+        internal static Mesh RopeMesh()
         {
             var vertices = new List<Vector3>();
             var colors = new List<Color>();

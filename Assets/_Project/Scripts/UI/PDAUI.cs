@@ -5,13 +5,14 @@ using Harmont.Core;
 using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.World;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Harmont.UI
 {
-    public enum PDATab { Quests, Notes, Recap }
+    public enum PDATab { Quests, Notes, Map, Recap }
 
     /// <summary>
     /// PDA usé du joueur : l'action Journal l'ouvre (état Journal, jeu non figé) et le referme, Échap aussi (GameStateController).
@@ -19,6 +20,7 @@ namespace Harmont.UI
     /// survolée ou sélectionnée : résumé, étapes franchies, étape en cours.
     /// Onglet Notes : notes lues (<see cref="NoteArchive"/>), les plus récentes d'abord, et texte de la note sélectionnée.
     /// Valider ou cliquer une note à enregistrement (<see cref="AudioLog"/>) le lit ou l'arrête ; la lecture continue PDA fermé.
+    /// Onglet Carte : cellules du monde déjà visitées et position du joueur, dessinées par <see cref="PDAMapUI"/>.
     /// Onglet Bilan : bilan des actes finis (<see cref="ActRecap"/>), découvertes et choix ; masqué tant qu'aucun acte n'est fini.
     /// Gauche et droite, ou un clic, changent d'onglet : sélectionner le bouton d'un onglet l'ouvre.
     /// Relit <see cref="QuestManager"/> à l'ouverture et à chaque changement de quête tant qu'il est ouvert.
@@ -33,7 +35,9 @@ namespace Harmont.UI
         [SerializeField] Text detailsLabel;
         [SerializeField] Button questTab;
         [SerializeField] Button noteTab;
+        [SerializeField] Button mapTab;
         [SerializeField] Button recapTab;
+        [SerializeField] PDAMapUI map;
         [Tooltip("Bilans d'acte, dans l'ordre des actes.")]
         [SerializeField] ActRecap[] recaps = Array.Empty<ActRecap>();
         [Tooltip("Rayures et saletés de la coque, dessinées à l'exécution.")]
@@ -58,6 +62,8 @@ namespace Harmont.UI
         [SerializeField] string awaitingEndingText = "Prendre une décision.";
         [SerializeField] string notesHeader = "NOTES LUES ({0})";
         [SerializeField] string noNoteText = "Aucune note archivée.";
+        [SerializeField] string visitedHeader = "ZONES VISITÉES ({0})";
+        [SerializeField] string noPositionText = "Position inconnue";
         [SerializeField] string recapsHeader = "ACTES TERMINÉS ({0})";
         [SerializeField] string noRecapText = "Aucun acte terminé.";
         [SerializeField] string discoveriesHeader = "DÉCOUVERTES";
@@ -223,6 +229,7 @@ namespace Harmont.UI
         {
             PDATab.Quests => _quests.IndexOf(SelectedQuest),
             PDATab.Notes => _notes.IndexOf(SelectedNote),
+            PDATab.Map => -1,
             _ => _recaps.IndexOf(SelectedRecap),
         };
 
@@ -230,6 +237,7 @@ namespace Harmont.UI
         {
             PDATab.Quests => questTab,
             PDATab.Notes => noteTab,
+            PDATab.Map => mapTab,
             _ => recapTab,
         };
 
@@ -238,6 +246,7 @@ namespace Harmont.UI
             CurrentTab = tab;
             PaintTab(questTab, tab == PDATab.Quests);
             PaintTab(noteTab, tab == PDATab.Notes);
+            PaintTab(mapTab, tab == PDATab.Map);
             PaintTab(recapTab, tab == PDATab.Recap);
             Refresh();
         }
@@ -261,8 +270,10 @@ namespace Harmont.UI
             _recaps.Clear();
             recapTab.gameObject.SetActive(Array.Exists(recaps, IsAvailable));
 
+            map.Show(CurrentTab == PDATab.Map);
             if (CurrentTab == PDATab.Quests) FillQuests();
             else if (CurrentTab == PDATab.Notes) FillNotes();
+            else if (CurrentTab == PDATab.Map) FillMap();
             else FillRecaps();
             LinkRows();
             LayoutRebuilder.ForceRebuildLayoutImmediate(list);
@@ -272,7 +283,13 @@ namespace Harmont.UI
                 SelectedQuest = null;
                 SelectedNote = null;
                 SelectedRecap = null;
-                detailsLabel.text = CurrentTab == PDATab.Quests ? noQuestText : CurrentTab == PDATab.Notes ? noNoteText : noRecapText;
+                detailsLabel.text = CurrentTab switch
+                {
+                    PDATab.Quests => noQuestText,
+                    PDATab.Notes => noNoteText,
+                    PDATab.Map => string.Empty, // la carte prend la place de la fiche
+                    _ => noRecapText,
+                };
                 SelectRow(-1);
                 return;
             }
@@ -303,6 +320,13 @@ namespace Harmont.UI
                 row.onClick.AddListener(() => ToggleRecording(note));
                 _rows.Add(row);
             }
+        }
+
+        /// <summary>Aucune ligne à sélectionner : l'onglet garde la sélection.</summary>
+        void FillMap()
+        {
+            CreateHeader(visitedHeader, VisitedCells.Count);
+            if (!map.HasPosition) CreateLabel(CreateLine("NoPosition"), noPositionText, dimColor, FontStyle.Italic);
         }
 
         void FillRecaps()

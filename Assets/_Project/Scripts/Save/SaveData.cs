@@ -46,6 +46,8 @@ namespace Harmont.Save
         public string[] notes = Array.Empty<string>();
         public string[] flags = Array.Empty<string>();
         public SavedMoral moral = new();
+        /// <summary>Cellules du monde ouvert où le joueur est entré (VisitedCells) ; vide dans un fichier plus ancien que ce champ.</summary>
+        public Vector2Int[] visited = Array.Empty<Vector2Int>();
         /// <summary>État de chaque scène visitée, donc de chaque cellule du monde ouvert.</summary>
         public SavedScene[] world = Array.Empty<SavedScene>();
 

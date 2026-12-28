@@ -7,7 +7,9 @@ using Harmont.Dialogue;
 using Harmont.Items;
 using Harmont.Player;
 using Harmont.Quests;
+using Harmont.Save;
 using Harmont.UI;
+using Harmont.World;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -39,6 +41,7 @@ namespace Harmont.Tests
         {
             QuestManager.Clear();
             NoteArchive.Clear();
+            VisitedCells.Clear();
             DialogueFlags.Clear();
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _gamepad = InputSystem.AddDevice<Gamepad>();
@@ -66,6 +69,7 @@ namespace Harmont.Tests
             _created.Clear();
             QuestManager.Clear();
             NoteArchive.Clear();
+            VisitedCells.Clear();
             DialogueFlags.Clear();
             InputSystem.actions.FindActionMap("UI").Disable();
             InputSystem.actions.FindActionMap("Player").Enable();
@@ -306,6 +310,75 @@ namespace Harmont.Tests
             Assert.AreEqual(PDATab.Quests, _pda.CurrentTab, "Le PDA s'ouvre sur les quêtes.");
         }
 
+        /// <summary>Case de la carte à l'écran : éclairée si visitée.</summary>
+        void AssertMap(params Vector2Int[] visited)
+        {
+            var image = System.Array.Find(_pda.GetComponentsInChildren<RawImage>(), i => i.name == "Cells");
+            Assert.IsNotNull(image, "Carte masquée.");
+            var texture = (Texture2D)image.texture;
+            int side = texture.width / WorldGrid.CellsPerSide;
+            for (int y = 0; y < WorldGrid.CellsPerSide; y++)
+                for (int x = 0; x < WorldGrid.CellsPerSide; x++)
+                {
+                    Color32 color = texture.GetPixel(x * side + side / 2, y * side + side / 2);
+                    Assert.AreEqual(System.Array.IndexOf(visited, new Vector2Int(x, y)) >= 0, color.g > 80, $"Cellule ({x}, {y}).");
+                }
+        }
+
+        RawImage Marker() => System.Array.Find(_pda.GetComponentsInChildren<RawImage>(), i => i.name == "Player");
+
+        IEnumerator OpenMap()
+        {
+            yield return Press(Key.J);
+            yield return Press(Key.RightArrow);
+            yield return Press(Key.RightArrow);
+            Assert.AreEqual(PDATab.Map, _pda.CurrentTab);
+        }
+
+        [UnityTest]
+        public IEnumerator Map_RevealsWalkedCells_AndSurvivesSave()
+        {
+            yield return OpenMap();
+            AssertMap();
+            Assert.IsNull(Marker(), "Hors du monde ouvert, pas de position.");
+            yield return Press(Key.J);
+
+            // Cellules sans scène : le streamer ne charge rien.
+            var player = new GameObject("Walker");
+            _created.Add(player);
+            player.transform.position = WorldGrid.CenterOf(new Vector2Int(20, 20));
+            var world = new GameObject("World");
+            _created.Add(world);
+            world.AddComponent<CellStreamer>().Target = player.transform;
+            yield return new WaitForSecondsRealtime(0.6f);
+            for (int step = 0; step < 10; step++) // une cellule vers l'est, PDA fermé
+            {
+                player.transform.position += Vector3.right * (WorldGrid.CellSize / 10f);
+                yield return null;
+            }
+            player.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            var walked = new[] { new Vector2Int(20, 20), new Vector2Int(21, 20) };
+            yield return OpenMap();
+            AssertMap(walked);
+
+            RawImage marker = Marker();
+            Assert.IsNotNull(marker, "Joueur absent de la carte.");
+            var map = (RectTransform)marker.transform.parent;
+            Vector2 at = Rect.PointToNormalized(map.rect, map.InverseTransformPoint(marker.transform.position));
+            Assert.AreEqual(21.5f / WorldGrid.CellsPerSide, at.x, 0.001f);
+            Assert.AreEqual(20.5f / WorldGrid.CellsPerSide, at.y, 0.001f);
+            Assert.Greater(Vector3.Dot(marker.transform.up, map.right), 0.99f, "La flèche doit pointer vers l'est.");
+            yield return Press(Key.J);
+
+            var data = new SaveData { scene = "Assets/A.unity" };
+            VisitedCells.Saveable.SaveTo(data);
+            VisitedCells.Clear();
+            VisitedCells.Add(new Vector2Int(5, 5));
+            VisitedCells.Saveable.LoadFrom(SaveData.FromJson(data.ToJson()), null);
+            yield return OpenMap();
+            AssertMap(walked);
+        }
+
         /// <summary>Ouvre le PDA et relève les deux onglets : lignes dans l'ordre et fiche de chacune.</summary>
         IEnumerator ReadPda(List<string> page)
         {
@@ -398,7 +471,8 @@ namespace Harmont.Tests
             yield return Press(Key.J);
             yield return Press(Key.RightArrow);
             yield return Press(Key.RightArrow);
-            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab, "Pas de bilan avant la fin de l'acte.");
+            yield return Press(Key.RightArrow);
+            Assert.AreEqual(PDATab.Map, _pda.CurrentTab, "Pas de bilan avant la fin de l'acte.");
             yield return Press(Key.J);
 
             // Sans joueur dans la scène, l'argent est ignoré et signalé.
@@ -411,6 +485,7 @@ namespace Harmont.Tests
         IEnumerator OpenRecap()
         {
             yield return Press(Key.J);
+            yield return Press(Key.RightArrow);
             yield return Press(Key.RightArrow);
             yield return Press(Key.RightArrow);
             Assert.AreEqual(PDATab.Recap, _pda.CurrentTab);
@@ -426,7 +501,7 @@ namespace Harmont.Tests
             StringAssert.DoesNotContain("sans rien demander", withAdvance);
             StringAssert.DoesNotContain("les rails", withAdvance, "Une note non lue n'est pas une découverte.");
             yield return Press(Key.LeftArrow);
-            Assert.AreEqual(PDATab.Notes, _pda.CurrentTab);
+            Assert.AreEqual(PDATab.Map, _pda.CurrentTab);
             yield return Press(Key.J);
 
             yield return FinishAct1(advance: false, readAll: true);

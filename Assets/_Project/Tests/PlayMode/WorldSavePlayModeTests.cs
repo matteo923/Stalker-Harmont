@@ -98,7 +98,11 @@ namespace Harmont.Tests
             Assert.IsTrue(saved.openWorld);
             Assert.AreEqual(Home, saved.cell);
 
+            Vector2Int[] visited = VisitedCells.CaptureSnapshot();
+            CollectionAssert.Contains(visited, Home);
+
             yield return Quit();
+            VisitedCells.Add(Far); // partie à oublier
             yield return Open();
             Assert.AreEqual(0, Player.GetComponent<InventoryManager>().Stacks.Count, "Partie non quittée.");
 
@@ -119,6 +123,7 @@ namespace Harmont.Tests
             Assert.IsNull(Find("Taken"), "Objet ramassé réapparu.");
             Assert.IsNotNull(Find("Left"), "Objet laissé perdu.");
             Assert.IsTrue(Find("Crate").GetComponent<LootContainer>().IsEmpty, "Caisse remplie.");
+            CollectionAssert.AreEqual(visited, VisitedCells.CaptureSnapshot(), "Carte.");
             Assert.IsNull(_streamer.Focus, "Le streamer ne suit plus le joueur.");
             Assert.Less(Vector3.Distance(position, Object.FindAnyObjectByType<CheckpointSystem>().SavedPosition), 0.1f,
                 "Point de reprise.");
@@ -363,6 +368,7 @@ namespace Harmont.Tests
             QuestManager.Clear();
             DialogueFlags.Clear();
             NoteArchive.Clear();
+            VisitedCells.Clear();
         }
 
         static PlayerHealth Player => Object.FindAnyObjectByType<PlayerHealth>();

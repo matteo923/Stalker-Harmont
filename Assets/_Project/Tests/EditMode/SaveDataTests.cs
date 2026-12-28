@@ -8,6 +8,7 @@ using Harmont.Morale;
 using Harmont.Player;
 using Harmont.Quests;
 using Harmont.Save;
+using Harmont.World;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -42,6 +43,7 @@ namespace Harmont.Tests
             QuestManager.Clear();
             DialogueFlags.Clear();
             NoteArchive.Clear();
+            VisitedCells.Clear();
         }
 
         [Test]
@@ -66,6 +68,7 @@ namespace Harmont.Tests
             CollectionAssert.AreEqual(data.charges, read.charges);
             CollectionAssert.AreEqual(data.quests, read.quests);
             CollectionAssert.AreEqual(data.flags, read.flags);
+            CollectionAssert.AreEqual(data.visited, read.visited);
             CollectionAssert.AreEqual(data.moral.history, read.moral.history);
             SavedScene expected = data.world[0], actual = read.world[0];
             CollectionAssert.AreEqual(expected.seen, actual.seen);
@@ -120,6 +123,8 @@ namespace Harmont.Tests
             DialogueFlags.Set("vu_receleur");
             DialogueFlags.Set("autre");
             NoteArchive.Add(note);
+            Assert.IsTrue(VisitedCells.Add(new Vector2Int(31, 0)) && VisitedCells.Add(new Vector2Int(3, 2)));
+            Assert.IsFalse(VisitedCells.Add(new Vector2Int(3, 2)) || VisitedCells.Add(new Vector2Int(32, 0)));
             string json = SaveAll(player, moral);
 
             Object.DestroyImmediate(player);
@@ -140,6 +145,7 @@ namespace Harmont.Tests
             Assert.AreEqual(QuestStatus.Completed, QuestManager.GetStatus(done));
             Assert.IsTrue(DialogueFlags.IsSet("vu_receleur"));
             CollectionAssert.AreEqual(new[] { note }, NoteArchive.Notes);
+            CollectionAssert.AreEqual(new[] { new Vector2Int(31, 0), new Vector2Int(3, 2) }, VisitedCells.CaptureSnapshot());
             Assert.AreEqual(1, moral.History.Count);
         }
 
@@ -161,7 +167,7 @@ namespace Harmont.Tests
         }
 
         static IEnumerable<ISaveable> Systems(GameObject player, MoralManager moral) => player.GetComponents<ISaveable>()
-            .Concat(new[] { moral, QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable });
+            .Concat(new[] { moral, QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable, VisitedCells.Saveable });
 
         static string SaveAll(GameObject player, MoralManager moral)
         {
@@ -244,6 +250,7 @@ namespace Harmont.Tests
             quests = new[] { new SavedQuest { id = "q", status = QuestStatus.Failed, step = 2 } },
             notes = new[] { "Note_A", "Note_B" },
             flags = new[] { "b", "a" },
+            visited = new[] { new Vector2Int(0, 0), new Vector2Int(3, 31) },
             moral = new SavedMoral { score = 1e-7f, history = new[] { new SavedMoralChange { reason = "ligne\nsuivante", delta = -5.55f } } },
             world = new[]
             {

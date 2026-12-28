@@ -15,8 +15,8 @@ using UnityEngine.SceneManagement;
 namespace Harmont.Core
 {
     /// <summary>
-    /// Points de contrôle : enregistre l'état du joueur, de la morale, des quêtes, des drapeaux et des notes dans un
-    /// <see cref="SaveData"/> gardé en mémoire, par les mêmes <see cref="ISaveable"/> que <see cref="SaveManager"/>
+    /// Points de contrôle : enregistre l'état du joueur, de la morale, des quêtes, des drapeaux, des notes et des
+    /// cellules visitées dans un <see cref="SaveData"/> gardé en mémoire, par les mêmes <see cref="ISaveable"/> que <see cref="SaveManager"/>
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested, restaure cet état et repasse
     /// en Playing.
     /// La scène n'est pas rechargée : le contenu des LootContainer, les artefacts pris et le stock des boutiques sont

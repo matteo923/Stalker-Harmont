@@ -113,6 +113,7 @@ namespace Harmont.Save
             Repair(ref data.charges);
             Repair(ref data.notes);
             Repair(ref data.flags);
+            Repair(ref data.visited);
             data.quests = ValidQuests(data.quests);
 
             data.moral ??= new SavedMoral();

@@ -177,8 +177,14 @@ namespace Harmont.Editor
         const int PdaTextMinFontSize = 14;
         const string PdaQuestTab = "Quêtes";
         const string PdaNoteTab = "Notes";
+        const string PdaMapTab = "Carte";
         const string PdaRecapTab = "Bilan";
         const float PdaTabSpacing = 8f;
+        const string PdaNorth = "N";
+        const float PdaMapSize = 512f; // deux pixels d'écran par pixel de PDAMapUI
+        const float PdaNorthHeight = 40f;
+        const float PdaMapMarkerSize = 27f;
+        static readonly Color PdaMapMarkerColor = new Color(0.95f, 0.75f, 0.3f, 1f);
         const string PdaHint = "Gauche / Droite — Onglet    J / Échap — Fermer";
 
         const string DeathScreenName = "DeathScreen";
@@ -514,7 +520,7 @@ namespace Harmont.Editor
 
         /// <summary>
         /// PDA masqué, piloté par PDAUI : coque vissée et rayée au centre, écran verdâtre à lignes de balayage,
-        /// onglets Quêtes, Notes et Bilan, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
+        /// onglets Quêtes, Notes, Carte et Bilan, liste défilante à gauche (lignes créées à l'exécution), fiche à droite, rappel des touches.
         /// </summary>
         static void BuildPda(Transform parent)
         {
@@ -547,10 +553,12 @@ namespace Harmont.Editor
 
             Button questTab = CreatePdaTab("QuestTab", screen.transform, PdaQuestTab, 0);
             Button noteTab = CreatePdaTab("NoteTab", screen.transform, PdaNoteTab, 1);
-            Button recapTab = CreatePdaTab("RecapTab", screen.transform, PdaRecapTab, 2);
+            Button mapTab = CreatePdaTab("MapTab", screen.transform, PdaMapTab, 2);
+            Button recapTab = CreatePdaTab("RecapTab", screen.transform, PdaRecapTab, 3);
             questTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = noteTab };
-            noteTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = questTab, selectOnRight = recapTab };
-            recapTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = noteTab };
+            noteTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = questTab, selectOnRight = mapTab };
+            mapTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = noteTab, selectOnRight = recapTab };
+            recapTab.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = mapTab };
             Image rule = CreatePdaImage("TabRule", screen.transform, PdaTabColor, 0f);
             var ruleRect = (RectTransform)rule.transform;
             ruleRect.anchorMin = new Vector2(0f, 1f);
@@ -587,6 +595,8 @@ namespace Harmont.Editor
             detailsRect.offsetMin = new Vector2(PdaPadding * 2f + PdaListWidth, bottom);
             detailsRect.offsetMax = new Vector2(-PdaPadding, -top);
 
+            PDAMapUI map = BuildPdaMap(go, screen.transform, detailsRect);
+
             Text hint = CreatePdaText("Hint", screen.transform, InventoryHintFontSize, FontStyle.Italic, TextAnchor.LowerRight);
             hint.text = PdaHint;
             var hintRect = (RectTransform)hint.transform;
@@ -606,6 +616,8 @@ namespace Harmont.Editor
             so.FindProperty("detailsLabel").objectReferenceValue = details;
             so.FindProperty("questTab").objectReferenceValue = questTab;
             so.FindProperty("noteTab").objectReferenceValue = noteTab;
+            so.FindProperty("mapTab").objectReferenceValue = mapTab;
+            so.FindProperty("map").objectReferenceValue = map;
             so.FindProperty("recapTab").objectReferenceValue = recapTab;
             ActRecap recap = MainQuestBuilder.SaveAct1Recap(); // null : erreur déjà signalée
             SerializedProperty recaps = so.FindProperty("recaps");
@@ -614,6 +626,46 @@ namespace Harmont.Editor
             so.FindProperty("casingWear").objectReferenceValue = casingWear;
             so.FindProperty("screenWear").objectReferenceValue = screenWear;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Carte masquée à la place de la fiche : carré du monde, « N » au-dessus, flèche du joueur ; dessinée par PDAMapUI.</summary>
+        static PDAMapUI BuildPdaMap(GameObject panel, Transform screen, RectTransform area)
+        {
+            var content = new GameObject("Map", typeof(RectTransform));
+            content.transform.SetParent(screen, false);
+            var contentRect = (RectTransform)content.transform;
+            Stretch(contentRect);
+            contentRect.offsetMin = area.offsetMin;
+            contentRect.offsetMax = area.offsetMax;
+
+            RawImage cells = CreatePdaWear("Cells", content.transform);
+            cells.color = Color.white;
+            var cellsRect = (RectTransform)cells.transform;
+            cellsRect.anchorMin = cellsRect.anchorMax = cellsRect.pivot = new Vector2(0.5f, 0f);
+            cellsRect.sizeDelta = new Vector2(PdaMapSize, PdaMapSize);
+            cellsRect.anchoredPosition = Vector2.zero;
+
+            RawImage marker = CreatePdaWear("Player", cells.transform);
+            marker.color = PdaMapMarkerColor;
+            var markerRect = (RectTransform)marker.transform;
+            markerRect.anchorMin = markerRect.anchorMax = markerRect.pivot = new Vector2(0.5f, 0.5f);
+            markerRect.sizeDelta = new Vector2(PdaMapMarkerSize, PdaMapMarkerSize);
+
+            Text north = CreatePdaText("North", content.transform, PdaTextFontSize, FontStyle.Bold, TextAnchor.MiddleCenter);
+            north.text = PdaNorth;
+            var northRect = (RectTransform)north.transform;
+            northRect.anchorMin = northRect.anchorMax = northRect.pivot = new Vector2(0.5f, 0f);
+            northRect.sizeDelta = new Vector2(PdaNorthHeight, PdaNorthHeight);
+            northRect.anchoredPosition = new Vector2(0f, PdaMapSize);
+            content.SetActive(false);
+
+            var map = panel.AddComponent<PDAMapUI>();
+            var so = new SerializedObject(map);
+            so.FindProperty("content").objectReferenceValue = content;
+            so.FindProperty("cells").objectReferenceValue = cells;
+            so.FindProperty("marker").objectReferenceValue = marker;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return map;
         }
 
         /// <summary>Bouton d'onglet, <paramref name="index"/>-ième depuis la gauche ; PDAUI le colore selon l'onglet ouvert.</summary>

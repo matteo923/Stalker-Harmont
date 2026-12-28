@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Harmont.AI;
 using Harmont.Anomalies;
 using Harmont.Combat;
@@ -13,8 +14,10 @@ using Object = UnityEngine.Object;
 namespace Harmont.Core
 {
     /// <summary>
-    /// Mémoire du monde, par scène : objets ramassés, contenu des conteneurs, portes, PNJ morts, artefacts pris
-    /// et stock des boutiques.
+    /// Mémoire du monde, par scène : objets ramassés, contenu des conteneurs, portes, PNJ morts, artefacts pris,
+    /// stock des boutiques, rencontres jouées et anomalies déjouées (<see cref="CellStateTag"/>).
+    /// Une cellule du monde est une scène : elle a donc son propre état, que le <see cref="World.CellStreamer"/> relève
+    /// avant de la décharger et lui rend quand elle revient.
     /// Le <see cref="SceneTransitionManager"/> relève la scène quittée (<see cref="Capture"/>) et rétablit la scène
     /// retrouvée (<see cref="Restore"/>). L'état est lu sur les objets au moment du départ : une reprise au point de
     /// contrôle, qui rend un artefact ou un contenu, est donc prise en compte. Seuls comptent les objets qui portent un
@@ -38,6 +41,7 @@ namespace Harmont.Core
             public CorpseState corpse;
             public ArtifactSpawnerState artifacts;
             public int[] shopStock;
+            public bool resolved;
         }
 
         static readonly Dictionary<string, SceneRecord> Scenes = new();
@@ -53,9 +57,20 @@ namespace Harmont.Core
             if (!string.IsNullOrEmpty(identity.Id)) RecordOf(identity.gameObject.scene).seen.Add(identity.Id);
         }
 
-        /// <summary>Relève l'état de la scène, juste avant de la quitter.</summary>
+        /// <summary>Relève la scène active et les autres scènes chargées : les cellules autour du joueur.</summary>
+        public static void CaptureLoaded()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene scene = SceneManager.GetSceneAt(i);
+                if (scene.isLoaded) Capture(scene); // une scène en cours de déchargement est déjà relevée
+            }
+        }
+
+        /// <summary>Relève l'état de la scène, juste avant de la quitter. Rien n'est gardé d'une scène sans objet à mémoriser.</summary>
         public static void Capture(Scene scene)
         {
+            if (!Scenes.ContainsKey(scene.path) && !Identities(scene).Any()) return;
             SceneRecord record = RecordOf(scene);
             record.objects.Clear();
             foreach (UniqueId identity in Identities(scene))
@@ -93,11 +108,13 @@ namespace Harmont.Core
             if (identity.TryGetComponent(out NPCDeath death)) state.corpse = death.CaptureCorpse();
             if (identity.TryGetComponent(out ArtifactSpawner spawner)) state.artifacts = spawner.CaptureState();
             if (identity.TryGetComponent(out ShopManager shop)) state.shopStock = shop.CaptureStock();
+            if (identity.TryGetComponent(out CellStateTag tag)) state.resolved = tag.IsResolved;
             return state;
         }
 
         static void RestoreObject(UniqueId identity, ObjectRecord state)
         {
+            if (state.resolved && identity.TryGetComponent(out CellStateTag tag)) tag.Resolve();
             // Contenu avant la mort : le butin retiré d'un vivant n'est pas un vol sur un cadavre.
             if (state.contents != null && identity.TryGetComponent(out LootContainer container))
                 container.Inventory.RestoreSnapshot(state.contents);
@@ -110,7 +127,7 @@ namespace Harmont.Core
         }
 
         /// <summary>
-        /// Accès de la sauvegarde à la mémoire du monde et à la scène en cours, relevée à cet instant. À relire avant de
+        /// Accès de la sauvegarde à la mémoire du monde et aux scènes chargées, relevées à cet instant. À relire avant de
         /// charger la scène sauvegardée : <see cref="Restore"/> lui rend ensuite son état, comme à un retour du joueur.
         /// </summary>
         public static ISaveable Saveable { get; } = new Adapter();
@@ -119,9 +136,8 @@ namespace Harmont.Core
         {
             public void SaveTo(SaveData data)
             {
-                Scene current = SceneManager.GetActiveScene();
-                Capture(current);
-                data.scene = current.path;
+                CaptureLoaded();
+                data.scene = SceneManager.GetActiveScene().path;
                 var world = new List<SavedScene>(Scenes.Count);
                 foreach (var pair in Scenes) world.Add(ToSaved(pair.Key, pair.Value));
                 data.world = world.ToArray();
@@ -141,6 +157,7 @@ namespace Harmont.Core
             var corpses = new List<SavedCorpse>();
             var artifacts = new List<SavedArtifacts>();
             var shops = new List<SavedShop>();
+            var resolved = new List<string>();
             // Triés : le même monde donne toujours le même texte.
             foreach (var pair in new SortedDictionary<string, ObjectRecord>(record.objects, StringComparer.Ordinal))
             {
@@ -153,6 +170,7 @@ namespace Harmont.Core
                 if (state.artifacts != null)
                     artifacts.Add(new SavedArtifacts { id = id, seed = state.artifacts.seed, taken = state.artifacts.taken });
                 if (state.shopStock != null) shops.Add(new SavedShop { id = id, stock = state.shopStock });
+                if (state.resolved) resolved.Add(id);
             }
             return new SavedScene
             {
@@ -164,6 +182,7 @@ namespace Harmont.Core
                 corpses = corpses.ToArray(),
                 artifacts = artifacts.ToArray(),
                 shops = shops.ToArray(),
+                resolved = resolved.ToArray(),
             };
         }
 
@@ -213,6 +232,7 @@ namespace Harmont.Core
             foreach (SavedArtifacts spawner in saved.artifacts)
                 ObjectOf(spawner.id).artifacts = new ArtifactSpawnerState { seed = spawner.seed, taken = spawner.taken };
             foreach (SavedShop shop in saved.shops) ObjectOf(shop.id).shopStock = shop.stock;
+            foreach (string id in saved.resolved) ObjectOf(id).resolved = true;
             return record;
 
             ObjectRecord ObjectOf(string id)

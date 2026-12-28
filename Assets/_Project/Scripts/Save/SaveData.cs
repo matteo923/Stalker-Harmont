@@ -132,6 +132,8 @@ namespace Harmont.Save
         public SavedCorpse[] corpses = Array.Empty<SavedCorpse>();
         public SavedArtifacts[] artifacts = Array.Empty<SavedArtifacts>();
         public SavedShop[] shops = Array.Empty<SavedShop>();
+        /// <summary>Rencontres jouées et anomalies déjouées (CellStateTag) ; vide dans un fichier plus ancien que ce champ.</summary>
+        public string[] resolved = Array.Empty<string>();
     }
 
     [Serializable]

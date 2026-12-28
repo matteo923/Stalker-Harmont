@@ -76,6 +76,7 @@ namespace Harmont.Tests
             Assert.IsTrue(actual.corpses[0].hasWeapon);
             CollectionAssert.AreEqual(expected.artifacts[0].taken, actual.artifacts[0].taken);
             CollectionAssert.AreEqual(expected.shops[0].stock, actual.shops[0].stock);
+            CollectionAssert.AreEqual(expected.resolved, actual.resolved);
         }
 
         [Test]
@@ -264,6 +265,7 @@ namespace Harmont.Tests
                     },
                     artifacts = new[] { new SavedArtifacts { id = "Spawner", seed = int.MinValue, taken = new[] { true, false } } },
                     shops = new[] { new SavedShop { id = "Boutique", stock = new[] { 3, 0 } } },
+                    resolved = new[] { "Anomalie" },
                 },
             },
         };

@@ -17,6 +17,7 @@ namespace Harmont.World
     /// une cellule quand le joueur longe un bord.
     /// Une seule opération à la fois, la plus proche d'abord : au plus une cellule arrive ou part par image, et celle du
     /// joueur n'attend jamais que l'opération déjà lancée. Les déchargements passent après les chargements.
+    /// Le <see cref="WorldState"/> relève une cellule avant son départ et lui rend son état à son retour.
     /// Une cellule sans scène est ignorée. Dans un build, les cellules doivent être dans la liste des scènes ;
     /// l'éditeur les charge par leur chemin.
     /// </summary>
@@ -168,13 +169,17 @@ namespace Harmont.World
             }
             // Le maillage du terrain est stocké dans la scène : sans cette option, il resterait en mémoire.
             if (farthest > UnloadDistance)
+            {
+                WorldState.Capture(scene);
                 _operation = SceneManager.UnloadSceneAsync(scene, UnloadSceneOptions.UnloadAllEmbeddedSceneObjects);
+            }
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (!_isLoading || scene.name != WorldGrid.SceneNameOf(_loading)) return;
             _isLoading = false;
+            WorldState.Restore(scene);
             Add(_loading, scene);
         }
 

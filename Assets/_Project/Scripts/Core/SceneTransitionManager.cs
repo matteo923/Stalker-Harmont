@@ -124,7 +124,7 @@ namespace Harmont.Core
                 else
                 {
                     _state = Capture(player);
-                    WorldState.Capture(SceneManager.GetActiveScene());
+                    WorldState.CaptureLoaded();
                 }
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 AsyncOperation load = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);

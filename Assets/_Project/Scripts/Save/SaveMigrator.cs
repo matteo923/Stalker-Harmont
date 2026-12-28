@@ -128,6 +128,8 @@ namespace Harmont.Save
         {
             Repair(ref scene.seen);
             Repair(ref scene.taken);
+            Repair(ref scene.resolved);
+            scene.resolved = Array.FindAll(scene.resolved, id => !string.IsNullOrEmpty(id));
             scene.containers = WithId(scene.containers, container => container.id);
             scene.doors = WithId(scene.doors, door => door.id);
             scene.corpses = WithId(scene.corpses, corpse => corpse.id);

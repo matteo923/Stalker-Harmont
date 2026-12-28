@@ -160,8 +160,62 @@ namespace Harmont.Tests
             checkpoints.Restore();
             Assert.AreEqual(before, Describe(_inventory));
             Assert.AreEqual(loot, Describe(_container.Inventory), "butin perdu à la reprise");
-            Assert.IsTrue(_container.CanInteract(_player), "cadavre refermé");
+            Assert.IsFalse(_npc.GetComponent<NPCHealth>().IsDead, "tué après le point : il doit revivre");
+            Assert.IsFalse(_container.CanInteract(_player), "un vivant ne se fouille pas");
             yield return null;
+        }
+
+        /// <summary>Tué après le point : il se relève à sa place, armé, marche, et peut mourir de nouveau.</summary>
+        [UnityTest]
+        public IEnumerator Retry_RevivesTheNpc_AsHeWas()
+        {
+            var checkpoints = Object.FindAnyObjectByType<CheckpointSystem>();
+            var health = _npc.GetComponent<NPCHealth>();
+            var weapon = _npc.GetComponent<NPCWeapon>();
+            var ragdoll = _npc.GetComponent<Ragdoll>();
+            var locomotion = _npc.GetComponent<NPCLocomotion>();
+            health.TakeDamage(new DamageInfo(10f, DamageType.Chemical));
+            float wounded = health.Current;
+            Vector3 position = _npc.transform.position;
+            Transform hand = weapon.Muzzle.parent.parent;
+            checkpoints.Reach(Object.FindAnyObjectByType<Checkpoint>());
+
+            for (int round = 0; round < 2; round++)
+            {
+                Kill();
+                yield return WaitSettled();
+                Assert.IsTrue(weapon.DroppedPose.HasValue);
+                checkpoints.Restore();
+                yield return null;
+                yield return null;
+
+                Assert.IsFalse(health.IsDead);
+                Assert.AreEqual(wounded, health.Current, 1e-3f);
+                Assert.IsFalse(ragdoll.IsActive);
+                Assert.Less(Vector3.Distance(position, _npc.transform.position), 0.1f, "place");
+                Assert.IsTrue(weapon.enabled && !weapon.DroppedPose.HasValue, "arme non reprise");
+                Assert.AreSame(hand, weapon.Muzzle.parent.parent, "arme hors de la main");
+                Assert.IsEmpty(_npc.GetComponentsInChildren<Rigidbody>().Where(b => !b.isKinematic), "physique restante");
+                Assert.IsTrue(_npc.GetComponent<Collider>().enabled && health.HeadCollider.enabled, "intouchable");
+                Assert.IsTrue(_npc.GetComponent<NPCPerception>().enabled, "aveugle");
+                Assert.IsFalse(_npc.GetComponent<HostileStalkerAI>().enabled, "IA coupée au point : elle doit le rester");
+            }
+            Assert.IsTrue(locomotion.MoveTo(position + _npc.transform.forward * 2f), "ne marche plus");
+            yield return new WaitForSeconds(1f);
+            Assert.Greater(Vector3.Distance(position, _npc.transform.position), 0.5f, "immobile");
+        }
+
+        /// <summary>Mort avant le point : il le reste.</summary>
+        [UnityTest]
+        public IEnumerator Retry_LeavesTheAlreadyDead()
+        {
+            var checkpoints = Object.FindAnyObjectByType<CheckpointSystem>();
+            Kill();
+            checkpoints.Reach(Object.FindAnyObjectByType<Checkpoint>());
+            checkpoints.Restore();
+            yield return null;
+            Assert.IsTrue(_npc.GetComponent<NPCHealth>().IsDead);
+            Assert.IsTrue(_container.CanInteract(_player));
         }
 
         static float Moral => MoralManager.Instance.Score;

@@ -359,6 +359,8 @@ namespace Harmont.AI
             if (Attacked && !_savedAttacked) _locomotion.Stop();
             Attacked = _savedAttacked;
             EndHoldup();
+            // Ranimé après être mort en menaçant : il avait gardé la faction de ce moment.
+            if (!Hostile && !_health.IsDead) _health.Faction = _peacefulFaction;
             // Mort, ou en fuite après avoir lâché son arme, il ne peut plus braquer personne : il reste hostile.
             if (!Hostile || _savedHostile || _health.IsDead || !_gun.enabled) return;
             Hostile = false;

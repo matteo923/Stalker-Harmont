@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Harmont.AI;
 using Harmont.Anomalies;
 using Harmont.Items;
 using Harmont.Morale;
@@ -19,11 +20,12 @@ namespace Harmont.Core
     /// (au départ, puis à chaque <see cref="Checkpoint"/> atteint). Sur RetryRequested, restaure cet état et repasse
     /// en Playing.
     /// La scène n'est pas rechargée : le contenu des LootContainer, les artefacts pris et le stock des boutiques sont
-    /// gardés par référence d'objet, UniqueId ou non, et non dans la partie « monde » de la sauvegarde. Portes et morts
-    /// ne sont pas annulées par une reprise. Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
+    /// gardés par référence d'objet, UniqueId ou non, et non dans la partie « monde » de la sauvegarde. Les portes
+    /// reprennent leur position et un PNJ tué depuis le point se relève où il était (<see cref="NPCDeath.Revive"/>) ; un PNJ
+    /// resté vivant n'est pas touché. Un objet au sol ramassé depuis le point (<see cref="WorldItem.IsTaken"/>)
     /// retrouve sa place ; un objet jeté depuis disparaît, puisque l'inventaire rendu le contient ou qu'il est à sa place.
     /// Dans le monde ouvert, un objet dont la cellule a été déchargée est retrouvé par son UniqueId
-    /// (<see cref="WorldState.RestoreLoot"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
+    /// (<see cref="WorldState.RestoreLoot"/>, <see cref="WorldState.Rewind"/>), et la reprise attend, écran de mort affiché, que la cellule du point soit
     /// revenue (<see cref="WorldSaveBridge"/>).
     /// </summary>
     public sealed class CheckpointSystem : MonoBehaviour
@@ -40,6 +42,9 @@ namespace Harmont.Core
         readonly Dictionary<ShopManager, int[]> _shopStocks = new();
         /// <summary>Objets au sol présents au point de contrôle, hors artefacts d'un ArtifactSpawner.</summary>
         readonly HashSet<WorldItem> _ground = new();
+        readonly Dictionary<Door, DoorState> _doors = new();
+        /// <summary>PNJ vivants au point de contrôle.</summary>
+        readonly Dictionary<NPCDeath, LivingState> _living = new();
         /// <summary>Scène et UniqueId des objets ci-dessus qui en ont un.</summary>
         readonly Dictionary<Component, (string scene, string id)> _addresses = new();
         readonly HashSet<(string scene, string id, Type type)> _known = new();
@@ -108,6 +113,8 @@ namespace Harmont.Core
             foreach (WorldItem item in FindObjectsByType<WorldItem>(FindObjectsInactive.Include))
                 if (item.IsTaken) Destroy(item.gameObject); // ramassé pour de bon
             _ground.Clear();
+            _doors.Clear();
+            _living.Clear();
             _containers.Clear();
             _artifactsTaken.Clear();
             _shopStocks.Clear();
@@ -156,6 +163,13 @@ namespace Harmont.Core
         {
             if (!HasSave || health == null) return;
             SaveManager.Apply(_data, health, _assets);
+            foreach (var pair in _doors)
+                if (pair.Key != null) pair.Key.RestoreState(pair.Value);
+                else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.Rewind(at.scene, at.id, door: pair.Value);
+            // Avant les conteneurs : le butin remis sur un vivant n'est pas un vol sur un cadavre.
+            foreach (var pair in _living)
+                if (pair.Key != null) pair.Key.Revive(pair.Value);
+                else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.Rewind(at.scene, at.id, living: pair.Value);
             foreach (var pair in _containers)
                 if (pair.Key != null) pair.Key.Inventory.RestoreSnapshot(pair.Value);
                 else if (_addresses.TryGetValue(pair.Key, out var at)) WorldState.RestoreLoot(at.scene, at.id, contents: pair.Value);
@@ -190,7 +204,19 @@ namespace Harmont.Core
             foreach (var shop in FindObjectsByType<ShopManager>(FindObjectsInactive.Include))
                 if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
             foreach (var item in FindObjectsByType<WorldItem>(FindObjectsInactive.Include)) RememberGround(item);
+            foreach (var door in FindObjectsByType<Door>(FindObjectsInactive.Exclude)) Remember(door);
+            foreach (var npc in FindObjectsByType<NPCDeath>(FindObjectsInactive.Exclude)) Remember(npc);
             HasSave = true;
+        }
+
+        void Remember(Door door)
+        {
+            if (Locate(door)) _doors[door] = door.CaptureState();
+        }
+
+        void Remember(NPCDeath npc)
+        {
+            if (npc.CaptureLiving() is { } living && Locate(npc)) _living[npc] = living;
         }
 
         /// <summary>L'ArtifactSpawner rend lui-même ce qu'il a posé.</summary>
@@ -226,6 +252,8 @@ namespace Harmont.Core
                 foreach (var shop in root.GetComponentsInChildren<ShopManager>(true))
                     if (Locate(shop)) _shopStocks[shop] = shop.CaptureStock();
                 foreach (var item in root.GetComponentsInChildren<WorldItem>(true)) RememberGround(item);
+                foreach (var door in root.GetComponentsInChildren<Door>()) Remember(door);
+                foreach (var npc in root.GetComponentsInChildren<NPCDeath>()) Remember(npc);
             }
         }
 

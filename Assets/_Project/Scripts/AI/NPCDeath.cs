@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Harmont.Combat;
 using Harmont.Core;
+using Harmont.Morale;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -17,15 +19,32 @@ namespace Harmont.AI
         public Pose? weapon;
     }
 
+    /// <summary>PNJ vivant à un point de contrôle : ce qu'une reprise lui rend s'il est mort depuis.</summary>
+    public sealed class LivingState
+    {
+        public Vector3 position;
+        public Quaternion rotation;
+        public float health;
+        public Faction faction;
+        /// <summary>Arme en main.</summary>
+        public bool armed;
+        /// <summary><see cref="HostileStalkerAI"/> active : faux pour un Désespéré encore paisible.</summary>
+        public bool hostile;
+        internal (bool provoked, bool attackedFirst) memory;
+    }
+
     /// <summary>
     /// Mort d'un PNJ (<see cref="NPCHealth"/>) : il lâche son arme, cesse de voir et de marcher, et son corps s'effondre
     /// (<see cref="Ragdoll"/>). Ses colliders de tir disparaissent : le cadavre a les siens et ne gêne personne.
+    /// <see cref="Revive"/> défait tout cela, à une reprise au point de contrôle.
     /// </summary>
     [RequireComponent(typeof(NPCHealth), typeof(Ragdoll))]
     public sealed class NPCDeath : MonoBehaviour
     {
         NPCHealth _health;
         Ragdoll _ragdoll;
+        readonly List<Behaviour> _stopped = new(); // éteints par la mort, à rallumer
+        readonly List<Collider> _removed = new();
 
         void Awake()
         {
@@ -42,13 +61,67 @@ namespace Harmont.AI
             if (value > 0f || _ragdoll.IsActive) return;
             if (TryGetComponent(out NPCWeapon weapon)) weapon.Drop(); // avant l'arrêt : l'arme garde l'élan du PNJ
             // HostileStalkerAI s'arrête d'elle-même : elle doit encore juger de quel état il est mort.
-            if (TryGetComponent(out NPCPerception perception)) perception.enabled = false;
-            if (TryGetComponent(out NPCLocomotion locomotion)) locomotion.enabled = false;
-            if (TryGetComponent(out BodyLean lean)) lean.enabled = false;
-            if (TryGetComponent(out NavMeshAgent agent)) agent.enabled = false;
-            if (TryGetComponent(out Collider body)) body.enabled = false;
-            if (_health.HeadCollider != null) _health.HeadCollider.enabled = false;
+            if (TryGetComponent(out NPCPerception perception)) Stop(perception);
+            if (TryGetComponent(out NPCLocomotion locomotion)) Stop(locomotion);
+            if (TryGetComponent(out BodyLean lean)) Stop(lean);
+            if (TryGetComponent(out NavMeshAgent agent)) Stop(agent);
+            if (TryGetComponent(out Collider body)) Remove(body);
+            if (_health.HeadCollider != null) Remove(_health.HeadCollider);
             _ragdoll.Collapse(_health.LastHit);
+        }
+
+        void Stop(Behaviour behaviour)
+        {
+            if (!behaviour.enabled) return;
+            behaviour.enabled = false;
+            _stopped.Add(behaviour);
+        }
+
+        void Remove(Collider hitbox)
+        {
+            if (!hitbox.enabled) return;
+            hitbox.enabled = false;
+            _removed.Add(hitbox);
+        }
+
+        /// <summary>État du PNJ, pour <see cref="Revive"/> ; null s'il est mort.</summary>
+        public LivingState CaptureLiving()
+        {
+            if (_health.IsDead) return null;
+            return new LivingState
+            {
+                position = transform.position,
+                rotation = transform.rotation,
+                health = _health.Current,
+                faction = _health.Faction,
+                armed = TryGetComponent(out NPCWeapon weapon) && weapon.enabled,
+                hostile = TryGetComponent(out HostileStalkerAI ai) && ai.enabled,
+                memory = TryGetComponent(out MoralWitness witness) ? witness.Memory : default,
+            };
+        }
+
+        /// <summary>
+        /// Relève ce mort dans l'état où il était au point de contrôle ; sans effet sur un vivant. Il a tout oublié de ce
+        /// qui a suivi et reprend sa ronde.
+        /// </summary>
+        public void Revive(LivingState state)
+        {
+            if (!_health.IsDead) return;
+            _ragdoll.StandUp();
+            transform.SetPositionAndRotation(state.position, state.rotation); // l'agent, encore éteint, s'y posera
+            if (state.armed && TryGetComponent(out NPCWeapon weapon)) weapon.PickUp();
+            foreach (Collider hitbox in _removed)
+                if (hitbox != null) hitbox.enabled = true;
+            for (int i = _stopped.Count - 1; i >= 0; i--) // l'agent d'abord : la marche s'en sert
+                if (_stopped[i] != null) _stopped[i].enabled = true;
+            _removed.Clear();
+            _stopped.Clear();
+            _health.Faction = state.faction;
+            _health.Revive(state.health);
+            if (TryGetComponent(out MoralWitness witness)) witness.Memory = state.memory;
+            if (!TryGetComponent(out HostileStalkerAI ai)) return;
+            ai.enabled = false; // oublie son combat, s'il n'a pas encore vu sa propre mort
+            ai.enabled = state.hostile;
         }
 
         /// <summary>Corps et arme là où ils sont ; null s'il est vivant.</summary>

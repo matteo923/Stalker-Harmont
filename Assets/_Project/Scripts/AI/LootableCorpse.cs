@@ -77,7 +77,7 @@ namespace Harmont.AI
 
         void OnHealthChanged(float value)
         {
-            if (value <= 0f) _container.enabled = true;
+            _container.enabled = value <= 0f; // refermé si une reprise le ranime
         }
 
         void OnContentsChanged()

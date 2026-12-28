@@ -41,6 +41,13 @@ namespace Harmont.Morale
             EventBus.Unsubscribe<DamageTaken>(OnPlayerDamaged);
         }
 
+        /// <summary>Qui a frappé le premier ; rendu par une reprise au point de contrôle.</summary>
+        internal (bool provoked, bool attackedFirst) Memory
+        {
+            get => (_provoked, AttackedFirst);
+            set => (_provoked, AttackedFirst) = value;
+        }
+
         void OnAttack()
         {
             if (!_provoked) AttackedFirst = true;

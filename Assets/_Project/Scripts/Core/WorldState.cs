@@ -137,6 +137,30 @@ namespace Harmont.Core
         }
 
         /// <summary>
+        /// Rend à une porte, ou à un PNJ mort depuis (<paramref name="living"/>), son état du point de contrôle alors que sa
+        /// cellule a été déchargée : dans la mémoire de la scène et, si elle est revenue, sur l'objet. Un PNJ encore
+        /// déchargé reviendra vivant à sa place de départ, comme tout PNJ d'une cellule qui se charge.
+        /// </summary>
+        internal static void Rewind(string scenePath, string id, DoorState? door = null, LivingState living = null)
+        {
+            if (Scenes.TryGetValue(scenePath, out SceneRecord record) && record.objects.TryGetValue(id, out ObjectRecord state))
+            {
+                if (door.HasValue) state.door = door;
+                if (living != null) state.corpse = null;
+            }
+
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            if (!scene.isLoaded) return;
+            foreach (UniqueId identity in Identities(scene))
+            {
+                if (identity.Id != id) continue;
+                if (door.HasValue && identity.TryGetComponent(out Door live)) live.RestoreState(door.Value);
+                if (living != null && identity.TryGetComponent(out NPCDeath death)) death.Revive(living);
+                return;
+            }
+        }
+
+        /// <summary>
         /// Oublie le ramassage d'un objet au sol dont la cellule a été déchargée depuis et, si elle est revenue, remet
         /// l'objet à sa place. Pour le <see cref="CheckpointSystem"/>.
         /// </summary>

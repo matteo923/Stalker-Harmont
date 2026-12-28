@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Harmont.AI;
 using Harmont.Combat;
 using Harmont.Core;
 using Harmont.Dialogue;
@@ -31,6 +32,7 @@ namespace Harmont.Tests
     {
         const string ScenePath = "Assets/_Project/Scenes/SceneExit_A.unity";
         const string RadioPath = "Assets/_Project/Prefabs/SaveRadio.prefab";
+        const string NpcPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string ItemPath = "Item_Bandage";
         const float Timeout = 30f;
         static readonly Vector2Int Home = new(3, 1);
@@ -147,8 +149,10 @@ namespace Harmont.Tests
             Assert.IsTrue(Find("Crate").GetComponent<LootContainer>().Inventory.Remove(_item));
             Assert.IsTrue(inventory.TryAdd(_item, 1));
             Assert.AreEqual(PickupResult.PickedUp, Find("Taken").GetComponent<WorldItem>().TryPickup(inventory));
+            OpenAndKill(Home);
             yield return GoTo(Far);
             Assert.AreEqual(PickupResult.PickedUp, Find("Taken", Far).GetComponent<WorldItem>().TryPickup(inventory));
+            OpenAndKill(Far);
             Assert.IsTrue(Find("Crate", Far).GetComponent<LootContainer>().Inventory.Remove(_item));
             Assert.IsTrue(inventory.TryAdd(_item, 1));
             yield return WaitUntil(() => !_streamer.IsLoaded(Home));
@@ -170,7 +174,9 @@ namespace Harmont.Tests
             Assert.AreEqual(0, inventory.Stacks.Count, "Butin gardé.");
             Assert.IsFalse(Find("Crate").GetComponent<LootContainer>().IsEmpty, "Butin perdu.");
             Assert.IsTrue(Find("Taken").activeInHierarchy, "Objet au sol perdu.");
+            AssertClosedAndAlive(Home);
             yield return GoTo(Far);
+            AssertClosedAndAlive(Far);
             Assert.IsFalse(Find("Crate", Far).GetComponent<LootContainer>().IsEmpty, "Butin perdu au loin.");
             Assert.IsTrue(Find("Taken", Far).activeInHierarchy, "Objet au sol perdu au loin.");
         }
@@ -190,6 +196,7 @@ namespace Harmont.Tests
 
             var item = Find("Taken").GetComponent<WorldItem>();
             Assert.AreEqual(PickupResult.PickedUp, item.TryPickup(inventory));
+            OpenAndKill(Home);
             Assert.IsTrue(Manager().Save(0));
             Assert.IsTrue(Manager().TryRead(0, out SaveData saved));
             CollectionAssert.Contains(saved.world.First(s => s.path == item.gameObject.scene.path).taken, "Taken");
@@ -201,6 +208,7 @@ namespace Harmont.Tests
             yield return null;
             Assert.IsTrue(item != null && item.gameObject.activeInHierarchy, "Objet au sol perdu.");
             Assert.IsTrue(dropped == null, "Objet dupliqué.");
+            AssertClosedAndAlive(Home);
             Assert.AreEqual(0, inventory.Stacks.Count);
 
             Assert.AreEqual(PickupResult.PickedUp, item.TryPickup(inventory));
@@ -210,6 +218,20 @@ namespace Harmont.Tests
             Object.FindAnyObjectByType<CheckpointSystem>().Restore();
             Assert.IsNull(Find("Taken"));
             Assert.AreEqual(1, inventory.Stacks.Sum(stack => stack.Amount));
+        }
+
+        static void OpenAndKill(Vector2Int cell)
+        {
+            Find("Door", cell).GetComponent<Door>().Open();
+            Find("Npc", cell).GetComponent<NPCHealth>().TakeDamage(new DamageInfo(10000f, DamageType.Chemical));
+            Assert.IsTrue(Find("Npc", cell).GetComponent<NPCHealth>().IsDead);
+        }
+
+        static void AssertClosedAndAlive(Vector2Int cell)
+        {
+            Assert.IsFalse(Find("Door", cell).GetComponent<Door>().IsOpen, $"{cell} : porte ouverte.");
+            Assert.IsFalse(Find("Npc", cell).GetComponent<NPCHealth>().IsDead, $"{cell} : PNJ mort.");
+            Assert.IsFalse(Find("Npc", cell).GetComponent<Ragdoll>().IsActive, $"{cell} : PNJ au sol.");
         }
 
         /// <summary>Atteint un point de contrôle posé sous le joueur.</summary>
@@ -340,12 +362,40 @@ namespace Harmont.Tests
             SceneManager.MoveGameObjectToScene(radio, scene);
             Place(scene, "Taken", go => go.AddComponent<WorldItem>().Setup(_item, 1));
             Place(scene, "Left", go => go.AddComponent<WorldItem>().Setup(_item, 1));
+            Place(scene, "Door", go => go.AddComponent<Door>());
+            PlaceNpc(scene, center + new Vector3(-6f, 0f, 0f));
             Place(scene, "Crate", go =>
             {
                 var crate = go.AddComponent<LootContainer>();
                 go.GetComponent<InventoryManager>().Initialize(Player.GetComponent<InventoryManager>().Config);
                 crate.SetContents(new[] { new LootEntry(_item, 1) });
             });
+        }
+
+        /// <summary>Stalker du jeu, IA coupée : ni ronde ni tir.</summary>
+        static void PlaceNpc(Scene scene, Vector3 position)
+        {
+            Physics.SyncTransforms();
+            if (Physics.Raycast(position + Vector3.up * 200f, Vector3.down, out RaycastHit ground, 400f)) position = ground.point;
+            var holder = new GameObject("NpcHolder");
+            holder.SetActive(false);
+            SceneManager.MoveGameObjectToScene(holder, scene);
+            GameObject npc = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(NpcPath), position, Quaternion.identity,
+                holder.transform);
+            npc.name = "Npc";
+            npc.GetComponent<HostileStalkerAI>().enabled = false;
+            if (!npc.TryGetComponent(out UniqueId id)) id = npc.AddComponent<UniqueId>();
+            SetId(id, "Npc");
+            npc.transform.SetParent(null, true); // s'éveille ici
+            SceneManager.MoveGameObjectToScene(npc, scene);
+            Object.Destroy(holder);
+        }
+
+        static void SetId(UniqueId identity, string id)
+        {
+            var so = new SerializedObject(identity);
+            so.FindProperty("id").stringValue = id;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Éteint jusqu'à ce que l'identifiant soit écrit : l'Awake l'enregistre.</summary>
@@ -356,9 +406,7 @@ namespace Harmont.Tests
             SceneManager.MoveGameObjectToScene(go, scene);
             go.transform.position = WorldGrid.CenterOf(scene.name == WorldGrid.SceneNameOf(Far) ? Far : Home) + Vector3.up * 20f;
             go.AddComponent<CellStateTag>();
-            var so = new SerializedObject(go.GetComponent<UniqueId>());
-            so.FindProperty("id").stringValue = name;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            SetId(go.GetComponent<UniqueId>(), name);
             build(go);
             go.SetActive(true);
         }

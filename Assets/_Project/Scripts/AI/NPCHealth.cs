@@ -72,6 +72,15 @@ namespace Harmont.AI
             Changed?.Invoke(current);
         }
 
+        /// <summary>Reprise au point de contrôle : ce mort retrouve ces PV ; <see cref="Changed"/> est levé, sans coup ni auteur.</summary>
+        internal void Revive(float value)
+        {
+            if (!IsDead || value <= 0f) return;
+            current = Mathf.Min(value, Max);
+            LastHit = default;
+            Changed?.Invoke(current);
+        }
+
         bool IsHeadHit(in DamageInfo info)
         {
             // Collider désactivé : ClosestPoint rendrait le point lui-même, donc toujours la tête.

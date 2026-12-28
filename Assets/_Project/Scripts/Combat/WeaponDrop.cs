@@ -25,5 +25,23 @@ namespace Harmont.Combat
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.linearVelocity = velocity;
         }
+
+        /// <summary>Remet en main un modèle lâché par <see cref="Release"/>, sans sa physique.</summary>
+        public static void Recover(Transform model, Transform hand, Vector3 localPosition, Quaternion localRotation)
+        {
+            foreach (BoxCollider box in model.GetComponentsInChildren<BoxCollider>())
+            {
+                box.enabled = false; // la destruction attend la fin de l'image
+                Object.Destroy(box);
+            }
+            if (model.TryGetComponent(out Rigidbody body))
+            {
+                body.interpolation = RigidbodyInterpolation.None;
+                body.isKinematic = true;
+                Object.Destroy(body);
+            }
+            model.SetParent(hand, true);
+            model.SetLocalPositionAndRotation(localPosition, localRotation);
+        }
     }
 }

@@ -9,7 +9,7 @@ namespace Harmont.AI
     /// buste (<see cref="NPCLocomotion"/>) : la main droite tourne pour que l'arme garde son orientation dans les clips
     /// Mixamo et que le canon pointe vers le point visé, la gauche reste sur sa prise. <see cref="PlayShot"/> (flash et son)
     /// et <see cref="PlayImpact"/> ne sont que des effets : les dégâts viennent de l'IA. <see cref="Drop"/> : l'arme tombe au
-    /// sol, pour de bon.
+    /// sol ; <see cref="PickUp"/> la lui rend à une reprise.
     /// </summary>
     [DefaultExecutionOrder(-5)] // après NPCLocomotion
     [RequireComponent(typeof(NPCLocomotion), typeof(ShotEffects))]
@@ -43,6 +43,9 @@ namespace Harmont.AI
         Transform[] _bones;
         Quaternion[] _animated, _written;
         bool _hasWritten;
+        Transform _hand; // support et place du modèle, relevés au réveil
+        Vector3 _heldPosition;
+        Quaternion _heldRotation;
 
         public Transform Muzzle => muzzle;
         public ShotAudio ShotAudio => shotAudio;
@@ -57,6 +60,8 @@ namespace Harmont.AI
                 enabled = false;
                 return;
             }
+            _hand = model.parent;
+            model.GetLocalPositionAndRotation(out _heldPosition, out _heldRotation);
             _upperLayer = animator.GetLayerIndex(PlayerAnimator.UpperBodyLayer);
             _rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
             _leftUpper = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
@@ -96,6 +101,14 @@ namespace Harmont.AI
             if (!enabled || model == null) return;
             enabled = false;
             WeaponDrop.Release(model, _locomotion.Velocity + transform.right * DropSpeed);
+        }
+
+        /// <summary>Reprise : l'arme lâchée revient en main ; sans effet si elle y est.</summary>
+        internal void PickUp()
+        {
+            if (!DroppedPose.HasValue) return;
+            WeaponDrop.Recover(model, _hand, _heldPosition, _heldRotation);
+            enabled = true;
         }
 
         /// <summary>Place de l'arme lâchée ; null si elle est encore en main.</summary>

@@ -39,7 +39,6 @@ namespace Harmont.Editor
         static readonly string[] Scenes =
         {
             "Assets/_Project/Scenes/Harmont_Street.unity",
-            "Assets/_Project/Scenes/AnomalyField.unity",
             "Assets/_Project/Scenes/Hub_BarBorscht.unity",
             "Assets/_Project/Scenes/S1_IndustrialDump.unity",
             "Assets/_Project/Scenes/TestRoom.unity",

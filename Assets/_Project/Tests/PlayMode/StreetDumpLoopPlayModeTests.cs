@@ -20,14 +20,16 @@ using UnityEditor.SceneManagement;
 namespace Harmont.Tests
 {
     /// <summary>
-    /// Boucle Harmont_Street → AnomalyField → Harmont_Street, deux fois, par les vraies zones de sortie :
-    /// inventaire, morale, quêtes et artefacts pris dans le champ sont conservés.
+    /// Boucle Harmont_Street → S1_IndustrialDump → Hub_BarBorscht → Harmont_Street, deux fois, par les vraies sorties
+    /// (passage nord sans contrat, extraction, porte du bar) : inventaire, morale, quêtes et artefacts pris sont conservés.
     /// </summary>
-    public sealed class StreetFieldLoopPlayModeTests
+    public sealed class StreetDumpLoopPlayModeTests
     {
         const string StreetPath = "Assets/_Project/Scenes/Harmont_Street.unity";
-        const string FieldPath = "Assets/_Project/Scenes/AnomalyField.unity";
-        const string StreetSpawnId = "Street_North";
+        const string DumpPath = "Assets/_Project/Scenes/S1_IndustrialDump.unity";
+        const string BarPath = "Assets/_Project/Scenes/Hub_BarBorscht.unity";
+        const string DumpSpawnId = "S1_Entrance";
+        const string StreetSpawnId = "Street_Bar";
         const string QuestPath = "Assets/_Project/ScriptableObjects/Quests/Quest_TestRoom.asset";
         const string BandagePath = "Assets/_Project/ScriptableObjects/Items/Item_Bandage.asset";
         const float MoralDelta = -7f;
@@ -62,7 +64,7 @@ namespace Harmont.Tests
             PersistentRoot.Clear();
             QuestManager.Clear();
             Scene loaded = SceneManager.GetActiveScene();
-            SceneManager.SetActiveScene(SceneManager.CreateScene("StreetFieldLoopTests_Empty"));
+            SceneManager.SetActiveScene(SceneManager.CreateScene("StreetDumpLoopTests_Empty"));
             AsyncOperation unload = SceneManager.UnloadSceneAsync(loaded);
             while (unload != null && !unload.isDone) yield return null;
             Time.timeScale = 1f;
@@ -83,10 +85,11 @@ namespace Harmont.Tests
             Assert.IsTrue(QuestManager.TryAdvance(_quest, _quest.steps[0].id));
             string[] carried = Carried();
 
-            yield return TakeExit(FieldPath);
-            AssertKept(carried, moral, "arrivée au champ");
+            yield return TakeExit(DumpPath);
+            AssertKept(carried, moral, "arrivée à la décharge");
+            AssertArrivedAt(DumpSpawnId);
 
-            // Dans le champ : un artefact pris, un second choix moral.
+            // À la décharge : un artefact pris, un second choix moral.
             string[] all = Artifacts();
             Assert.Greater(all.Length, 1, "Il faut un artefact à prendre et un à laisser.");
             ArtifactPickup artifact = Object.FindObjectsByType<ArtifactPickup>()[0];
@@ -98,37 +101,51 @@ namespace Harmont.Tests
             string[] loaded = Carried();
             CollectionAssert.AreNotEqual(carried, loaded, "L'artefact doit être dans l'inventaire.");
 
+            yield return TakeExit(BarPath);
             yield return TakeExit(StreetPath);
             AssertKept(loaded, moral, "retour dans la rue");
-            Vector3 arrival = SpawnPoint.Find(SceneManager.GetActiveScene(), StreetSpawnId).transform.position;
-            Assert.Less(Vector3.Distance(arrival, Player.transform.position), 0.2f, "Arrivée au passage nord.");
+            AssertArrivedAt(StreetSpawnId);
 
-            yield return TakeExit(FieldPath);
+            yield return TakeExit(DumpPath);
             AssertKept(loaded, moral, "second aller");
             CollectionAssert.AreEquivalent(left, Artifacts(), "Artefact pris réapparu, ou un autre perdu.");
 
+            yield return TakeExit(BarPath);
             yield return TakeExit(StreetPath);
             AssertKept(loaded, moral, "second retour");
         }
 
-        /// <summary>Fait entrer le joueur dans la zone menant à <paramref name="targetPath"/>, sans renvoi à l'arrivée.</summary>
+        static void AssertArrivedAt(string spawnId)
+        {
+            Vector3 arrival = SpawnPoint.Find(SceneManager.GetActiveScene(), spawnId).transform.position;
+            Assert.Less(Vector3.Distance(arrival, Player.transform.position), 0.2f, $"Arrivée à {spawnId}.");
+        }
+
+        /// <summary>Prend la sortie menant à <paramref name="targetPath"/> (entre dans la zone ou ouvre la porte), sans renvoi à l'arrivée.</summary>
         static IEnumerator TakeExit(string targetPath)
         {
             string target = System.IO.Path.GetFileNameWithoutExtension(targetPath);
             SceneExit exit = Object.FindObjectsByType<SceneExit>()
-                .SingleOrDefault(e => e.Mode == SceneExitMode.Zone && e.TargetScene == target);
-            Assert.IsNotNull(exit, $"Aucune zone vers {target} dans {SceneManager.GetActiveScene().name}.");
+                .SingleOrDefault(e => e.TargetScene == target);
+            Assert.IsNotNull(exit, $"Aucune sortie vers {target} dans {SceneManager.GetActiveScene().name}.");
 
             PlayerHealth player = Player;
-            var controller = player.GetComponent<CharacterController>();
-            controller.enabled = false;
-            player.transform.position = exit.transform.position;
-            controller.enabled = true;
-            Physics.SyncTransforms();
+            if (exit.Mode == SceneExitMode.Door)
+            {
+                exit.Interact(player.gameObject);
+            }
+            else
+            {
+                var controller = player.GetComponent<CharacterController>();
+                controller.enabled = false;
+                player.transform.position = exit.transform.position;
+                controller.enabled = true;
+                Physics.SyncTransforms();
+            }
 
             float waited = 0f;
             while (!SceneTransitionManager.IsTransitioning && (waited += Time.unscaledDeltaTime) < 2f) yield return null;
-            Assert.IsTrue(SceneTransitionManager.IsTransitioning, $"La zone vers {target} n'a rien déclenché.");
+            Assert.IsTrue(SceneTransitionManager.IsTransitioning, $"La sortie vers {target} n'a rien déclenché.");
             waited = 0f;
             while (SceneTransitionManager.IsTransitioning && (waited += Time.unscaledDeltaTime) < Timeout) yield return null;
             Assert.IsFalse(SceneTransitionManager.IsTransitioning, "Passage non terminé à temps.");

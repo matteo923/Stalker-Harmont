@@ -54,10 +54,11 @@ namespace Harmont.Tests
         }
 
         [Test]
-        public void Build_StartsInHarmontStreetAndIncludesField()
+        public void Build_StartsInHarmontStreet_WithDumpAndWithoutTestField()
         {
             Assert.AreEqual("Assets/_Project/Scenes/Harmont_Street.unity", BuildScript.SceneList[0]);
-            CollectionAssert.Contains(BuildScript.SceneList, "Assets/_Project/Scenes/AnomalyField.unity");
+            CollectionAssert.Contains(BuildScript.SceneList, "Assets/_Project/Scenes/S1_IndustrialDump.unity");
+            CollectionAssert.DoesNotContain(BuildScript.SceneList, "Assets/_Project/Scenes/AnomalyField.unity");
         }
     }
 }

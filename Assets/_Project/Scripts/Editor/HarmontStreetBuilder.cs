@@ -19,7 +19,7 @@ namespace Harmont.Editor
     /// (trottoirs, bordures, caniveaux, chaussée de 4 m), façades de deux niveaux au kit de murs (portes
     /// condamnées avec marche), façade du bar, mobilier, épave, lampadaires, flaques, brouillard volumétrique
     /// plus dense, fond aveugle derrière les façades ; impasse au sud, passage au nord vers la zone de sortie
-    /// SceneExit (AnomalyField) ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
+    /// SceneExit (décharge, S1_IndustrialDump) ; la porte du bar est une SceneExit vers Hub_BarBorscht. Contrôle à la construction : sol sans trou sur toute la rue et trajet
     /// dégagé du départ à la sortie (marches franchissables, capsule du joueur libre), porte du bar
     /// accessible depuis son point d'arrivée. Anya (Q09_TornPhoto) se tient sur la marche de la porte est ; on l'atteint du trottoir. Réexécutable.
     /// </summary>
@@ -30,8 +30,8 @@ namespace Harmont.Editor
         const string SceneFolder = "Assets/_Project/Scenes";
         public const string SceneName = "Harmont_Street";
         const string ScenePath = SceneFolder + "/" + SceneName + ".unity";
-        const string TargetScenePath = SceneFolder + "/AnomalyField.unity";
-        const string TargetSceneName = "AnomalyField";
+        /// <summary>Champ de test : plus relié à la rue, mais il y ramène et les tests le chargent par la liste de l'éditeur.</summary>
+        const string FieldScenePath = SceneFolder + "/AnomalyField.unity";
         public const string ArrivalSpawnId = "Street_North";
         public const string BarSpawnId = "Street_Bar";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
@@ -171,9 +171,9 @@ namespace Harmont.Editor
                 Debug.LogError($"[Harmont] Build Harmont Street : {PlayerPrefabPath} introuvable (Tools/Harmont/Build Player).");
                 return;
             }
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(TargetScenePath) == null)
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(Sector1Builder.ScenePath) == null)
             {
-                Debug.LogError($"[Harmont] Build Harmont Street : {TargetScenePath} introuvable (Tools/Harmont/Build Field).");
+                Debug.LogError($"[Harmont] Build Harmont Street : {Sector1Builder.ScenePath} introuvable (Tools/Harmont/Build Sector 1).");
                 return;
             }
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(HubBuilder.ScenePath) == null)
@@ -229,7 +229,7 @@ namespace Harmont.Editor
                 return;
             }
 
-            AddToBuildScenes(ScenePath, TargetScenePath, HubBuilder.ScenePath);
+            AddToBuildScenes(ScenePath, FieldScenePath, HubBuilder.ScenePath, Sector1Builder.ScenePath);
             AssetDatabase.SaveAssets();
             if (walkable) Debug.Log($"[Harmont] Build Harmont Street : {ScenePath} généré, trajet vers la sortie dégagé, porte du bar et Anya accessibles.");
         }
@@ -471,10 +471,10 @@ namespace Harmont.Editor
             return material;
         }
 
-        /// <summary>Zone de sortie au fond du passage nord, vers AnomalyField ; arrivée dans la rue, dos au passage.</summary>
+        /// <summary>Zone de sortie au fond du passage nord, vers l'entrée de la décharge, ouverte même sans contrat ; arrivée dans la rue, dos au passage.</summary>
         static void BuildExit()
         {
-            var go = new GameObject("SceneExit_AnomalyField") { layer = IgnoreRaycastLayer };
+            var go = new GameObject("SceneExit_Dump") { layer = IgnoreRaycastLayer };
             go.transform.position = ExitZoneCenter + Vector3.up * RoadTop;
             var box = go.AddComponent<BoxCollider>();
             box.isTrigger = true;
@@ -490,8 +490,8 @@ namespace Harmont.Editor
 
             var exit = go.AddComponent<SceneExit>();
             var so = new SerializedObject(exit);
-            so.FindProperty("targetScene").stringValue = TargetSceneName;
-            so.FindProperty("targetSpawnId").stringValue = string.Empty; // AnomalyField : départ de sa propre scène
+            so.FindProperty("targetScene").stringValue = Sector1Builder.SceneName;
+            so.FindProperty("targetSpawnId").stringValue = Sector1Builder.EntranceSpawnId;
             so.FindProperty("mode").enumValueIndex = (int)SceneExitMode.Zone;
             so.FindProperty("spawnPoint").objectReferenceValue = arrival.transform;
             so.ApplyModifiedPropertiesWithoutUndo();

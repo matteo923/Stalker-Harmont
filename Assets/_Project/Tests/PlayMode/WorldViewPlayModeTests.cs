@@ -34,6 +34,11 @@ namespace Harmont.Tests
         /// <summary>Plans lointains au-delà de toute cellule chargée.</summary>
         const float UncutView = 1500f, FullView = 2000f;
         const int Width = 480, Height = 270;
+        /// <summary>
+        /// Point de vue des images, depuis le joueur : celui de sa caméra une fois posée. Pendant qu'elle se pose encore,
+        /// certains points de vue font basculer des texels du terrain au moindre écart de précision de la profondeur.
+        /// </summary>
+        static readonly Vector3 EyeOffset = new(0.5f, 1.4f, -2.4f);
 
         readonly List<string> _seen = new();
         CellStreamer _streamer;
@@ -108,6 +113,8 @@ namespace Harmont.Tests
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.transform.rotation = Quaternion.Euler(50f, 30f, 0f);
+            // Animé et tout près, il ferait varier l'image d'un instant à l'autre ; le plan lointain ne le concerne pas.
+            foreach (Renderer part in _player.GetComponentsInChildren<Renderer>()) part.enabled = false;
             // Le grain est retiré au hasard à chaque rendu : deux images du même instant différeraient.
             var volume = new GameObject("NoGrain").AddComponent<Volume>();
             volume.priority = 2000f;
@@ -224,7 +231,7 @@ namespace Harmont.Tests
             int worst = 0;
             for (int yaw = 0; yaw < 360; yaw += 45)
             {
-                _camera.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                _camera.transform.SetPositionAndRotation(_player.position + EyeOffset, Quaternion.Euler(0f, yaw, 0f));
                 Color32[] a = Render(farA), b = Render(farB);
                 for (int i = 0; i < a.Length; i++)
                     worst = Mathf.Max(worst, Mathf.Abs(a[i].r - b[i].r), Mathf.Abs(a[i].g - b[i].g), Mathf.Abs(a[i].b - b[i].b));

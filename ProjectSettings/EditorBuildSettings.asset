@@ -26,5 +26,197 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/S1_IndustrialDump.unity
     guid: f7e9cd30f6632e1479451b5f0961331c
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_0.unity
+    guid: eb6671c6f8bb96e418b0d7fe3b58a337
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_0.unity
+    guid: 085618b1e0b6eaf44aeb42a689d3b75d
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_0.unity
+    guid: ee3f523ea0dd54648ad95db218b05661
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_0.unity
+    guid: 04f2435cc7616034a89e4abdc88ca8fc
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_0.unity
+    guid: 7811a04eb7f40724f845ba4e03dcc14d
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_0.unity
+    guid: df85d9d53fbeb264fa4966b12a8d145a
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_0.unity
+    guid: cae6bb8ea4c9c28419f154c96fa58476
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_0.unity
+    guid: e54e9732bbc579a40b41715d65c2aa16
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_1.unity
+    guid: 4914206230b26c84d84f8b990b239eb1
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_1.unity
+    guid: df34b781d0343314b8302c15404aaa95
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_1.unity
+    guid: ef8be53ca5590ef4a92b332ad1ee3d1c
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_1.unity
+    guid: 6ee0b996ce633a041a0405580e0b2b2b
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_1.unity
+    guid: 1dd2eccaca9ee874fb51416413847130
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_1.unity
+    guid: 96a0a42c503b8244799a369972f6e6aa
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_1.unity
+    guid: a9153195952d8de49926f98dec2fe8db
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_1.unity
+    guid: 8af291f760d3a3046abb63c9c391854a
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_2.unity
+    guid: 13b94ee61e62ffc4ab13bb525c35775f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_2.unity
+    guid: f3e7452949ef0bb40930cfd80c4f7004
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_2.unity
+    guid: 1f9a130353fcfd941aab763f8125e6a6
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_2.unity
+    guid: 03d12fc18a030a24dba3fa3d4aec1ce4
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_2.unity
+    guid: 82902c7cea134cf419de62b163160e3d
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_2.unity
+    guid: 98605b7cbde3bab45a3df578ec9363db
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_2.unity
+    guid: cf2316c7b38fd4e4d9841bbce076f39f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_2.unity
+    guid: 43714fce8fbbb19468d66533af39d16b
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_3.unity
+    guid: 86a7a1e13d887024cba75777fb107ea2
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_3.unity
+    guid: e8d6c763d131f554b9cb84e07b829f9c
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_3.unity
+    guid: a7588372e6a0cc94893e8dd9c832a7eb
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_3.unity
+    guid: 77c205cfbe3964741a7d6ac9844a2cf7
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_3.unity
+    guid: fae86658a3b0b3d4db61a43eb7414d4f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_3.unity
+    guid: d3d7706c27b1dce45a2228791e8c1666
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_3.unity
+    guid: 3806f83a661d3a64f962cb899be99bc6
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_3.unity
+    guid: 9258fe5cf55fdc5448aee0fcf17c6716
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_4.unity
+    guid: ae44440c9479b3e4ea9f1ba1464aa06f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_4.unity
+    guid: 753d9f800824b6448b399e3c86ce32bc
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_4.unity
+    guid: fa8e4af9dbdae1146a739240098daa1a
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_4.unity
+    guid: 1f81f823b5e932b489d650a91f931de8
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_4.unity
+    guid: f2613866e3e2f594f99c210818269256
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_4.unity
+    guid: ec7e1e05b168a4f458e10cee920ec4ed
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_4.unity
+    guid: d3630e56640a65847ac63c412637919a
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_4.unity
+    guid: af66c7c896106234482b62fae13fc8f6
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_5.unity
+    guid: 4df1afc60c84f2c4383626551988869e
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_5.unity
+    guid: 528205383ce968947880fd279cfb70e6
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_5.unity
+    guid: f524a9d9623542c4bb1fc4273c772022
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_5.unity
+    guid: da036b9e85ff0f14cbf29f6be20d000f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_5.unity
+    guid: 0711f845cd1d8eb489c1dd6e2964671c
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_5.unity
+    guid: b6cb0bad31a9e1f4eb1efdcf039dad06
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_5.unity
+    guid: d6cb90f61e29460408da6a661bd3291e
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_5.unity
+    guid: 5d60715d86eed104f95f43aa42bc776d
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_6.unity
+    guid: efa6b926dc4a6f44aa5017ad992820c2
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_6.unity
+    guid: ba592a48a43f47e4fa7dbf7430317ac5
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_6.unity
+    guid: 7787126079296a24599d11da3752a69f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_6.unity
+    guid: a834a417fad62bc429b62735bd69f35a
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_6.unity
+    guid: c5251fa9f480d6742a3aaaea863f6e5c
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_6.unity
+    guid: 6022e2ab7d1c92747857a5710d7fce9f
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_6.unity
+    guid: f94dfe6cea0fd76489b76141c4be82ed
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_6.unity
+    guid: 947d2240c02fa91478f9ecc4280ec97b
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_0_7.unity
+    guid: 3e6c2ff50fe863743a49b86a4e3bb823
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_1_7.unity
+    guid: 048ff53af98376648b66d61ef4c1d5c9
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_2_7.unity
+    guid: 4b05cc843da971448abf4e729dc3f380
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_3_7.unity
+    guid: cb5daca10a741ec4fbc9fbbf9c99d4c2
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_4_7.unity
+    guid: b175bd172ee77534cadefbaac547fdef
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_5_7.unity
+    guid: 321bf6f72bc1d5c4b8dbabdf45b1ed84
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_6_7.unity
+    guid: 56fc33b7c1c008b46ad3ddb714b43546
+  - enabled: 1
+    path: Assets/_Project/Scenes/World/Cell_7_7.unity
+    guid: 596801b0df62db04ca4961bc7516fe6f
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 6a934fd07071667419fee0c64c41a96d, type: 3}

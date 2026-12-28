@@ -14,6 +14,7 @@ namespace Harmont.Editor
     /// cellule de <see cref="WorldGrid"/>, avec un maillage de 250 m au pas de 5 m, son MeshCollider et M_Terrain
     /// (copie de M_Earth avec couleur de sommet). Hauteur, normale et couleur ne dépendent que de la position dans le
     /// monde : deux cellules voisines ont les mêmes sommets sur leur bord commun, ce que le builder contrôle à la fin.
+    /// Les cellules sont inscrites dans la liste des scènes du build.
     /// Réexécutable : seul l'objet Terrain est refait, sur place ; le reste de la scène est conservé.
     /// </summary>
     [NoAutoStaticsCleanup] // constantes uniquement : aucun état à réinitialiser
@@ -80,7 +81,11 @@ namespace Harmont.Editor
             try
             {
                 if (BuildCells(layer, material) && CheckSeams())
-                    Debug.Log($"[Harmont] Build World : {BlockSide * BlockSide} cellules dans {SceneFolder}, raccords exacts.");
+                {
+                    AddToBuildSettings();
+                    Debug.Log($"[Harmont] Build World : {BlockSide * BlockSide} cellules dans {SceneFolder}, raccords exacts, "
+                        + "inscrites dans la liste des scènes du build.");
+                }
             }
             finally
             {
@@ -263,6 +268,21 @@ namespace Harmont.Editor
                     && own.normals[indexA].Equals(other.normals[indexB])
                     && own.colors[indexA].Equals(other.colors[indexB]);
             }
+        }
+
+        /// <summary>Le CellStreamer ne charge dans un build que les scènes de la liste ; ajoutées à la fin, les autres gardent leur rang.</summary>
+        static void AddToBuildSettings()
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            bool changed = false;
+            foreach (Vector2Int cell in Cells())
+            {
+                string path = ScenePathOf(cell);
+                if (scenes.Exists(scene => scene.path == path)) continue;
+                scenes.Add(new EditorBuildSettingsScene(path, true));
+                changed = true;
+            }
+            if (changed) EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         /// <summary>M_Terrain reprend M_Earth à chaque lancement, avec la couleur de sommet en plus.</summary>

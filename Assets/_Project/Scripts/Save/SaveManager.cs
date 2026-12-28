@@ -167,7 +167,7 @@ namespace Harmont.Save
             var systems = new List<ISaveable>(player.GetComponentsInChildren<ISaveable>(true))
             {
                 QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable, VisitedCells.Saveable,
-                MapMarker.Saveable,
+                MapMarker.Saveable, WorldClock.Saveable,
             };
             if (MoralManager.Instance != null) systems.Add(MoralManager.Instance);
             return systems;

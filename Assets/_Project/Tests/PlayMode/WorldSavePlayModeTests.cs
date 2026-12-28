@@ -34,6 +34,7 @@ namespace Harmont.Tests
         const string RadioPath = "Assets/_Project/Prefabs/SaveRadio.prefab";
         const string NpcPath = "Assets/_Project/Prefabs/NPC_Stalker.prefab";
         const string ItemPath = "Item_Bandage";
+        const string ClockPath = "Assets/_Project/ScriptableObjects/Rendering/WorldClockConfig.asset";
         const float Timeout = 30f;
         static readonly Vector2Int Home = new(3, 1);
         static readonly Vector2Int Far = new(3, 6);
@@ -86,6 +87,10 @@ namespace Harmont.Tests
             int units = inventory.Stacks.Sum(stack => stack.Amount);
             Assert.Greater(units, 0);
 
+            WorldClock clock = Object.FindAnyObjectByType<WorldClock>();
+            clock.Advance(7d);
+            Assert.AreEqual(DayPhase.Night, clock.Phase);
+
             SaveManager opened = null;
             void OnRequest(SaveSlotsRequested request) => opened = request.manager;
             EventBus.Subscribe<SaveSlotsRequested>(OnRequest);
@@ -97,6 +102,7 @@ namespace Harmont.Tests
             Assert.IsTrue(opened.TryRead(0, out SaveData saved));
             Assert.IsTrue(saved.openWorld);
             Assert.AreEqual(Home, saved.cell);
+            Assert.AreEqual(clock.Hour, saved.worldHour, 1e-6);
 
             Vector2Int[] visited = VisitedCells.CaptureSnapshot();
             CollectionAssert.Contains(visited, Home);
@@ -105,6 +111,7 @@ namespace Harmont.Tests
             VisitedCells.Add(Far); // partie à oublier
             yield return Open();
             Assert.AreEqual(0, Player.GetComponent<InventoryManager>().Stacks.Count, "Partie non quittée.");
+            Assert.AreEqual(DayPhase.Day, Object.FindAnyObjectByType<WorldClock>().Phase, "Heure non oubliée.");
 
             Assert.IsTrue(Manager().Load(0));
             yield return WaitUntil(() => Player != null && Vector3.Distance(position, Player.transform.position) < 0.1f);
@@ -124,6 +131,10 @@ namespace Harmont.Tests
             Assert.IsNotNull(Find("Left"), "Objet laissé perdu.");
             Assert.IsTrue(Find("Crate").GetComponent<LootContainer>().IsEmpty, "Caisse remplie.");
             CollectionAssert.AreEqual(visited, VisitedCells.CaptureSnapshot(), "Carte.");
+            clock = Object.FindAnyObjectByType<WorldClock>();
+            Assert.AreEqual(DayPhase.Night, clock.Phase, "Nuit perdue.");
+            Assert.GreaterOrEqual(clock.Hour, saved.worldHour, "Heure.");
+            Assert.Less(clock.Hour, saved.worldHour + 0.2d, "Heure."); // 20 s réelles
             Assert.IsNull(_streamer.Focus, "Le streamer ne suit plus le joueur.");
             Assert.Less(Vector3.Distance(position, Object.FindAnyObjectByType<CheckpointSystem>().SavedPosition), 0.1f,
                 "Point de reprise.");
@@ -369,6 +380,7 @@ namespace Harmont.Tests
             DialogueFlags.Clear();
             NoteArchive.Clear();
             VisitedCells.Clear();
+            WorldClock.Clear();
         }
 
         static PlayerHealth Player => Object.FindAnyObjectByType<PlayerHealth>();
@@ -392,6 +404,7 @@ namespace Harmont.Tests
                 SceneManager.MoveGameObjectToScene(world, scene);
                 _streamer = world.AddComponent<CellStreamer>();
                 world.AddComponent<WorldSaveBridge>();
+                world.AddComponent<WorldClock>().Config = AssetDatabase.LoadAssetAtPath<WorldClockConfig>(ClockPath);
                 _streamer.CellLoaded += cell =>
                 {
                     _loads.Add(cell);

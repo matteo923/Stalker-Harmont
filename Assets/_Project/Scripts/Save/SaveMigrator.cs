@@ -107,6 +107,7 @@ namespace Harmont.Save
             data.savedAt ??= "";
             data.worn ??= "";
             if (!(data.playTime >= 0d && data.playTime <= MaxPlayTime)) data.playTime = 0d;
+            if (!(data.worldHour >= 0d && data.worldHour < 24d)) data.worldHour = -1d;
             Repair(ref data.rotation);
 
             Repair(ref data.inventory);

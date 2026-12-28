@@ -51,6 +51,8 @@ namespace Harmont.Save
         /// <summary>Repère placé par le joueur sur la carte (MapMarker), si <see cref="hasMapMarker"/> ; absent d'un fichier plus ancien.</summary>
         public Vector3 mapMarker;
         public bool hasMapMarker;
+        /// <summary>Heure du monde (WorldClock), de 0 à 24 exclu ; -1 si l'horloge n'a pas tourné ou si le fichier est plus ancien que ce champ.</summary>
+        public double worldHour = -1d;
         /// <summary>État de chaque scène visitée, donc de chaque cellule du monde ouvert.</summary>
         public SavedScene[] world = Array.Empty<SavedScene>();
 

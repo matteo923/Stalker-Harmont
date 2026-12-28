@@ -46,6 +46,7 @@ namespace Harmont.Tests
             NoteArchive.Clear();
             VisitedCells.Clear();
             MapMarker.Clear();
+            WorldClock.Clear();
         }
 
         [Test]
@@ -73,6 +74,7 @@ namespace Harmont.Tests
             CollectionAssert.AreEqual(data.visited, read.visited);
             Assert.IsTrue(read.hasMapMarker);
             Assert.AreEqual(data.mapMarker, read.mapMarker);
+            Assert.AreEqual(data.worldHour, read.worldHour, 0d);
             CollectionAssert.AreEqual(data.moral.history, read.moral.history);
             SavedScene expected = data.world[0], actual = read.world[0];
             CollectionAssert.AreEqual(expected.seen, actual.seen);
@@ -131,6 +133,11 @@ namespace Harmont.Tests
             Assert.IsFalse(VisitedCells.Add(new Vector2Int(3, 2)) || VisitedCells.Add(new Vector2Int(32, 0)));
             MapMarker.PlayerPosition = new Vector3(1500f, 0f, 900f);
             MapMarker.PlayerPosition = new Vector3(-1f, 0f, 900f); // hors du monde : refusé
+            var clock = new GameObject("SaveTestClock").AddComponent<WorldClock>();
+            _created.Add(clock.gameObject);
+            clock.Config = Create<WorldClockConfig>("Clock");
+            clock.Advance(4.7d);
+            double hour = clock.Hour;
             string json = SaveAll(player, moral);
 
             Object.DestroyImmediate(player);
@@ -154,6 +161,8 @@ namespace Harmont.Tests
             CollectionAssert.AreEqual(new[] { new Vector2Int(31, 0), new Vector2Int(3, 2) }, VisitedCells.CaptureSnapshot());
             Assert.AreEqual(new Vector3(1500f, 0f, 900f), MapMarker.PlayerPosition);
             Assert.AreEqual(1, moral.History.Count);
+            Assert.AreEqual(19.7d, hour, 1e-9);
+            Assert.AreEqual(hour, clock.Hour, 0d);
         }
 
         [Test]
@@ -174,7 +183,7 @@ namespace Harmont.Tests
         }
 
         static IEnumerable<ISaveable> Systems(GameObject player, MoralManager moral) => player.GetComponents<ISaveable>()
-            .Concat(new[] { moral, QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable, VisitedCells.Saveable, MapMarker.Saveable });
+            .Concat(new[] { moral, QuestManager.Saveable, DialogueFlags.Saveable, NoteArchive.Saveable, VisitedCells.Saveable, MapMarker.Saveable, WorldClock.Saveable });
 
         static string SaveAll(GameObject player, MoralManager moral)
         {
@@ -260,6 +269,7 @@ namespace Harmont.Tests
             visited = new[] { new Vector2Int(0, 0), new Vector2Int(3, 31) },
             mapMarker = new Vector3(1f / 3f, 0f, 7999.9f),
             hasMapMarker = true,
+            worldHour = 68d / 3d,
             moral = new SavedMoral { score = 1e-7f, history = new[] { new SavedMoralChange { reason = "ligne\nsuivante", delta = -5.55f } } },
             world = new[]
             {

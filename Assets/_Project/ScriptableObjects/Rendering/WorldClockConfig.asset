@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 46115c29072a7324ba8169b2a833e335, type: 3}
+  m_Name: WorldClockConfig
+  m_EditorClassIdentifier: Harmont.Runtime::Harmont.World.WorldClockConfig
+  startHour: 15
+  dayMinutes: 40
+  dawnHour: 5.5
+  dayHour: 7.5
+  duskHour: 18
+  nightHour: 20.5
+  maxElevation: 45
+  horizonFade: 6
+  fogLightScattering: 0.15
+  day:
+    sky: {r: 0.72, g: 0.74, b: 0.75, a: 1}
+    fog: {r: 0.74, g: 0.76, b: 0.76, a: 1}
+    ambient: {r: 0.4, g: 0.42, b: 0.43, a: 1}
+    light: {r: 0.95, g: 0.95, b: 0.92, a: 1}
+    lightIntensity: 0.8
+  twilight:
+    sky: {r: 0.45, g: 0.41, b: 0.42, a: 1}
+    fog: {r: 0.55, g: 0.52, b: 0.52, a: 1}
+    ambient: {r: 0.2, g: 0.19, b: 0.2, a: 1}
+    light: {r: 0.95, g: 0.66, b: 0.45, a: 1}
+    lightIntensity: 0.5
+  night:
+    sky: {r: 0.05, g: 0.058, b: 0.08, a: 1}
+    fog: {r: 0.075, g: 0.085, b: 0.11, a: 1}
+    ambient: {r: 0.05, g: 0.058, b: 0.075, a: 1}
+    light: {r: 0.55, g: 0.65, b: 0.85, a: 1}
+    lightIntensity: 0.08

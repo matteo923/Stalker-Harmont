@@ -17,7 +17,7 @@ Moyenne la plus basse des trois traversées : **489 images par seconde**, pour u
 Mesure refaite après la correction de l'à-coup de la décharge. Avant elle, dans le même ordre : moyennes 447, 435 et 458 ; 1 % bas 191, 257 et 256 ; pires images 169, 155 et 130 ms ; mémoire 578, 299 et 241 Mo. Le gain sur les pires images vient des corrections décrites plus bas. Celui de la moyenne (environ 10 %) n'est pas expliqué : la charge de fond de la machine n'avait pas été relevée la première fois.
 
 - **1 % bas** : moyenne du centième d'images le plus lent.
-- **Pire image** : deux images seulement dépassent 30 ms sur les trois traversées, toutes deux dans la première : 31 ms à l'arrivée de la décharge, et 34 ms vers X 1693, loin de tout chargement de cellule (cause non cherchée).
+- **Pire image** : deux images seulement dépassent 30 ms sur les trois traversées, toutes deux dans la première : 31 ms à l'arrivée de la décharge, et 34 ms vers X 1693, loin de tout chargement de cellule et non reproduite (voir « À-coups », 4).
 - **Mémoire** : mémoire physique occupée par le jeu, relevée à chaque image. Sa baisse d'une traversée à l'autre peut venir de Windows, qui reprend la mémoire inactive : elle ne prouve pas à elle seule l'absence de fuite. La mémoire réservée (octets privés) était d'environ 1,1 Go lors d'un relevé à part, en début de partie.
 
 ## À-coups
@@ -44,6 +44,11 @@ Le préchauffage dure 3 à 4 s après le lancement. À vitesse réelle, l'arriv�
 **2. Début des traversées 2 et 3 : défaut de la mesure.** Le banc triait les durées du rapport précédent pendant la première image de la traversée suivante. Corrigé dans `WorldCrossing` : la traversée 3 n'a plus d'image au-dessus de 19 ms. À vitesse réelle, les pires images des traversées 2 et 3 sont passées de 155 et 130 ms à 13 et 15 ms.
 
 **3. Départ de la décharge, au retour : 34 à 40 ms** avant la correction, une image, vers X 1000. Cause non cherchée. Après la correction, un contrôle de deux traversées accélérées n'a plus aucune image au-dessus de 30 ms (pires : 27,0 et 26,4 ms).
+
+**4. Image isolée à 34 ms, traversée 1, vers X 1693 : rien ne la relie au jeu, cause exacte inconnue.**
+- Pas liée à l'endroit ni à une première utilisation : trois nouvelles parties accélérées (build de développement) n'ont aucune image au-dessus de 15 ms entre X 1254 et l'arrivée, et les traversées 2 et 3 à vitesse réelle y passent sans dépasser 15 ms. Aucun objet de la décharge avant X 1750, aucun ramasse-miettes, aucun mouvement de cellule.
+- Piste la plus probable, non prouvée : une attente d'affichage causée par Windows ou une autre application. Pendant ces essais, un autre jeu ouvert sur la machine a produit des images de 50 à 390 ms à des endroits variables, passées pour les plus longues à attendre l'affichage (`WaitForLastPresentation`), sans travail du jeu. Cet autre jeu ne tournait pas pendant la mesure officielle, et le build normal ne note pas cette attente.
+- Rien à corriger dans le jeu tant qu'elle ne revient pas au même endroit. Fermer les autres jeux avant de mesurer.
 
 ## Conditions
 - 28 décembre 2026, build Windows normal (pas de développement) de `Test_World`, éditeur Unity fermé, processeur au repos avant le lancement.
